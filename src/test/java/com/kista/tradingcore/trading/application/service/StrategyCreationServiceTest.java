@@ -92,6 +92,8 @@ class StrategyCreationServiceTest {
     @InjectMocks VrKind vrKind;
 
     private static final UUID ACCOUNT_ID = UUID.randomUUID();
+    @Mock SplitGuard splitGuard; // 주식분할 전후 보유 입력 등록 차단
+
     private static final UUID USER_ID = UUID.randomUUID();
     private static final UUID STRATEGY_ID = UUID.randomUUID();
     private static final UUID VERSION_ID = UUID.randomUUID();
@@ -113,7 +115,7 @@ class StrategyCreationServiceTest {
                 new StrategyHistoryQueryService(accountPort, strategyStore, cyclePositionStore, orderStore,
                         new CycleOrderStrategies(List.of(infiniteOrders, new PrivacyCycleOrderStrategy(null))), privacyTradePort, marketData,
                         new UnassignedCashCalculator(strategyStore, strategyCycleStore, cyclePositionStore, marginPort), FIXED),
-                marketCalendarPort, FIXED);
+                marketCalendarPort, splitGuard, FIXED);
 
         // PRIVACY까지 전 유형을 등록할 수 있는 증권사 계좌
         lenient().when(accountPort.requireOwnedAccount(ACCOUNT_ID, USER_ID))
@@ -666,5 +668,24 @@ class StrategyCreationServiceTest {
 
         assertThatThrownBy(() -> register(infinite())).isInstanceOf(SecurityException.class);
         assertThatThrownBy(() -> service.validate(USER_ID, ACCOUNT_ID, infinite().build())).isInstanceOf(SecurityException.class);
+    }
+
+    // --- 주식분할 ---
+
+    @Test
+    @DisplayName("분할 전후에는 보유를 입력한 등록만 시세 조회 전에 거절하고, 보유 0 등록은 허용한다")
+    void register_duringSplitWindow_rejectsOnlyWithHoldings() {
+        org.mockito.Mockito.doThrow(new IllegalStateException("분할 거절")).when(splitGuard).requireRegistrable(StrategyTicker.SOXL);
+        StrategyCommands.Register withHoldings = infinite().deposit("100000").holdings(BigDecimal.TEN).avgPrice(new BigDecimal("20.00"));
+
+        assertThatThrownBy(() -> register(withHoldings)).isInstanceOf(IllegalStateException.class).hasMessage("분할 거절");
+        verifyNothingSaved();
+        verifyNoInteractions(marketData);
+        assertThat(service.validate(USER_ID, ACCOUNT_ID, withHoldings.build()).fieldErrors())
+                .extracting(StrategyValidation.FieldError::detail).containsExactly("분할 거절");
+
+        stubPersistence();
+        register(infinite().deposit("100000"));
+        assertThat(savedPosition().holdings()).isZero();
     }
 }

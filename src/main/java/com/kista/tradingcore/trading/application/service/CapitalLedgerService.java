@@ -71,6 +71,7 @@ public class CapitalLedgerService {
     private final TradingBatchRunStore batchRunStore;
     private final StrategyLedgerBudget ledgerBudget;
     private final MarketCalendarPort marketCalendarPort;    // 거래일과 마감 리포트 시각
+    private final SplitGuard splitGuard;                    // 주식분할 전후 투자금 조정 거절
     private final Clock clock;
     private final ApplicationEventPublisher eventPublisher; // stats 캐시 무효화 이벤트 발행
     private final StrategyKinds strategyKinds;              // 종류별 후처리 — VR V 갱신·최소자산 검사, 무한매수 0주 인출 시 리버스모드 해제
@@ -288,6 +289,7 @@ public class CapitalLedgerService {
         Strategy strategy = owned.strategy();
         strategy.requireNotArchived(); // 보관 전략은 투자금 추가·인출 불가
         StrategyCycle cycle = lockLatestOpenCycle(strategy.id(), noActiveMessage);
+        splitGuard.requireLedgerEditable(strategy); // 분할 전후 기준이 섞이지 않게
         requireOutsideReportWindow(strategy, reportWindowMessage);
         CyclePosition latest = cyclePositionStore.findLatestOne(cycle.id())
                 .orElseThrow(() -> new NoSuchElementException("최신 포지션 이력이 없습니다: cycleId=" + cycle.id()));

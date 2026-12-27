@@ -60,6 +60,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.atLeastOnce;
 import static org.mockito.Mockito.clearInvocations;
@@ -892,5 +893,155 @@ class SplitGuardTest {
                 .map(d -> "{\"t\":\"" + d + "T05:00:00Z\",\"o\":100,\"h\":100,\"l\":100,\"c\":100,\"v\":1}").collect(Collectors.joining(","));
         return MarketDataClientFixture.answeringBars(available ? "{\"bars\":{\"TQQQ\":[" + bars + "]},\"next_page_token\":null}" : null,
                 Clock.fixed(BEFORE_OPEN, TimeZones.KST));
+    }
+
+    // ── 원장 편집 ──
+
+    private static final String PENDING_REJECT = "주식분할 반영이 끝나지 않아 처리할 수 없습니다.";
+    private static final String WINDOW_REJECT = "주식분할일 장 마감 뒤에 처리할 수 있습니다.";
+    private static final Instant EFFECTIVE_AT = Instant.parse("2026-11-13T21:00:00Z"); // 직전 세션(금) 마감
+    private static final Instant SETTLED_AT = Instant.parse("2026-11-16T21:00:00Z");   // 분할일 마감
+
+    private static void assertRejected(org.assertj.core.api.ThrowableAssert.ThrowingCallable call, String message) {
+        assertThatThrownBy(call).isExactlyInstanceOf(IllegalStateException.class).hasMessage(message);
+    }
+
+    @Test
+    void requireNoPending은_반영_대기면_거절하고_환산_뒤에는_분할일에도_허용한다() {
+        register(split(TQQQ, EX_DATE, StockSplitStatus.DETECTED));
+        pending(tqqq);
+        assertRejected(() -> guard.requireNoPending(tqqq.strategy()), PENDING_REJECT);
+        assertRejected(() -> guard.validateNoPending(tqqq.strategy()), PENDING_REJECT);
+
+        pending(); // 환산이 끝났다
+        assertThatCode(() -> guard.requireNoPending(tqqq.strategy())).doesNotThrowAnyException();
+        assertThatCode(() -> guard.validateNoPending(tqqq.strategy())).doesNotThrowAnyException();
+        verifyNoInteractions(marketData); // 트랜잭션 안에서 부르므로 HTTP가 없다
+    }
+
+    @Test
+    void requireLedgerEditable은_대기면_시각과_관계없이_거절한다() {
+        register(split(TQQQ, EX_DATE, StockSplitStatus.DETECTED));
+        pending(tqqq);
+        SplitGuard later = guardAt(SETTLED_AT.plusSeconds(86_400), marketData);
+
+        assertRejected(() -> later.requireLedgerEditable(tqqq.strategy()), PENDING_REJECT);
+        assertRejected(() -> later.validateLedgerEditable(tqqq.strategy()), PENDING_REJECT);
+    }
+
+    @Test
+    void 환산_뒤_원장_편집은_발효부터_분할일_마감_직전까지_거절한다() {
+        register(split(TQQQ, EX_DATE, StockSplitStatus.DETECTED));
+        pending();
+        for (Instant inside : List.of(EFFECTIVE_AT, BEFORE_OPEN, SETTLED_AT.minusSeconds(1))) {
+            SplitGuard at = guardAt(inside, marketData);
+            assertRejected(() -> at.requireLedgerEditable(tqqq.strategy()), WINDOW_REJECT);
+            assertRejected(() -> at.validateLedgerEditable(tqqq.strategy()), WINDOW_REJECT);
+            assertRejected(() -> at.requireRegistrable(TQQQ), WINDOW_REJECT);
+            assertThatCode(() -> at.requireLedgerEditable(soxl.strategy())).doesNotThrowAnyException(); // 다른 종목
+            assertThatCode(() -> at.requireRegistrable(SOXL)).doesNotThrowAnyException();
+        }
+        for (Instant outside : List.of(EFFECTIVE_AT.minusSeconds(1), SETTLED_AT)) {
+            SplitGuard at = guardAt(outside, marketData);
+            assertThatCode(() -> at.requireLedgerEditable(tqqq.strategy())).doesNotThrowAnyException();
+            assertThatCode(() -> at.validateLedgerEditable(tqqq.strategy())).doesNotThrowAnyException();
+            assertThatCode(() -> at.requireRegistrable(TQQQ)).doesNotThrowAnyException();
+        }
+        verifyNoInteractions(marketData);
+    }
+
+    @Test
+    void 해제한_분할은_원장_편집을_막지_않는다() {
+        register(split(TQQQ, EX_DATE, StockSplitStatus.DISMISSED));
+        pending();
+
+        assertThatCode(() -> guard.requireLedgerEditable(tqqq.strategy())).doesNotThrowAnyException();
+        assertThatCode(() -> guard.requireRegistrable(TQQQ)).doesNotThrowAnyException();
+    }
+
+    // 검증 요청은 읽기 전용 트랜잭션에서 돈다 — 대기 기록을 만들면 DB가 거절한다
+    @Test
+    void 검증용_검사는_대기_기록을_만들지_않는다() {
+        register(split(TQQQ, EX_DATE, StockSplitStatus.DETECTED));
+        pending(tqqq);
+
+        assertRejected(() -> guard.validateLedgerEditable(tqqq.strategy()), PENDING_REJECT);
+        verify(store, never()).ensurePending(any(), any());
+
+        assertRejected(() -> guard.requireLedgerEditable(tqqq.strategy()), PENDING_REJECT);
+        verify(store).ensurePending(any(), any());
+    }
+
+    @Test
+    void 캘린더가_없어도_지난_분할과_먼_분할은_편집을_막지_않고_임박한_분할은_거절한다() {
+        doThrow(new IllegalStateException("시장 세션 미적재")).when(calendar).findSession(any());
+        pending();
+        register(split(TQQQ, EX_DATE.minusDays(200), StockSplitStatus.DETECTED), split(TQQQ, EX_DATE.plusDays(40), StockSplitStatus.DETECTED));
+
+        assertThatCode(() -> guard.requireLedgerEditable(tqqq.strategy())).doesNotThrowAnyException();
+        assertThatCode(() -> guard.requireRegistrable(TQQQ)).doesNotThrowAnyException();
+        assertThatCode(() -> guard.requireSameSplitBasis(tqqq.strategy(), List.of(TRADE_DATE.minusDays(30)))).doesNotThrowAnyException();
+
+        register(split(TQQQ, EX_DATE.plusDays(1), StockSplitStatus.DETECTED)); // 발효했는지 알 수 없다
+        assertRejected(() -> guard.requireNoPending(tqqq.strategy()), "시장 세션 미적재");
+        assertRejected(() -> guard.requireRegistrable(TQQQ), "시장 세션 미적재");
+        assertThatCode(() -> guard.requireRegistrable(SOXL)).doesNotThrowAnyException();
+    }
+
+    // 저장소처럼 분할일로 거르는 대기·반영 기록
+    private void applications(Set<LocalDate> pendingExDates, Set<LocalDate> appliedExDates) {
+        Set<UUID> id = Set.of(tqqq.strategy().id());
+        doAnswer(call -> pendingExDates.stream().anyMatch(d -> !d.isAfter(call.getArgument(1))) ? id : Set.of())
+                .when(store).findPendingStrategyIds(any(), any());
+        doAnswer(call -> appliedExDates.stream().anyMatch(d -> d.isAfter(call.getArgument(1))) ? id : Set.of())
+                .when(store).findStrategyIdsAppliedAfter(any(), any());
+    }
+
+    @Test
+    void 수동_보정은_대기면_분할일_전_거래일만_환산_뒤면_분할일_이후만_받는다() {
+        String waiting = "주식분할을 반영하기 전이라 분할일 이후 거래일의 체결은 보정할 수 없습니다.";
+        String converted = "주식분할을 이미 반영해 분할일 전 거래일의 체결은 보정할 수 없습니다.";
+        LocalDate dayBefore = TRADE_DATE.minusDays(1);
+        register(split(TQQQ, EX_DATE, StockSplitStatus.DETECTED));
+
+        applications(Set.of(EX_DATE), Set.of());
+        assertThatCode(() -> guard.requireSameSplitBasis(tqqq.strategy(), List.of(dayBefore))).doesNotThrowAnyException();
+        assertRejected(() -> guard.requireSameSplitBasis(tqqq.strategy(), List.of(TRADE_DATE)), waiting);
+        assertRejected(() -> guard.requireSameSplitBasis(tqqq.strategy(), List.of(TRADE_DATE, dayBefore)), waiting);
+
+        applications(Set.of(), Set.of(EX_DATE));
+        assertRejected(() -> guard.requireSameSplitBasis(tqqq.strategy(), List.of(dayBefore)), converted);
+        assertThatCode(() -> guard.requireSameSplitBasis(tqqq.strategy(), List.of(TRADE_DATE))).doesNotThrowAnyException();
+        assertRejected(() -> guard.requireSameSplitBasis(tqqq.strategy(), List.of(TRADE_DATE, dayBefore)), converted);
+
+        applications(Set.of(), Set.of());
+        assertThatCode(() -> guard.requireSameSplitBasis(tqqq.strategy(), List.of(dayBefore, TRADE_DATE))).doesNotThrowAnyException();
+    }
+
+    @Test
+    void 원장_편집_검사는_실패를_숨기지_않는다() {
+        doThrow(new IllegalStateException("DB 오류")).when(store).findByTickersSince(any(), any());
+
+        assertRejected(() -> guard.requireNoPending(tqqq.strategy()), "DB 오류");
+        assertRejected(() -> guard.requireLedgerEditable(tqqq.strategy()), "DB 오류");
+        assertRejected(() -> guard.requireRegistrable(TQQQ), "DB 오류");
+        assertRejected(() -> guard.requireSameSplitBasis(tqqq.strategy(), List.of(TRADE_DATE)), "DB 오류");
+    }
+
+    // 12월에 등록된 새해 첫 거래일 분할(19일 뒤) — 다음 해 캘린더를 아직 싣지 않았다
+    @Test
+    void 다음_해_캘린더가_없어도_19일_뒤_분할은_배치와_편집을_막지_않는다() {
+        LocalDate today = LocalDate.of(2026, 12, 16);
+        doThrow(new IllegalStateException("시장 세션 미적재")).when(calendar).findSession(argThat(date -> date != null && date.getYear() == 2027));
+        register(split(TQQQ, today.plusDays(19), StockSplitStatus.DETECTED));
+        pending();
+        SplitGuard december = guardAt(Instant.parse("2026-12-16T13:30:00Z"), marketData);
+
+        assertThat(december.excludeBlocked(List.of(tqqq, soxl), today.plusDays(1), "개장 배치")).containsExactly(tqqq, soxl);
+        assertThatCode(() -> december.requireLedgerEditable(tqqq.strategy())).doesNotThrowAnyException();
+        assertThatCode(() -> december.requireRegistrable(TQQQ)).doesNotThrowAnyException();
+
+        verify(store, never()).ensurePending(any(), any());
+        verifyNoInteractions(publisher);
     }
 }

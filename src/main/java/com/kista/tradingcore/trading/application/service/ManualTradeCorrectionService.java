@@ -55,6 +55,7 @@ public class ManualTradeCorrectionService {
     private final OrderStore orderStore;
     private final TradingBatchRunStore batchRunStore; // 마감 리포트 완료 여부
     private final MarketCalendarPort marketCalendarPort; // 실제 마감 리포트 시각
+    private final SplitGuard splitGuard;              // 체결의 거래일과 원장의 분할 기준 대조
     private final Clock clock;
     private final ApplicationEventPublisher eventPublisher; // 사이클 종료 시 사용자 알림 — 커밋 후 이벤트로 위임
 
@@ -76,6 +77,7 @@ public class ManualTradeCorrectionService {
             throw new IllegalStateException("이미 종료된 사이클은 수동 체결 보정을 지원하지 않습니다.");
         }
         rejectTradeDatesOutsideCycle(command, currentCycle);
+        splitGuard.requireSameSplitBasis(strategy, command.fills().stream().map(ManualTradeCorrectionCommand.Fill::tradeDate).toList());
         rejectDuringReportWindow(account, strategy);
         rejectDuplicateFills(command, currentCycle);
         rejectUnidentifiedFillsBeforeReport(command, account, strategy);

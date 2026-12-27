@@ -262,7 +262,7 @@
 **Interfaces:**
 - Produces(`SplitGuard`, 위반하면 모두 `IllegalStateException`):
   - `void requireNoPending(Strategy strategy)`: "주식분할 반영이 끝나지 않아 처리할 수 없습니다."
-  - `void requireLedgerEditable(Strategy strategy)`: 위 조건에 더해 `effectiveAt`~`settledAt` 사이면 "주식분할일 장 마감 뒤에 다시 시도해 주세요."
+  - `void requireLedgerEditable(Strategy strategy)`: 위 조건에 더해 `effectiveAt`~`settledAt` 사이면 "주식분할일 장 마감 뒤에 처리할 수 있습니다."
   - `void requireRegistrable(StrategyTicker ticker)`: 같은 시간 창
   - `void requireSameSplitBasis(Strategy strategy, Collection<LocalDate> tradeDates)`
 
@@ -312,9 +312,9 @@
 - [ ] **Step 1: `StockSplitServiceTest` 작성**
   - `계산값대로_반영하면_행_하나와_APPLIED가_생긴다`: 117주·100.01·110.00 → 234주·50.01·55.00. INFINITE여도 상세 저장을 부르지 않는다. `StrategyCapitalChangedEvent`가 한 번 발행된다
   - `계산값과_다르면_사유가_필요하다`
-  - `화면이_본_원장과_최신_원장이_다르면_사유가_있어도_거절한다`: `expectedBefore`를 잠금 뒤 다시 읽은 최신 포지션과 `compareTo`로 비교한다(null은 null과만 같다). 문구 "그 사이 원장이 바뀌었습니다. 다시 조회한 뒤 반영해 주세요."
+  - `화면이_본_원장과_최신_원장이_다르면_사유가_있어도_거절한다`: `expectedBefore`를 잠금 뒤 다시 읽은 최신 포지션과 `compareTo`로 비교한다(null은 null과만 같다). 문구 "그 사이 원장이 바뀌어 반영하지 않았습니다."
   - `해제한_분할을_확정하면_DETECTED로_되돌아가고_다음_배치부터_대기가_생긴다`: 가격과 맞지 않게 해제한 분할을 바로잡는 유일한 길이다. 알림 문구도 "날짜와 비율을 바로잡고 환산까지 반영하면 풀립니다"로 고친다
-  - `가까운_날짜에_같은_종목_분할이_또_있으면_반영을_거절한다`: 해제하지 않은 다른 분할이 10개 세션 안에 있으면 `blockedReason`("같은 종목의 분할이 가까운 날짜에 하나 더 있습니다. 잘못된 쪽을 해제한 뒤 반영해 주세요."). 가격으로 감지한 날짜와 공시 날짜가 어긋나 두 번 환산하는 것을 막는다
+  - `가까운_날짜에_같은_종목_분할이_또_있으면_반영을_거절한다`: 해제하지 않은 다른 분할이 10개 세션 안에 있으면 `blockedReason`("같은 종목의 분할이 가까운 날짜에 하나 더 있습니다. 잘못된 쪽을 해제해야 반영할 수 있습니다."). 가격으로 감지한 날짜와 공시 날짜가 어긋나 두 번 환산하는 것을 막는다
   - `캘린더에_없는_분할일은_등록과_확정을_거절한다`: `effectiveAt`·`settledAt`을 계산할 수 없는 날짜
   - `확정이_실패하는_동안_해제와_반영이_겹치지_않는다`: `apply`·`confirm`·`dismiss`는 먼저 `StockSplitStore.lockForUpdate(splitId)`로 분할 행을 잠그고 다시 읽는다
   - `개장_뒤에_생긴_원장_행이_있으면_계산값을_주지_않고_사유를_요구한다`

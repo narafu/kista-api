@@ -1,5 +1,6 @@
 package com.kista.tradingcore.trading.application.service;
 
+import com.kista.shared.platform.time.TimeZones;
 import com.kista.tradingcore.calendar.application.port.output.MarketCalendarPort;
 import com.kista.tradingcore.calendar.domain.model.MarketSessionTimes;
 import lombok.RequiredArgsConstructor;
@@ -16,6 +17,7 @@ class SplitTimes {
 
     private static final int RECENT_SESSIONS = 10;     // 분할 영향을 보는 최근 세션 수
     private static final int MAX_LOOKBACK_DAYS = 25;   // 그 세션 수가 연휴에도 차는 달력일 범위
+    private static final int MAX_SESSION_GAP_DAYS = 7; // 이웃한 두 세션의 최대 날짜 차 — 가장 긴 휴장(2001년 9월, 주말 포함 6일)보다 하루 길다
 
     private final MarketCalendarPort calendar;
 
@@ -23,6 +25,13 @@ class SplitTimes {
     Instant effectiveAt(LocalDate exDate) {
         return session(sessionsBefore(exDate).findFirst()
                 .orElseThrow(() -> new IllegalStateException("분할일 직전 거래 세션을 찾지 못했습니다."))).closeAt();
+    }
+
+    // now에 발효했는지 — 오래 지났거나 직전 세션이 아직 올 수 없을 만큼 멀면 캘린더를 읽지 않는다(그 해 캘린더가 없어도 막히지 않는다)
+    boolean isEffective(LocalDate exDate, Instant now) {
+        LocalDate today = LocalDate.ofInstant(now, TimeZones.NY);
+        if (exDate.isBefore(today.minusDays(MAX_LOOKBACK_DAYS))) return true;
+        return !exDate.isAfter(today.plusDays(MAX_SESSION_GAP_DAYS)) && !now.isBefore(effectiveAt(exDate));
     }
 
     // 분할일 세션의 실제 마감

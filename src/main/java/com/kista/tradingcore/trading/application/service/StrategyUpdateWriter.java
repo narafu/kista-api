@@ -54,6 +54,7 @@ class StrategyUpdateWriter {
     private final OrderStore orderStore;                    // 오늘 주문 조회(리포트 대상 판정)
     private final MarketCalendarPort marketCalendarPort;    // 실제 마감 리포트 시각
     private final StrategyLedgerBudget ledgerBudget;        // 체결 전 매수 약정 — 인출과 같은 정의
+    private final SplitGuard splitGuard;                    // 주식분할 전후 시드 수정 거절
 
     private static final String ENDED_CYCLE = "종료된 사이클은 예수금을 수정할 수 없습니다. 재개한 뒤 수정해야 합니다.";
 
@@ -91,6 +92,7 @@ class StrategyUpdateWriter {
             if (cycle.isEnded()) {
                 throw new IllegalStateException(ENDED_CYCLE);
             }
+            splitGuard.validateLedgerEditable(owned.strategy());
             requireSeedEditable(owned, cycle, cmd.newSeed(), minSeed);
         }
     }
@@ -141,6 +143,7 @@ class StrategyUpdateWriter {
         if (cycle.isEnded() || !cycle.id().equals(first.id())) {
             throw new IllegalStateException("진행 중인 사이클이 바뀌어 예수금을 수정할 수 없습니다.");
         }
+        splitGuard.requireLedgerEditable(owned.strategy());
         CyclePosition latest = requireSeedEditable(owned, cycle, newSeed, minSeed);
 
         // openAmount(개장 평가)는 개장 시 1회만 기록 — 이후 변경은 RESET 이력으로 남겨 원금 = openAmount + Σ principalDelta를 유지

@@ -93,6 +93,7 @@ class StrategyServiceTest {
     @Mock DcaExecutionStore dcaExecutionStore;                     // DCA 회차 이력 포트
     @Mock MarketCalendarPort marketCalendarPort;                 // DCA 다음 실행일 계산용 캘린더
     @Mock TradingBatchRunStore batchRunStore;                      // 보관 전 당일 마감 반영 여부
+    @Mock SplitGuard splitGuard;                                 // 주식분할 전후 편집 차단
     @Mock OrderCancelService orderCancelService;                 // 일시중지·삭제 전 미체결 주문 정리
 
     private StrategyService strategyService;
@@ -165,7 +166,7 @@ class StrategyServiceTest {
                 kinds,
                 new StrategyCreationPersister(strategyStore, strategyCycleStore, cyclePositionStore, kinds),
                 minSeedGuard,
-                detailAssembler, strategyHistoryQueryService, marketCalendarPort, FIXED);
+                detailAssembler, strategyHistoryQueryService, marketCalendarPort, splitGuard, FIXED);
         strategyService = new StrategyService(
                 strategyStore,
                 strategyCycleStore,
@@ -182,8 +183,9 @@ class StrategyServiceTest {
                 orderStore, batchRunStore, minSeedGuard,
                 new StrategyUpdateWriter(strategyStore, accountPort, strategyCycleStore, cyclePositionStore,
                         detailAssembler, eventPublisher, FIXED, batchRunStore, orderStore, marketCalendarPort,
-                        new StrategyLedgerBudget(cyclePositionStore, orderStore, batchRunStore, null)),
+                        new StrategyLedgerBudget(cyclePositionStore, orderStore, batchRunStore, null), splitGuard),
                 budgetLock,
+                splitGuard,
                 FIXED);
         lenient().when(orderCancelService.cancelOpenOrders(any(), any())).thenReturn(new CancelResult(0, 0));
         lenient().when(strategyCreationPolicyPort.find(StrategyType.INFINITE))
@@ -774,7 +776,7 @@ class StrategyServiceTest {
         when(strategyStore.findByIdOrThrow(STRATEGY_ID)).thenReturn(PAUSED_STRATEGY);
         when(accountPort.requireOwnedAccount(ACCOUNT_ID, USER_ID)).thenReturn(ownerAccount());
         when(strategyCycleStore.findLatestByStrategyId(STRATEGY_ID)).thenReturn(Optional.of(endedCycle));
-        when(cyclePositionStore.findLatestOneByStrategyId(STRATEGY_ID)).thenReturn(Optional.of(lastPosition));
+        lenient().when(cyclePositionStore.findLatestOneByStrategyId(STRATEGY_ID)).thenReturn(Optional.of(lastPosition)); // 분할 거절은 여기까지 오지 않는다
     }
 
     @Test
@@ -1995,5 +1997,86 @@ class StrategyServiceTest {
         assertThatThrownBy(() -> strategyService.archive(STRATEGY_ID, USER_ID))
                 .isInstanceOf(IllegalStateException.class).hasMessage("지난 거래일에 접수된 주문이 마감 반영된 뒤 종료할 수 있습니다.");
         verify(strategyStore, never()).archiveIfPaused(any());
+    }
+
+    // --- 주식분할 ---
+
+    // 분할 반영 대기 — 원장 기준이 필요한 검사는 모두 거절한다
+    private void stubSplitPending() {
+        IllegalStateException rejected = new IllegalStateException("분할 거절");
+        lenient().doThrow(rejected).when(splitGuard).requireNoPending(any());
+        lenient().doThrow(rejected).when(splitGuard).requireLedgerEditable(any());
+        lenient().doThrow(rejected).when(splitGuard).validateLedgerEditable(any());
+    }
+
+    @Test
+    @DisplayName("resume() 분할 반영 전이면 사이클을 잠근 뒤 1주 미만 판정보다 먼저 거절한다")
+    void resume_rejects_when_split_pending() {
+        stubEndedCycleResume("12.34", "60.00"); // 분할 전 종가라 1주 미만으로 보인다
+        stubSplitPending();
+
+        assertThatThrownBy(() -> strategyService.resume(STRATEGY_ID, USER_ID))
+                .isInstanceOf(IllegalStateException.class).hasMessage("분할 거절");
+
+        var order = inOrder(strategyCycleStore, splitGuard);
+        order.verify(strategyCycleStore).lockForUpdate(CYCLE_ID);
+        order.verify(splitGuard).requireNoPending(PAUSED_STRATEGY);
+        verify(strategyCycleStore, never()).save(any());
+        verify(strategyStore, never()).updateStatusUnlessArchived(any(), any());
+    }
+
+    @Test
+    @DisplayName("resume() VR도 분할 반영 전이면 사이클을 잠근 뒤 거절한다")
+    void resume_vr_rejects_when_split_pending() {
+        Strategy vr = aStrategy().id(STRATEGY_ID).accountId(ACCOUNT_ID).type(StrategyType.VR).status(StrategyStatus.PAUSED).build();
+        when(strategyStore.findByIdOrThrow(STRATEGY_ID)).thenReturn(vr);
+        when(accountPort.requireOwnedAccount(ACCOUNT_ID, USER_ID)).thenReturn(ownerAccount());
+        when(strategyCycleStore.findLatestByStrategyId(STRATEGY_ID)).thenReturn(Optional.of(CYCLE));
+        stubSplitPending();
+
+        assertThatThrownBy(() -> strategyService.resume(STRATEGY_ID, USER_ID))
+                .isInstanceOf(IllegalStateException.class).hasMessage("분할 거절");
+
+        var order = inOrder(strategyCycleStore, splitGuard);
+        order.verify(strategyCycleStore).lockForUpdate(CYCLE_ID);
+        order.verify(splitGuard).requireNoPending(vr);
+        verify(strategyStore, never()).updateStatusUnlessArchived(any(), any());
+    }
+
+    @Test
+    @DisplayName("update() 시드 수정은 분할 전후면 사이클을 잠근 뒤 거절하고, 검증도 같은 사유를 준다")
+    void update_seed_rejects_around_split() {
+        stubSeedUpdate(CYCLE);
+        stubSplitPending();
+        UpdateStrategyCommand command = new UpdateStrategyCommand(null, new BigDecimal("3000"));
+
+        assertThatThrownBy(() -> strategyService.update(STRATEGY_ID, USER_ID, command))
+                .isInstanceOf(IllegalStateException.class).hasMessage("분할 거절");
+
+        var order = inOrder(strategyCycleStore, splitGuard);
+        order.verify(strategyCycleStore).lockForUpdate(CYCLE_ID);
+        order.verify(splitGuard).requireLedgerEditable(ACTIVE_STRATEGY);
+        verify(strategyCycleStore, never()).updateStartAmount(any(), any());
+        verify(cyclePositionStore, never()).updateBalance(any(), any());
+        assertThat(strategyService.validateUpdate(STRATEGY_ID, USER_ID, command).fieldErrors())
+                .extracting(StrategyValidation.FieldError::detail).containsExactly("분할 거절");
+    }
+
+    @Test
+    @DisplayName("분할 반영 전이어도 재시작 정책 수정, 정지, 보관, 삭제는 된다")
+    void split_pending_allows_policy_pause_archive_delete() {
+        stubArchivable(ACTIVE_STRATEGY);
+        when(cyclePositionStore.findLatestOneByStrategyId(STRATEGY_ID)).thenReturn(Optional.of(positionWithHoldings(0)));
+        stubSplitPending();
+
+        strategyService.update(STRATEGY_ID, USER_ID, new UpdateStrategyCommand(new CycleRestartInput(true, 50), null));
+        strategyService.pause(STRATEGY_ID, USER_ID);
+        strategyService.archive(STRATEGY_ID, USER_ID);
+        strategyService.delete(STRATEGY_ID, USER_ID);
+
+        verify(strategyStore).updateCycleRestartUnlessArchived(eq(STRATEGY_ID), any());
+        verify(strategyStore).archiveIfPaused(STRATEGY_ID);
+        verify(strategyStore).delete(STRATEGY_ID);
+        verifyNoInteractions(splitGuard);
     }
 }

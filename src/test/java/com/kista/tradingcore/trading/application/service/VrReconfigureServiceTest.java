@@ -69,6 +69,7 @@ class VrReconfigureServiceTest {
     @Mock CycleSnapshotCreator cycleSnapshotCreator;
     @Mock ApplicationEventPublisher eventPublisher;
     @Mock MarketCalendarPort marketCalendarPort;
+    @Mock SplitGuard splitGuard;
 
     VrReconfigureService service;
 
@@ -89,7 +90,7 @@ class VrReconfigureServiceTest {
     @BeforeEach
     void setUp() {
         service = new VrReconfigureService(strategyStore, accountPort, strategyCycleStore,
-                cyclePositionStore, cycleSnapshotCreator, eventPublisher, marketCalendarPort, FIXED);
+                cyclePositionStore, cycleSnapshotCreator, eventPublisher, marketCalendarPort, splitGuard, FIXED);
         account = TradingFixtures.stockAccount(accountId, requesterId);
         vrStrategy = aStrategy()
                 .id(strategyId)
@@ -353,7 +354,7 @@ class VrReconfigureServiceTest {
             Clock clock = Clock.fixed(
                     startDate.atTime(2, before ? 29 : 30).atZone(TimeZones.KST).toInstant(), TimeZones.KST);
             VrReconfigureService boundaryService = new VrReconfigureService(strategyStore, accountPort, strategyCycleStore, cyclePositionStore, cycleSnapshotCreator,
-                    eventPublisher, marketCalendarPort, clock);
+                    eventPublisher, marketCalendarPort, splitGuard, clock);
 
             boundaryService.reconfigure(strategyId, requesterId, reconfigureVr().bandWidth("20.00").build());
 
@@ -389,7 +390,7 @@ class VrReconfigureServiceTest {
             Instant now = before ? Instant.parse("2026-12-26T01:00:00Z")  // 토 10:00 KST — 옛 규칙은 시작 후
                     : Instant.parse("2026-12-28T14:31:00Z");             // 월 23:31 KST — 첫 개장 뒤
             VrReconfigureService service = new VrReconfigureService(strategyStore, accountPort, strategyCycleStore, cyclePositionStore, cycleSnapshotCreator,
-                    eventPublisher, marketCalendarPort, Clock.fixed(now, TimeZones.KST));
+                    eventPublisher, marketCalendarPort, splitGuard, Clock.fixed(now, TimeZones.KST));
 
             service.reconfigure(strategyId, requesterId, reconfigureVr().bandWidth("20.00").build());
 
@@ -527,5 +528,32 @@ class VrReconfigureServiceTest {
         assertThatThrownBy(() -> service.reconfigure(strategyId, requesterId, reconfigureVr().recurringAmount(-100).build()))
                 .isInstanceOf(IllegalArgumentException.class);
         verifyNoInteractions(cycleSnapshotCreator);
+    }
+
+    // --- 주식분할 ---
+
+    @Test
+    void 분할_반영_전이면_잠금_뒤에_재설정을_거절하고_버전을_만들지_않는다() {
+        stubHappyPathChain();
+        org.mockito.Mockito.doThrow(new IllegalStateException("분할 거절")).when(splitGuard).requireNoPending(vrStrategy);
+
+        assertThatThrownBy(() -> service.reconfigure(strategyId, requesterId, reconfigureVr().bandWidth("20.00").build()))
+                .isInstanceOf(IllegalStateException.class).hasMessage("분할 거절");
+
+        InOrder order = inOrder(strategyCycleStore, splitGuard);
+        order.verify(strategyCycleStore).lockLatestByStrategyId(strategyId);
+        order.verify(splitGuard).requireNoPending(vrStrategy);
+        verifyNoInteractions(cycleSnapshotCreator, eventPublisher);
+    }
+
+    @Test
+    void 재설정_검증은_분할_반영_전이면_저장_없이_같은_사유를_준다() {
+        stubHappyPathChain();
+        org.mockito.Mockito.doThrow(new IllegalStateException("분할 거절")).when(splitGuard).validateNoPending(vrStrategy);
+
+        StrategyValidation result = service.validate(strategyId, requesterId, reconfigureVr().bandWidth("20.00").build());
+
+        assertThat(result.fieldErrors()).extracting(StrategyValidation.FieldError::detail).containsExactly("분할 거절");
+        verify(splitGuard, never()).requireNoPending(any()); // 대기 기록을 만드는 검사는 쓰지 않는다
     }
 }

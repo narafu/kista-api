@@ -64,6 +64,7 @@ public class StrategyService {
     private final InfiniteMinSeedGuard minSeedGuard;                       // 시드 수정 시 INFINITE 최소 시드 검사
     private final StrategyUpdateWriter updateWriter;                       // update DB 쓰기 (전일종가 HTTP를 트랜잭션 밖에 두기 위해 분리)
     private final AccountBudgetLock budgetLock;                            // 시드 수정과 배치의 원장 판정~주문 저장 직렬화
+    private final SplitGuard splitGuard;                                   // 주식분할 반영 전 재개 거절
     private final Clock clock;                                             // 당일(KST) 기준
 
     @Transactional(propagation = Propagation.NOT_SUPPORTED)
@@ -161,6 +162,9 @@ public class StrategyService {
         if (strategy.isActive()) {
             throw new StrategyStatusConflictException("이미 활성화된 전략입니다.");
         }
+        // 최신 사이클 행을 잠근 뒤 분할 반영 대기를 본다 — 분할 환산도 같은 행을 잠근다. 잠금은 이 트랜잭션(클래스 @Transactional) 커밋까지 유지된다
+        strategyCycleStore.findLatestByStrategyId(strategyId).ifPresent(seen -> strategyCycleStore.lockForUpdate(seen.id()));
+        splitGuard.requireNoPending(strategy); // 분할 전 종가로 하는 1주 미만 판정보다 먼저
         reopenCycleIfEnded(strategy, requesterId);
         if (!strategyStore.updateStatusUnlessArchived(strategyId, StrategyStatus.ACTIVE)) { // 읽은 뒤 보관이 커밋된 경합 — 스냅샷 save로 덮어쓰지 않는다
             throw new IllegalStateException("종료된 전략은 변경할 수 없습니다.");
@@ -177,14 +181,11 @@ public class StrategyService {
         // 대체 사이클을 만든다) — 그 불변식이 깨졌을 때 여기서 VR 상세(strategy_cycle.vr_*) 없는 사이클을
         // 만들어버리는 사고를 막기 위해 명시적으로 제외한다
         if (strategy.isVr()) return;
-        StrategyCycle seenCycle = strategyCycleStore.findLatestByStrategyId(strategy.id()).orElse(null);
-        if (seenCycle == null) return;
-        // 최신 사이클 행을 잠근 뒤 종료 여부를 다시 읽는다 — 동시 재개와 무한매수 전량 인출(FullWithdrawalCycleRestarter)이 새 사이클을 이미 열었으면 건너뛴다
+        // resume이 최신 사이클 행을 잠근 뒤 종료 여부를 다시 읽는다 — 동시 재개와 무한매수 전량 인출(FullWithdrawalCycleRestarter)이 새 사이클을 이미 열었으면 건너뛴다
         // (잠그지 않으면 둘째가 uq_strategy_cycle_open에 막힌다). 진행 중으로 보여도 잠근다 — 잠그지 않으면 전량 인출이 막 끝낸 사이클을 놓쳐
-        // ACTIVE에 끝난 사이클만 남는다. 잠금은 resume 트랜잭션(클래스 @Transactional) 커밋까지 유지된다
-        strategyCycleStore.lockForUpdate(seenCycle.id());
-        StrategyCycle latestCycle = strategyCycleStore.findLatestByStrategyId(strategy.id()).orElseThrow();
-        if (!latestCycle.isEnded()) return;
+        // ACTIVE에 끝난 사이클만 남는다
+        StrategyCycle latestCycle = strategyCycleStore.findLatestByStrategyId(strategy.id()).orElse(null);
+        if (latestCycle == null || !latestCycle.isEnded()) return;
         StrategyVersion activeVersion = strategyStore.findActiveVersion(strategy.id())
                 .orElseThrow(() -> new NoSuchElementException("활성 전략 버전이 없습니다: " + strategy.id()));
         BigDecimal closingPrice = cyclePositionStore.findLatestOneByStrategyId(strategy.id())

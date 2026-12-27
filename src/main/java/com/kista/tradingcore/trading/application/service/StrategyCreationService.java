@@ -68,6 +68,7 @@ class StrategyCreationService {
     private final StrategyDetailAssembler detailAssembler;       // 응답 조립(조회 경로와 동일 SSOT)
     private final StrategyHistoryQueryService seedPreviewQuery;  // 검증 파생값의 시드 미리보기(GET strategy-seed-preview와 같은 계산)
     private final MarketCalendarPort marketCalendarPort;         // 시작일 밤 개장 시각(등록 안내)
+    private final SplitGuard splitGuard;                         // 주식분할 전후 보유 입력 등록 거절
     private final Clock clock;                                   // 현재 시각 기준 — 테스트에서 Clock.fixed 주입
 
     // 응답은 조회 경로와 같은 StrategyDetailAssembler로 조립한다(UI가 POST 응답을 캐시) — 이미 조회한 계좌의 market 재사용
@@ -171,6 +172,8 @@ class StrategyCreationService {
         if (!bootstrap && cmd.initialAvgPrice() != null && cmd.initialAvgPrice().signum() > 0) {
             throw new FieldRejectedException("initialHoldings", "평단가를 입력하면 수량은 0보다 커야 합니다.");
         }
+        // 분할 전후에는 입력한 보유가 어느 기준인지 알 수 없다 — 보유 0 등록은 허용
+        if (bootstrap) splitGuard.requireRegistrable(resolvedTicker);
         // 시작예정일 검증 — 기본값 오늘(KST), 과거 거부
         LocalDate scheduledStart = resolveScheduledStart(cmd);
 

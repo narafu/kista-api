@@ -16,6 +16,7 @@ import com.kista.tradingcore.trading.domain.model.BatchContext;
 import com.kista.tradingcore.trading.domain.model.StockSplit;
 import com.kista.tradingcore.trading.domain.model.StockSplitSource;
 import com.kista.tradingcore.trading.domain.model.StockSplitStatus;
+import com.kista.tradingcore.trading.domain.model.Strategy;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.jspecify.annotations.Nullable;
@@ -25,9 +26,11 @@ import org.springframework.stereotype.Component;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.time.Clock;
+import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZonedDateTime;
 import java.util.Collection;
+import java.util.Collections;
 import java.util.EnumSet;
 import java.util.List;
 import java.util.Map;
@@ -46,6 +49,7 @@ public class SplitGuard {
 
     private static final String PENDING_MESSAGE = "주식분할 반영 전이라 주문을 내지 않았습니다.";
     private static final String UNVERIFIED_MESSAGE = "주식분할 여부를 확인하지 못해 주문을 내지 않았습니다. 관리자가 확인 중입니다.";
+    private static final String UNSETTLED_MESSAGE = "주식분할일 장 마감 뒤에 처리할 수 있습니다.";
 
     // 증권사 현재가 ÷ 전일 종가가 이 범위를 벗어나면 분할로 본다. 과거 비분할 일의 범위는 0.609~1.589였다
     private static final BigDecimal ABNORMAL_BELOW = new BigDecimal("0.55");
@@ -260,6 +264,54 @@ public class SplitGuard {
         return splitStore.findPendingStrategyIds(strategyIds, calendar.usSessionDateOf(tradeDate));
     }
 
+    // ── 원장 편집 ── 사이클을 잠그는 경로는 잠근 뒤에 부른다(환산과 한 줄로 선다). DB와 캘린더만 읽는다. 확인하지 못하면 예외가 그대로 나가 편집을 거절한다
+
+    // 반영을 기다리면 원장이 분할 전 기준이라 거절 — 재개, VR 재설정
+    void requireNoPending(Strategy strategy) {
+        rejectPending(pendingIds(strategy.ticker(), List.of(strategy.id())));
+    }
+
+    // 투자금 추가·인출, 시드 수정 — 환산한 뒤에도 분할일 체결이 정산될 때까지 거절
+    void requireLedgerEditable(Strategy strategy) {
+        requireNoPending(strategy);
+        requireRegistrable(strategy.ticker());
+    }
+
+    // 검증 요청용 — 읽기 전용이라 대기 기록을 만들지 않고 있는 것만 본다(실제 요청이 다시 검사한다)
+    void validateNoPending(Strategy strategy) {
+        rejectPending(splitStore.findPendingStrategyIds(List.of(strategy.id())));
+    }
+
+    void validateLedgerEditable(Strategy strategy) {
+        validateNoPending(strategy);
+        requireRegistrable(strategy.ticker());
+    }
+
+    // 발효부터 분할일 마감까지는 입력한 수량·단가가 분할 전인지 뒤인지 알 수 없어 거절
+    void requireRegistrable(StrategyTicker ticker) {
+        Instant now = clock.instant();
+        // 분할일이 뉴욕 날짜로 오늘보다 앞이면 이미 마감했다
+        boolean unsettled = splitStore.findByTickersSince(List.of(ticker), LocalDate.ofInstant(now, TimeZones.NY)).stream()
+                .filter(split -> split.status() != StockSplitStatus.DISMISSED)
+                .anyMatch(split -> times.isEffective(split.exDate(), now) && now.isBefore(times.settledAt(split.exDate())));
+        if (unsettled) throw new IllegalStateException(UNSETTLED_MESSAGE);
+    }
+
+    // 수동 체결 보정 — 체결과 원장이 같은 분할 기준이어야 한다. 대기 중이면 분할 첫 거래일 전만, 환산했으면 그날부터만 받는다
+    void requireSameSplitBasis(Strategy strategy, Collection<LocalDate> tradeDates) {
+        List<UUID> ids = List.of(strategy.id());
+        if (!pendingAsOf(strategy.ticker(), ids, Collections.max(tradeDates)).isEmpty()) {
+            throw new IllegalStateException("주식분할을 반영하기 전이라 분할일 이후 거래일의 체결은 보정할 수 없습니다.");
+        }
+        if (!convertedAfter(ids, Collections.min(tradeDates)).isEmpty()) {
+            throw new IllegalStateException("주식분할을 이미 반영해 분할일 전 거래일의 체결은 보정할 수 없습니다.");
+        }
+    }
+
+    private static void rejectPending(Set<UUID> pending) {
+        if (!pending.isEmpty()) throw new IllegalStateException("주식분할 반영이 끝나지 않아 처리할 수 없습니다.");
+    }
+
     // 최근 10개 세션 안에 적용된 분할 — 해제한 것은 빼고, 여럿이면 가장 늦은 것
     Optional<StockSplit> recentSplit(StrategyTicker ticker, LocalDate tradeDate) {
         LocalDate session = calendar.usSessionDateOf(tradeDate);
@@ -374,7 +426,7 @@ public class SplitGuard {
     private void ensurePendingInForce(List<StockSplit> splits, LocalDate tradeDate) {
         splits.stream()
                 .filter(split -> split.status() != StockSplitStatus.DISMISSED)
-                .filter(split -> !tradeDate.isBefore(times.firstTradeDate(split.exDate())) || !clock.instant().isBefore(times.effectiveAt(split.exDate())))
+                .filter(split -> !tradeDate.isBefore(times.firstTradeDate(split.exDate())) || times.isEffective(split.exDate(), clock.instant()))
                 .forEach(this::ensurePending);
     }
 

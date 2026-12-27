@@ -16,6 +16,7 @@ import java.util.Set;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.mock;
 
@@ -76,5 +77,36 @@ class SplitTimesTest {
     void 조회_시작은_휴장일을_뺀_10번째_앞_세션이다() {
         assertThat(new SplitTimes(calendar(Set.of(), Map.of())).lookbackStart(MONDAY)).isEqualTo(LocalDate.of(2026, 11, 2));
         assertThat(new SplitTimes(calendar(Set.of(FRIDAY), Map.of())).lookbackStart(MONDAY)).isEqualTo(LocalDate.of(2026, 10, 30));
+    }
+
+    @Test
+    void 직전_세션_마감_시각부터_발효로_본다() {
+        SplitTimes times = new SplitTimes(calendar(Set.of(), Map.of()));
+        Instant effectiveAt = at(FRIDAY, LocalTime.of(16, 0));
+
+        assertThat(times.isEffective(MONDAY, effectiveAt.minusSeconds(1))).isFalse();
+        assertThat(times.isEffective(MONDAY, effectiveAt)).isTrue();
+    }
+
+    @Test
+    void 멀리_앞선_분할과_오래_지난_분할은_캘린더_없이_판정한다() {
+        MarketCalendarPort missing = calendar(Set.of(), Map.of());
+        doThrow(new IllegalStateException("시장 세션 미적재")).when(missing).findSession(any());
+        SplitTimes times = new SplitTimes(missing);
+        Instant now = at(MONDAY, LocalTime.NOON);
+
+        assertThat(times.isEffective(MONDAY.plusDays(8), now)).isFalse();
+        assertThatThrownBy(() -> times.isEffective(MONDAY.plusDays(7), now)).hasMessage("시장 세션 미적재");
+        assertThatThrownBy(() -> times.isEffective(MONDAY.minusDays(25), now)).hasMessage("시장 세션 미적재");
+        assertThat(times.isEffective(MONDAY.minusDays(26), now)).isTrue();
+    }
+
+    // 2001년 9월처럼 월요일 마감 뒤 휴장이 다음 월요일 개장까지 이어져도 앞당겨 "발효 전"으로 답하지 않는다
+    @Test
+    void 가장_긴_휴장_앞에서도_직전_세션_마감에_발효한다() {
+        Set<LocalDate> closed = Set.of(LocalDate.of(2026, 11, 10), LocalDate.of(2026, 11, 11), THURSDAY, FRIDAY);
+        SplitTimes times = new SplitTimes(calendar(closed, Map.of()));
+
+        assertThat(times.isEffective(MONDAY, at(LocalDate.of(2026, 11, 9), LocalTime.of(16, 0)))).isTrue();
     }
 }

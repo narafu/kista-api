@@ -83,6 +83,7 @@ class CapitalLedgerServiceTest {
     @Mock TradingBatchRunStore batchRunStore;
     @Mock CycleOrderStrategies cycleOrderStrategies;
     @Mock MarketCalendarPort marketCalendarPort;
+    @Mock SplitGuard splitGuard;
     @Mock MarketDataClient marketData;
     @Mock BrokerPricePort brokerPricePort;
     @Mock FullWithdrawalCycleRestarter cycleRestarter;
@@ -113,7 +114,7 @@ class CapitalLedgerServiceTest {
 
     private CapitalLedgerService newService(Clock clock) {
         return new CapitalLedgerService(strategyStore, accountPort, strategyCycleStore, cyclePositionStore, orderStore, batchRunStore,
-                new StrategyLedgerBudget(cyclePositionStore, orderStore, batchRunStore, cycleOrderStrategies), marketCalendarPort, clock, eventPublisher,
+                new StrategyLedgerBudget(cyclePositionStore, orderStore, batchRunStore, cycleOrderStrategies), marketCalendarPort, splitGuard, clock, eventPublisher,
                 TestCycleOrderComputers.kinds(cyclePositionStore, strategyStore,
                         strategyCycleStore, orderStore, marketData, marketCalendarPort));
     }
@@ -1307,5 +1308,36 @@ class CapitalLedgerServiceTest {
         withdrawal.withdraw(strategyId, userId, new WithdrawCapitalCommand(new BigDecimal("1350.00"), null));
 
         verify(strategyCycleStore).updateStartAmount(cycleId, new BigDecimal("1150.00"));
+    }
+
+    // ── 주식분할 ──
+
+    @Test
+    void 잠금_뒤에_검사한다() {
+        stub(StrategyType.PRIVACY, BigDecimal.TEN, new BigDecimal("20.0000"), null);
+
+        service.inject(strategyId, userId, new InjectCapitalCommand(new BigDecimal("300.00"), null, null), null);
+
+        InOrder order = inOrder(strategyCycleStore, splitGuard, cyclePositionStore);
+        order.verify(strategyCycleStore).lockForUpdate(cycleId);
+        order.verify(splitGuard).requireLedgerEditable(org.mockito.ArgumentMatchers.argThat(s -> s.id().equals(strategyId)));
+        order.verify(cyclePositionStore).findLatestOne(cycleId); // 환산이 끝난 뒤의 최신 포지션을 읽는다
+        order.verify(cyclePositionStore).updateBalance(any(), any());
+    }
+
+    @Test
+    void 분할_반영_전이면_투자금_추가와_인출을_거절하고_원장을_바꾸지_않는다() {
+        stub(StrategyType.INFINITE, BigDecimal.TEN, new BigDecimal("20.0000"), null);
+        org.mockito.Mockito.doThrow(new IllegalStateException("분할 거절")).when(splitGuard).requireLedgerEditable(any());
+
+        assertThatThrownBy(() -> service.inject(strategyId, userId, new InjectCapitalCommand(BigDecimal.ONE, null, null), null))
+                .isInstanceOf(IllegalStateException.class).hasMessage("분할 거절");
+        assertThatThrownBy(() -> withdrawal.withdraw(strategyId, userId, new WithdrawCapitalCommand(null, 10))) // 전량 인출
+                .isInstanceOf(IllegalStateException.class).hasMessage("분할 거절");
+
+        verify(cyclePositionStore, never()).updateBalance(any(), any());
+        verify(strategyCycleStore, never()).updateStartAmount(any(), any());
+        verify(strategyCycleStore, never()).markEnded(any(), any(), any());
+        verifyNoInteractions(cycleRestarter); // 새 사이클도 열지 않는다
     }
 }

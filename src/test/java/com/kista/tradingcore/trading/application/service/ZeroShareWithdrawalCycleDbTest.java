@@ -348,7 +348,7 @@ class ZeroShareWithdrawalCycleDbTest extends DataJpaTestBase {
         OrderStore orderStore = mock(OrderStore.class);
         return new CapitalLedgerService(strategyStore, accountPort, strategyCycleStore, cyclePositionStore, orderStore, batchRunStore,
                 new StrategyLedgerBudget(cyclePositionStore, orderStore, batchRunStore, strategies()),
-                mock(MarketCalendarPort.class), FixedClockTestConfig.FIXED, mock(ApplicationEventPublisher.class),
+                mock(MarketCalendarPort.class), mock(SplitGuard.class), FixedClockTestConfig.FIXED, mock(ApplicationEventPublisher.class),
                 TestCycleOrderComputers.kinds(cyclePositionStore, mock(StrategyStore.class),
                         mock(StrategyCycleStore.class), orderStore, mock(MarketDataClient.class),
                         mock(MarketCalendarPort.class)));

@@ -10,6 +10,7 @@ import com.kista.tradingcore.broker.adapter.out.marketdata.MarketDataClient;
 import com.kista.tradingcore.calendar.application.port.output.MarketCalendarPort;
 import com.kista.tradingcore.trading.adapter.out.persistence.DcaExecutionStore;
 import com.kista.tradingcore.trading.adapter.out.persistence.OrderStore;
+import com.kista.tradingcore.trading.adapter.out.persistence.StockSplitStore;
 import com.kista.tradingcore.trading.domain.creation.ResolvedCreation;
 import com.kista.tradingcore.trading.domain.model.CycleRestartPolicy;
 import com.kista.tradingcore.trading.domain.creation.VrRampParams;
@@ -77,6 +78,7 @@ class StrategyCreationPersisterDbTest extends DataJpaTestBase {
     // 종류 핸들러의 주문 계획 입력용 의존 — 저장 경로에선 미호출
     @MockitoBean OrderStore orderStore;
     @MockitoBean MarketDataClient marketDataClient;
+    @MockitoBean StockSplitStore stockSplitStore;
     @MockitoBean MarketCalendarPort marketCalendarPort;
     // DCA 상세 조회용 의존 — 저장 경로에선 미호출
     @MockitoBean DcaExecutionStore dcaExecutionStore;

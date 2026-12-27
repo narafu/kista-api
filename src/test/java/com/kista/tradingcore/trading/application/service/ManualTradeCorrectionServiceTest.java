@@ -68,6 +68,7 @@ class ManualTradeCorrectionServiceTest {
     @Mock ApplicationEventPublisher eventPublisher;
     @Mock TradingBatchRunStore batchRunStore;
     @Mock MarketCalendarPort marketCalendarPort;
+    @Mock SplitGuard splitGuard;
     @Spy Clock clock = FixedClockTestConfig.FIXED; // 2026-01-06 12:00 KST
 
     @InjectMocks ManualTradeCorrectionService service;
@@ -697,5 +698,24 @@ class ManualTradeCorrectionServiceTest {
         service.correctManualFills(command(sell(1, "EXT-1"))); // 사이클이 이어지면 리포트가 집계한다
 
         verify(orderStore).saveAll(any());
+    }
+
+    // ===== 주식분할 =====
+
+    @Test
+    void 분할_기준이_다른_거래일이면_잠금_뒤에_거절하고_원장을_바꾸지_않는다() {
+        stubGuardFixture(List.of());
+        LocalDate yesterday = TODAY.minusDays(1);
+        ManualTradeCorrectionCommand command = new ManualTradeCorrectionCommand(USER_ID, ACCOUNT_ID, STRATEGY_ID,
+                List.of(guardCommand(yesterday, "A").fills().getFirst(), guardCommand(TODAY, "B").fills().getFirst()));
+        org.mockito.Mockito.doThrow(new IllegalStateException("분할 거절")).when(splitGuard).requireSameSplitBasis(any(), any());
+
+        assertThatThrownBy(() -> service.correctManualFills(command)).isInstanceOf(IllegalStateException.class).hasMessage("분할 거절");
+
+        var order = org.mockito.Mockito.inOrder(strategyCycleStore, splitGuard);
+        order.verify(strategyCycleStore).lockForUpdate(CYCLE_ID);
+        order.verify(splitGuard).requireSameSplitBasis(any(), org.mockito.ArgumentMatchers.eq(List.of(yesterday, TODAY)));
+        verify(cyclePositionStore, never()).save(any());
+        verify(orderStore, never()).saveAll(any());
     }
 }

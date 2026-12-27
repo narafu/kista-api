@@ -49,6 +49,7 @@ public class VrReconfigureService {
     private final CycleSnapshotCreator cycleSnapshotCreator; // 버전 교체(+시작 전 사이클 in-place) 원자 저장
     private final ApplicationEventPublisher eventPublisher;  // stats 캐시 무효화
     private final MarketCalendarPort marketCalendarPort;     // 주식 거래일 경계
+    private final SplitGuard splitGuard;                     // 주식분할 반영 전 재설정 거절
     private final Clock clock;                               // 현재 시각 기준 — 테스트에서 Clock.fixed 주입
 
     // VR 전략 파라미터 재설정 — 새 버전 발급. 시작 후에는 다음 롤오버부터, 시작 전에는 첫 사이클에 바로 반영
@@ -58,6 +59,7 @@ public class VrReconfigureService {
         // 기다리는 동안 롤오버가 새 사이클을 열었으면 그 사이클을, 첫 개장이 지났으면 시작 후로 판정한다(plan이 잠금 뒤에 사이클·시각을 읽는다)
         strategyCycleStore.lockLatestByStrategyId(strategyId);
         Plan plan = plan(strategyId, requesterId, cmd);
+        splitGuard.requireNoPending(plan.owned().strategy());
         if (plan.beforeStart()) {
             cycleSnapshotCreator.reconfigureVrCycleBeforeStart(plan.reconfiguration());
         } else {
@@ -73,7 +75,9 @@ public class VrReconfigureService {
     // 소유권 실패는 재설정과 같은 403/404로 전파하고, 재설정이 400으로 거절하는 입력은 fieldErrors로 돌려준다
     public StrategyValidation validate(UUID strategyId, UUID requesterId, ReconfigureVrCommand cmd) {
         try { // 소유권 실패(SecurityException·NoSuchElementException)는 catch 대상이 아니라 그대로 전파된다
-            CycleSnapshotCreator.VrReconfiguration r = plan(strategyId, requesterId, cmd).reconfiguration();
+            Plan plan = plan(strategyId, requesterId, cmd);
+            splitGuard.validateNoPending(plan.owned().strategy());
+            CycleSnapshotCreator.VrReconfiguration r = plan.reconfiguration();
             BigDecimal requiredWithdrawal = r.recurringAmount() < 0
                     ? VrRampValidator.requiredWithdrawalAssets(r.recurringAmount(), r.intervalWeeks()) : null;
             return new StrategyValidation(List.of(), List.of(), new StrategyValidation.Derived(

@@ -23,7 +23,7 @@ interface SplitApplicationJpaRepository extends JpaRepository<SplitApplicationEn
 
     List<SplitApplicationEntity> findByStrategyIdAndStatus(UUID strategyId, SplitApplicationStatus status);
 
-    // 분할 대상 전략(보관·삭제 전략과 삭제 계좌 제외, 분할일 전에 만든 것)마다 PENDING 1행 — 이미 있으면 건너뛴다
+    // 분할 대상 전략(보관·삭제 전략과 삭제 계좌 제외, 분할일 전에 만든 것)마다 PENDING 1행 — 이미 있으면 건너뛴다. 동시에 넣는 트랜잭션끼리 교착하지 않게 id 순으로 넣는다
     @Modifying(flushAutomatically = true)
     @Query(value = """
             INSERT INTO trading.strategy_split_application (id, strategy_id, stock_split_id, strategy_cycle_id, status)
@@ -34,6 +34,7 @@ interface SplitApplicationJpaRepository extends JpaRepository<SplitApplicationEn
             JOIN trading.accounts a ON a.id = s.account_id
             WHERE s.ticker = :ticker AND s.status <> 'ARCHIVED' AND s.created_at < :createdBefore
               AND s.deleted_at IS NULL AND a.deleted_at IS NULL
+            ORDER BY s.id
             ON CONFLICT (strategy_id, stock_split_id) DO NOTHING
             """, nativeQuery = true)
     int insertPending(@Param("splitId") UUID splitId, @Param("ticker") String ticker, @Param("createdBefore") Instant createdBefore);
