@@ -57,15 +57,16 @@
 ### Task 1: 환산 계산
 
 **Files:**
-- Create: `SplitRatio`, `SplitConversion`, `StockSplitStatus`, `StockSplitSource`, `StockSplit`, `SplitApplicationStatus`, `SplitApplication`
+- Create: `SplitRatio`, `SplitConversion`, `StockSplitStatus`, `StockSplitSource`, `StockSplit`, `SplitApplicationStatus`, `SplitApplication`, `SplitValues`
 - Test: `T/trading/domain/model/SplitConversionTest.java`
 
 **Interfaces:**
 - Produces:
   - `record SplitRatio(BigDecimal from, BigDecimal to)`. 둘 다 0보다 커야 하고 같으면 IAE. `BigDecimal divide(BigDecimal price)`는 `price × from ÷ to`(scale 10), `BigDecimal multiply(BigDecimal quantity)`는 `quantity × to ÷ from`, `boolean isReverse()`는 `to < from`
   - `record StockSplit(UUID id, StrategyTicker ticker, LocalDate exDate, @Nullable SplitRatio ratio, StockSplitSource source, @Nullable String externalId, StockSplitStatus status)`
-  - `enum StockSplitStatus { DETECTED, DISMISSED }`, `enum StockSplitSource { CORPORATE_ACTION, PRICE_CHECK, BROKER_PRICE, ADMIN }`
-  - `record SplitApplication(UUID id, UUID strategyId, UUID stockSplitId, @Nullable UUID strategyCycleId, @Nullable UUID cyclePositionId, @Nullable BigDecimal cashInLieu, SplitApplicationStatus status, @Nullable UUID appliedBy, @Nullable Instant appliedAt)`, `enum SplitApplicationStatus { PENDING, APPLIED }`
+  - `enum StockSplitStatus { DETECTED("처리 대상"), DISMISSED("해제") }`, `enum StockSplitSource { CORPORATE_ACTION("분할 공시"), PRICE_CHECK("시세 비교"), BROKER_PRICE("증권사 현재가"), ADMIN("관리자 등록") }`. 셋 모두 `getLabel()`을 둔다(`SplitApplicationStatus` 포함)
+  - `record SplitValues(BigDecimal holdings, @Nullable BigDecimal avgPrice, @Nullable BigDecimal closingPrice)`
+  - `record SplitApplication(UUID id, UUID strategyId, UUID stockSplitId, @Nullable UUID strategyCycleId, @Nullable UUID cyclePositionId, @Nullable BigDecimal cashInLieu, SplitApplicationStatus status, @Nullable SplitValues before, @Nullable SplitValues applied, @Nullable UUID appliedBy, @Nullable Instant appliedAt)`, `enum SplitApplicationStatus { PENDING("반영 대기"), APPLIED("반영 완료") }`. `before`와 `applied`는 `APPLIED`에서만 있다
   - `record SplitConversion(BigDecimal holdings, @Nullable BigDecimal avgPrice, @Nullable BigDecimal closingPrice, BigDecimal fraction)`, `static SplitConversion of(CyclePosition latest, SplitRatio ratio)`, `CyclePosition toPosition(CyclePosition latest)`
 
 - [ ] **Step 1: 실패하는 테스트 작성**
@@ -109,7 +110,7 @@
 
 - [ ] **Step 1: `flyway-migration` 스킬로 마이그레이션 작성.** `ls`로 번호를 정하고, 미병합 브랜치의 번호(최고 V34)와 겹치지 않는지 배포 대기열에서 확인한다.
   - `trading_ref.stock_split`: `id uuid PK, ticker varchar(20) NOT NULL, ex_date date NOT NULL, from_quantity numeric(12,4), to_quantity numeric(12,4), source varchar(20) NOT NULL, external_id varchar(64), status varchar(20) NOT NULL, decided_by uuid, created_at, updated_at`. `uq_stock_split_ticker_ex_date`, `ck_stock_split_ratio`(둘 다 null이거나 둘 다 0보다 큼)
-  - `trading.strategy_split_application`: `id uuid PK, strategy_id → trading.strategy ON DELETE CASCADE, stock_split_id → trading_ref.stock_split ON DELETE RESTRICT, strategy_cycle_id uuid, cycle_position_id → trading.cycle_position ON DELETE CASCADE, cash_in_lieu numeric(20,2), status varchar(20) NOT NULL, applied_by uuid, applied_at timestamptz, created_at, updated_at`. `uq_strategy_split_application(strategy_id, stock_split_id)`
+  - `trading.strategy_split_application`: `id uuid PK, strategy_id → trading.strategy ON DELETE CASCADE, stock_split_id → trading_ref.stock_split ON DELETE RESTRICT, strategy_cycle_id uuid, cycle_position_id → trading.cycle_position ON DELETE CASCADE, cash_in_lieu numeric(20,2), status varchar(20) NOT NULL, before_holdings numeric(20,8), before_avg_price numeric(20,2), before_closing_price numeric(12,2), applied_holdings numeric(20,8), applied_avg_price numeric(20,2), applied_closing_price numeric(12,2), applied_by uuid, applied_at timestamptz, created_at, updated_at`. `uq_strategy_split_application(strategy_id, stock_split_id)`. 반영 전후 값을 따로 저장하는 이유: 투자금·시드 수정(`updateBalance`)이 최신 포지션 행을 그 자리에서 고치므로 환산 행만으로는 반영 당시 값을 알 수 없다
 - [ ] **Step 2: 실패하는 테스트 작성**
   - `ensurePending은_정지_시작전_전략을_포함하고_보관_삭제_분할일이후_전략을_뺀다`: ACTIVE, PAUSED, 시작예정일 미래, ARCHIVED, `deleted_at` 있음, `created_at >= createdBefore`, 다른 종목을 하나씩 넣는다. 앞의 3개만 생기고, 다시 부르면 0건이다.
   - `해제한_분할의_PENDING은_차단하지_않는다`: `DISMISSED`로 바꾸면 `findPendingStrategyIds`가 비어 있다.
@@ -306,7 +307,7 @@
   - `SplitApplicationView recordCashInLieu(UUID adminId, UUID splitId, UUID strategyId, BigDecimal amount)`
   - `Set<UUID> conversionPositionIds(Collection<UUID> cycleIds)`: 통계용
   - `record ApplySplitCommand(UUID strategyId, BigDecimal holdings, @Nullable BigDecimal avgPrice, @Nullable BigDecimal closingPrice, @Nullable BigDecimal cashInLieu, @Nullable String reason)`
-  - `record SplitApplicationView(SplitApplication application, Strategy strategy, CyclePosition before, @Nullable SplitConversion computed, @Nullable Integer brokerQuantity, @Nullable String blockedReason)`
+  - `record SplitApplicationView(SplitApplication application, Strategy strategy, Account account, SplitValues before, @Nullable SplitConversion computed, @Nullable SplitValues applied, @Nullable BigDecimal brokerQuantity, @Nullable String blockedReason, @Nullable String reasonRequiredMessage)`
 
 - [ ] **Step 1: `StockSplitServiceTest` 작성**
   - `계산값대로_반영하면_행_하나와_APPLIED가_생긴다`: 117주·100.01·110.00 → 234주·50.01·55.00. INFINITE여도 상세 저장을 부르지 않는다. `StrategyCapitalChangedEvent`가 한 번 발행된다
@@ -316,10 +317,12 @@
   - `종료된_사이클도_환산한다`
   - 거절(각각 한 테스트): 비율 미정, `effectiveAt` 전, 이미 `APPLIED`, 리포트 창, 미종결 주문(PLANNED·SUBMITTING·PLACED), 다른 종목 전략, 보유 음수·소수
   - `분할_전_거래일이_미리포트면_거절하고_사유가_있으면_통과한다`. 분할일 이후 거래일의 미리포트 주문은 거절 사유가 아니다
+  - `사유로_통과할_수_있는_조건은_blockedReason이_아니라_reasonRequiredMessage에_담는다`: 분할 전 미리포트와 개장 뒤 원장 행. 둘 다면 문구를 이어 붙인다. 비율 미정처럼 사유로 풀 수 없는 조건은 `blockedReason`이다
+  - `반영_뒤_투자금을_고쳐도_before와_applied는_그대로다`: 보유 0이라 행을 만들지 않은 경우도 두 값이 있다
   - `환산한_전략이_있으면_확정과_해제를_거절한다`
   - `해제하면_다음_조회부터_보정이_풀린다`: 보정된 전일 종가 50을 읽은 뒤 `dismiss`하면 바로 다음 `closesBefore`가 100이다. `register`와 `confirm`도 저장 뒤 보정을 새 값으로 다시 건다
   - `끝수_대금은_행을_추가하고_한_번만_받는다`: 예수금 500 → 512.34, 두 번째는 ISE. 보유·평단·종가는 그대로이고 `CycleCapitalEvent`를 만들지 않는다
-  - `증권사_조회가_실패해도_목록은_나온다`: `brokerQuantity`가 null
+  - `증권사_조회가_실패해도_목록은_나온다`: `brokerQuantity`가 null. 모의계좌는 조회하지 않고 null이다
 - [ ] **Step 2: `StockSplitApplyIT` 작성(`@Tag("integration")`, 커밋 후 정리)**
   - `동시에_두_번_반영해도_원장_행은_하나다`: 스레드 2개, 하나는 성공하고 하나는 ISE. `cycle_position` 증가분 1
   - `환산_뒤_VR_주기_갱신을_해도_PENDING이_다시_생기지_않는다`
@@ -357,13 +360,18 @@
 
 **Files:**
 - Create: `api/ops/adapter/in/web/AdminStockSplitController.java`, `api/ops/application/service/AdminStockSplitService.java`, `api/ops/domain/model/`의 요청 DTO, `api/ops/adapter/in/web/dto/`의 `AdminStockSplitResponse`·`AdminSplitApplicationResponse`
-- Modify: `AuditAction.java`(`STOCK_SPLIT_REGISTER`·`STOCK_SPLIT_CONFIRM`·`STOCK_SPLIT_DISMISS` 대상 `"STOCK_SPLIT"`, `STOCK_SPLIT_APPLY`·`STOCK_SPLIT_CASH_IN_LIEU` 대상 `"STRATEGY"`), OpenAPI 스냅샷
+- Modify: `AuditAction.java`(`STOCK_SPLIT_REGISTER`·`STOCK_SPLIT_CONFIRM`·`STOCK_SPLIT_DISMISS` 대상 `"STOCK_SPLIT"`, `STOCK_SPLIT_APPLY`·`STOCK_SPLIT_CASH_IN_LIEU` 대상 `"STRATEGY"`), `MetaEnumRegistry`·`MetaBundle`(새 enum 3개), OpenAPI 스냅샷
 - Test: `AdminStockSplitControllerTest`, `AdminStockSplitServiceTest`
 
 **API 계약(ui와 공유, 바꾸면 ui 작업 세션에 알린다).** 수량·가격·금액은 숫자, 날짜는 `YYYY-MM-DD`, 시각은 ISO-8601이다.
-- `AdminStockSplitResponse`: `id, ticker, exDate, fromQuantity?, toQuantity?, source(CORPORATE_ACTION|PRICE_CHECK|BROKER_PRICE|ADMIN), status(DETECTED|DISMISSED), effectiveAt, pendingCount, appliedCount`. 목록은 분할일 내림차순 배열이다. 1→2가 2:1 분할이고, 비율 미정이면 두 수량이 null이다
+- `AdminStockSplitResponse`: `id, ticker, exDate, fromQuantity?, toQuantity?, source(CORPORATE_ACTION|PRICE_CHECK|BROKER_PRICE|ADMIN), status(DETECTED|DISMISSED), effectiveAt, pendingCount, appliedCount`. 목록은 분할일 내림차순 `Items`다. 1→2가 2:1 분할이고, 비율 미정이면 두 수량이 null이다
 - 등록 `{ticker, exDate, fromQuantity, toQuantity}`, 확정 `{exDate, fromQuantity, toQuantity}`, 해제는 본문 없음. 셋 다 `AdminStockSplitResponse`를 돌려준다
-- `AdminSplitApplicationResponse`: `strategyId, accountId, accountNickname, strategyType, status(PENDING|APPLIED), before{holdings, avgPrice?, closingPrice?}, computed?{holdings, avgPrice?, closingPrice?, fraction}, brokerQuantity?, blockedReason?, cashInLieu?, appliedAt?`. `computed`가 null이면 관리자가 값과 사유를 직접 넣는다. `blockedReason`이 있으면 반영할 수 없고 문구를 그대로 보여 준다. `brokerQuantity`는 GET에서만 채운다
+- `AdminSplitApplicationResponse`: `strategyId, accountId, accountNickname, ownerNickname?, broker, strategyType, status(PENDING|APPLIED), before{holdings, avgPrice?, closingPrice?}, computed?{holdings, avgPrice?, closingPrice?, fraction}, applied?{holdings, avgPrice?, closingPrice?}, brokerQuantity?, blockedReason?, reasonRequiredMessage?, cashInLieu?, appliedAt?`. 목록은 `Items`다
+  - `PENDING`: `before`는 현재 원장, `applied`는 null. `APPLIED`: `before`는 반영 직전 값, `applied`는 실제 반영한 값으로 고정하고 `computed`·`blockedReason`·`reasonRequiredMessage`는 null
+  - `blockedReason`이 있으면 반영할 수 없다. `reasonRequiredMessage`가 있으면 값이 계산값과 같아도 `reason`이 필수다. 계산값과 다르게 보낼 때도 `reason`이 필수다
+  - `computed`가 null이고 `blockedReason`도 null이면 관리자가 값을 직접 넣는다. 이때 `reasonRequiredMessage`가 항상 있다
+  - `brokerQuantity`는 GET에서만 채운다. null이면 `broker`가 `MOCK`일 때는 비교 대상 없음, 그 외는 조회 실패다. POST·PATCH 응답에서는 항상 null이다
+- 라벨은 `GET /api/meta`의 `stockSplitSources`·`stockSplitStatuses`·`splitApplicationStatuses`로 준다
 - 반영 `{strategyId, holdings, avgPrice?, closingPrice?, cashInLieu?, reason?}`, 끝수 대금 `{amount}`. 둘 다 `AdminSplitApplicationResponse`를 돌려준다
 - 거절은 400이고 `detail`이 한국어 문장이다
 
@@ -418,7 +426,7 @@
 - Modify: `docs/agents/modules/tradingcore/trading.md`(차단 표, 환산 규칙), `docs/agents/modules/tradingcore/broker.md`(비율 보정), `docs/agents/modules/api/ops.md`(API와 반영 절차), `docs/agents/scheduler-time-table.md`, `docs/agents/workflow-batch.md`, `docs/agents/flyway.md`(소유 표), `docs/agents/decisions.md`(자동 되돌리기 없음, 승인 없는 자동 환산 없음), `src/test/resources/architecture/flows.yml`, `README.md`(스케줄러 시각)
 
 - [ ] **Step 1: 문서 갱신.** `ops.md`에 관리자 절차를 순서대로 적는다: 알림 확인 → 비율·날짜 확인 → 분할 전날 리포트 완료 확인 → 증권사 화면과 계산값 비교 → 반영 → 끝수 대금 → FIDA 기준표 확인. 관리자 화면이 없는 동안 그대로 따라 할 수 있게 단계마다 `curl` 예시와 정상 응답, 자주 나오는 거절 문구와 대처를 붙인다. 토큰·ID·수량은 자리표시자로 쓴다.
-- [ ] **Step 1-1: 되돌리기 절차 작성.** `ops.md`에 `sql/stock-split-undo.sql`과 같은 내용을 적는다. 한 트랜잭션에서 사이클 행 잠금 → 환산 행(과 끝수 대금 행) 뒤에 다른 원장 행이나 투자금 조정 이벤트가 있으면 중단 → 적용 기록을 `PENDING`으로 바꾸고 `cycle_position_id`·`cash_in_lieu`·처리 정보를 비움 → 행 삭제 순서다. **기록을 먼저 고쳐야 한다.** 포지션 FK가 `ON DELETE CASCADE`라 행부터 지우면 적용 기록도 사라진다. 환산 뒤 체결이 이미 반영됐으면 이 절차를 쓰지 않고 새로 판단한다고 적는다. 운영 실행은 사용자 승인이 필요하다.
+- [ ] **Step 1-1: 되돌리기 절차 작성.** `ops.md`에 `sql/stock-split-undo.sql`과 같은 내용을 적는다. 한 트랜잭션에서 사이클 행 잠금 → 환산 행(과 끝수 대금 행) 뒤에 다른 원장 행이나 투자금 조정 이벤트가 있으면 중단 → 적용 기록을 `PENDING`으로 바꾸고 `cycle_position_id`·`cash_in_lieu`·반영 전후 값·처리 정보를 비움 → 행 삭제 순서다. **기록을 먼저 고쳐야 한다.** 포지션 FK가 `ON DELETE CASCADE`라 행부터 지우면 적용 기록도 사라진다. 환산 뒤 체결이 이미 반영됐으면 이 절차를 쓰지 않고 새로 판단한다고 적는다. 운영 실행은 사용자 승인이 필요하다.
 - [ ] **Step 2: 문서 예산 확인.** `.github/scripts/check-doc-budget.sh` → 통과
 - [ ] **Step 3: 전체 테스트.** `./gradlew test integration 2>&1 | grep -E "FAILED|BUILD|ERROR"` → `BUILD SUCCESSFUL`
 - [ ] **Step 4: 변이 확인.** 각각 바꿔 테스트가 실패하는지 보고 되돌린다: `SplitConversion`에서 종가 환산 제거, `excludeBlocked`가 원래 목록 반환, `markApplied` 조건 제거, `openBasisRealized`의 환산 분기 제거.

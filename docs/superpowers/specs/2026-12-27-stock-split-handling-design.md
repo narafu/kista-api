@@ -174,12 +174,12 @@ PRIVACY·VR·DCA·INFINITE의 계획, 접수, 리포트, 사이클 전환, 투�
 ## 데이터와 API
 
 - `trading_ref.stock_split`: 종목, 분할일, 이전·이후 수량(미정이면 null), 출처, 외부 ID, 상태(`DETECTED`·`DISMISSED`, 2단계에 `APPROVED`), 처리자. (종목, 분할일) 유일.
-- `trading.strategy_split_application`: 전략, 분할, 사이클 ID, 추가된 포지션, 끝수 대금, 상태(`PENDING`·`APPLIED`), 처리자, 시각. (전략, 분할) 유일. 탈퇴 정리가 전략을 물리 삭제할 수 있으므로 전략과 포지션 FK는 `ON DELETE CASCADE`다.
+- `trading.strategy_split_application`: 전략, 분할, 사이클 ID, 추가된 포지션, 반영 전후 값(보유·평단·종가), 끝수 대금, 상태(`PENDING`·`APPLIED`), 처리자, 시각. (전략, 분할) 유일. 탈퇴 정리가 전략을 물리 삭제할 수 있으므로 전략과 포지션 FK는 `ON DELETE CASCADE`다.
 - 마이그레이션은 추가만 한다. 번호는 구현 때 확인한다(미병합 브랜치까지 최고 V34).
 - 관리자 API(`api.ops`, `@EngineEndpoint`, 감사 로그)
   - `GET /api/admin/stock-splits`, `POST /api/admin/stock-splits`(직접 등록)
   - `PATCH /api/admin/stock-splits/{id}`(날짜·비율 확정), `PATCH /api/admin/stock-splits/{id}/dismiss`
-  - `GET /api/admin/stock-splits/{id}/applications`(전략별 계산값·증권사 수량·거절 사유)
+  - `GET /api/admin/stock-splits/{id}/applications`(전략별 계산값·증권사 수량·거절 사유·사유 필수 안내)
   - `POST /api/admin/stock-splits/{id}/applications`(수동 반영)
   - `PATCH /api/admin/stock-splits/{id}/applications/{strategyId}/cash-in-lieu`
 
