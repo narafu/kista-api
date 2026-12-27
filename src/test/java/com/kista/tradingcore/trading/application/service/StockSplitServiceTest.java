@@ -939,7 +939,7 @@ class StockSplitServiceTest {
                 .map(d -> "{\"t\":\"" + d + "T05:00:00Z\",\"o\":100,\"h\":100,\"l\":100,\"c\":100,\"v\":1}").collect(Collectors.joining(","));
         Clock clock = Clock.fixed(BEFORE_OPEN, TimeZones.KST);
         MarketDataClient marketData = MarketDataClientFixture.answeringBars("{\"bars\":{\"TQQQ\":[" + bars + "]},\"next_page_token\":null}", clock);
-        StockSplitService service = serviceAt(BEFORE_OPEN, new SplitGuard(splitStore, marketData, calendar, times, mock(PrivacyTradePort.class),
+        StockSplitService service = serviceAt(BEFORE_OPEN, new SplitGuard(splitStore, mock(CyclePositionStore.class), mock(TradingBatchRunStore.class), marketData, calendar, times, mock(PrivacyTradePort.class),
                 new TradingBatchGuard(publisher), publisher, clock));
 
         service.confirm(ADMIN, split.id(), new ConfirmSplitCommand(EX_DATE, ONE_TO_TWO));

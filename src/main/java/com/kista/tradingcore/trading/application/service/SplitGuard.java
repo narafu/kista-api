@@ -9,10 +9,13 @@ import com.kista.tradingcore.calendar.application.port.output.MarketCalendarPort
 import com.kista.tradingcore.calendar.application.service.SessionTradeDates;
 import com.kista.tradingcore.privacy.application.port.output.PrivacyTradePort;
 import com.kista.tradingcore.privacy.domain.model.PrivacyTradeBase;
+import com.kista.tradingcore.trading.adapter.out.persistence.CyclePositionStore;
 import com.kista.tradingcore.trading.adapter.out.persistence.StockSplitStore;
+import com.kista.tradingcore.trading.adapter.out.persistence.TradingBatchRunStore;
 import com.kista.tradingcore.trading.application.event.TradingErrorEvent;
 import com.kista.tradingcore.trading.application.service.support.TradingBatchGuard;
 import com.kista.tradingcore.trading.domain.model.BatchContext;
+import com.kista.tradingcore.trading.domain.model.CyclePosition;
 import com.kista.tradingcore.trading.domain.model.SplitRatio;
 import com.kista.tradingcore.trading.domain.model.StockSplit;
 import com.kista.tradingcore.trading.domain.model.StockSplitSource;
@@ -64,6 +67,8 @@ public class SplitGuard {
     private static final int PRICE_RATIO_SCALE = 4; // 알림·로그에 적는 비율의 소수 자릿수
 
     private final StockSplitStore splitStore;             // 분할과 전략별 반영 기록
+    private final CyclePositionStore positionStore;       // 전일 종가를 못 읽었을 때 대신 비교할 원장 종가
+    private final TradingBatchRunStore batchRunStore;     // 원장 종가가 직전 세션 리포트에서 온 것인지
     private final MarketDataClient marketData;            // 분할 조정 검사용 종가와 비율 보정
     private final MarketCalendarPort calendar;            // KST 거래일 ↔ 미국 세션일
     private final SplitTimes times;                       // 분할 발효 시각
@@ -126,13 +131,20 @@ public class SplitGuard {
 
     // 증권사 현재가가 전일 종가와 크게 다르면 비율 미정 분할로 등록하고 그 종목의 전략을 모두 뺀다 — 공시와 공용 시세가 함께 틀린 경우를 잡는다
     // 분할일인데 아직 분할 전 가격이어도 뺀다 — 3:2처럼 작은 비율은 위 기준에 걸리지 않는다
-    // 현재가가 없거나 전일 종가를 현재가로 대체한 종목은 판정하지 않는다(기존 처리에 맡긴다)
+    // 전일 종가를 현재가로 대체한 종목은 비율이 늘 1이라 이상이 가려진다 — 직전 세션에 리포트한 원장 종가로 판정한다
+    // 현재가가 없으면 판정하지 않는다(기존 처리에 맡긴다)
     List<BatchContext> excludeAbnormalPrices(List<BatchContext> contexts, TradingPriceFetcher.PriceContext prices, LocalDate tradeDate) {
         Set<StrategyTicker> blocked = EnumSet.noneOf(StrategyTicker.class);
+        Map<UUID, BigDecimal> ledger = ledgerCloses(contexts, prices, tradeDate, blocked);
         for (BatchContext ctx : contexts) {
             StrategyTicker ticker = ctx.strategy().ticker();
             PriceSnapshot price = prices.startPriceSnapshots().get(PriceKey.of(ctx));
-            if (price == null || blocked.contains(ticker) || prices.substitutedPrevCloses().contains(ticker)) continue;
+            if (price == null || blocked.contains(ticker)) continue;
+            if (prices.substitutedPrevCloses().contains(ticker)) {
+                BigDecimal ledgerClose = ledger.get(ctx.currentCycle().id());
+                if (ledgerClose == null) continue; // 같은 종목의 다른 전략으로 판정했거나 보유가 없다
+                price = new PriceSnapshot(price.current(), ledgerClose);
+            }
             try {
                 if (isOutside(price, ABNORMAL_BELOW, ABNORMAL_ABOVE)) {
                     if (isDismissed(ticker, tradeDate)) {
@@ -159,6 +171,43 @@ public class SplitGuard {
             }
         }
         return exclude(contexts, blocked, Set.of(), tradeDate, "현재가 검사");
+    }
+
+    // 전일 종가를 대체한 종목의 사이클별 원장 종가 — 직전 세션을 리포트했고 그 마감 뒤에 적힌 행만 담는다. 보유가 있는데 비교할 종가를 가진 전략이 그 종목에 하나도 없으면 blocked에 넣는다
+    // 오래된 종가는 쓰지 않는다 — 그 사이의 등락이 분할을 가리거나 분할처럼 보인다. 끝난 사이클의 재개는 옛 종가를 새 행에 적으므로 저장 시각만으로는 모자란다
+    private Map<UUID, BigDecimal> ledgerCloses(List<BatchContext> contexts, TradingPriceFetcher.PriceContext prices, LocalDate tradeDate, Set<StrategyTicker> blocked) {
+        List<BatchContext> targets = contexts.stream().filter(ctx -> prices.substitutedPrevCloses().contains(ctx.strategy().ticker())
+                && prices.startPriceSnapshots().containsKey(PriceKey.of(ctx))).toList();
+        if (targets.isEmpty()) return Map.of();
+        try {
+            LocalDate session = calendar.usSessionDateOf(tradeDate);
+            Instant lastClose = times.effectiveAt(session); // 직전 세션의 마감
+            LocalDate lastTradeDate = calendar.kstTradeDateOf(times.previousSession(session));
+            Map<UUID, CyclePosition> latest = positionStore.findLatestByCycleIds(targets.stream().map(ctx -> ctx.currentCycle().id()).toList());
+            Map<UUID, BigDecimal> closes = targets.stream()
+                    .filter(ctx -> latest.containsKey(ctx.currentCycle().id()) && batchRunStore.isReported(lastTradeDate, ctx.strategy().id()))
+                    .map(ctx -> latest.get(ctx.currentCycle().id()))
+                    .filter(position -> position.closingPrice() != null && !position.createdAt().isBefore(lastClose))
+                    .collect(Collectors.toMap(CyclePosition::strategyCycleId, CyclePosition::closingPrice));
+            Set<StrategyTicker> comparable = targets.stream().filter(ctx -> closes.containsKey(ctx.currentCycle().id()))
+                    .map(ctx -> ctx.strategy().ticker()).collect(Collectors.toSet());
+            Set<StrategyTicker> unverified = targets.stream()
+                    .filter(ctx -> !comparable.contains(ctx.strategy().ticker()))
+                    .filter(ctx -> {
+                        CyclePosition position = latest.get(ctx.currentCycle().id());
+                        return position == null || position.holdings().signum() > 0; // 보유가 없으면 분할로 틀어질 수량이 없다
+                    })
+                    .map(ctx -> ctx.strategy().ticker()).collect(Collectors.toCollection(() -> EnumSet.noneOf(StrategyTicker.class)));
+            if (!unverified.isEmpty()) {
+                blocked.addAll(unverified);
+                alertAdmin("[주식분할 검사 불가] 거래일 " + tradeDate + " " + unverified + " 전일 종가를 읽지 못했고 직전 세션의 원장 종가도 없어 이 배치에서 막습니다");
+            }
+            return closes;
+        } catch (RuntimeException e) {
+            targets.forEach(ctx -> blocked.add(ctx.strategy().ticker()));
+            alertFailure("원장 종가 조회 실패", tradeDate, e);
+            return Map.of();
+        }
     }
 
     // 이번 세션의 분할을 관리자가 비율 미정으로 해제했는지 — 실제 가격 변동으로 확인한 것이다. 비율이 있으면 실제 분할을 잘못 해제했을 수 있어 해당하지 않는다
@@ -418,7 +467,7 @@ public class SplitGuard {
         if (!unread.isEmpty()) {
             alertAdmin("[주식분할 검사 불가] 거래일 " + tradeDate + " " + unread + " "
                     + (probes.failure() != null ? "시세 조회 실패: " + probes.failure() : "비교할 확정 종가 없음")
-                    + " — 최근 분할 종목 " + unread.stream().filter(blocked::contains).toList() + "만 막고 나머지는 통과시킵니다");
+                    + " — 최근 분할 종목 " + unread.stream().filter(blocked::contains).toList() + "만 막고 나머지는 현재가 검사로 넘깁니다");
         }
         return blocked;
     }

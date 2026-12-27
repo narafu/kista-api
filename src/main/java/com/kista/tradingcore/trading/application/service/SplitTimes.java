@@ -23,8 +23,13 @@ class SplitTimes {
 
     // 분할이 발효하는 시각 — 분할일 직전 거래 세션의 실제 마감
     Instant effectiveAt(LocalDate exDate) {
-        return session(sessionsBefore(exDate).findFirst()
-                .orElseThrow(() -> new IllegalStateException("분할일 직전 거래 세션을 찾지 못했습니다."))).closeAt();
+        return session(previousSession(exDate)).closeAt();
+    }
+
+    // usDate 직전 거래 세션일
+    LocalDate previousSession(LocalDate usDate) {
+        return sessionsBefore(usDate).findFirst()
+                .orElseThrow(() -> new IllegalStateException("직전 거래 세션을 찾지 못했습니다."));
     }
 
     // now에 발효했는지 — 오래 지났거나 직전 세션이 아직 올 수 없을 만큼 멀면 캘린더를 읽지 않는다(그 해 캘린더가 없어도 막히지 않는다)

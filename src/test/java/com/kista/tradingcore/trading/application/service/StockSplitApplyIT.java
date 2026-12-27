@@ -539,10 +539,10 @@ class StockSplitApplyIT {
             case "투자금 추가" -> inject();
             case "원장 행" -> jdbc.update("INSERT INTO trading.cycle_position (strategy_cycle_id, deposit, closing_price, avg_price, holdings, created_at) VALUES (?, 512.34, 55.00, 50.01, 234, clock_timestamp())", cycleId);
             case "행 직접 수정" -> jdbc.update("UPDATE trading.cycle_position SET deposit = 700 WHERE id = ?", application().get("cycle_position_id"));
-            case "접수 전 주문" -> order("PLANNED", null, "clock_timestamp()");
-            case "결과 모르는 주문" -> order("SUBMITTING", null, "clock_timestamp()");
-            case "접수한 주문" -> order("PLACED", "EXT-1", "clock_timestamp()");
-            case "체결 없이 끝난 접수 주문" -> order("CANCELLED", "EXT-1", "clock_timestamp()");
+            case "접수 전 주문" -> order("PLANNED", null, AFTER_APPLY);
+            case "결과 모르는 주문" -> order("SUBMITTING", null, AFTER_APPLY);
+            case "접수한 주문" -> order("PLACED", "EXT-1", AFTER_APPLY);
+            case "체결 없이 끝난 접수 주문" -> order("CANCELLED", "EXT-1", AFTER_APPLY);
             default -> {
                 jdbc.update("UPDATE trading.strategy_cycle SET end_date = current_date, end_amount = 0 WHERE id = ?", cycleId);
                 jdbc.update("INSERT INTO trading.strategy_cycle (id, strategy_id, strategy_version_id, start_amount, open_amount, start_date, created_at) VALUES (?, ?, ?, 1, 1, current_date, clock_timestamp())",
@@ -570,6 +570,9 @@ class StockSplitApplyIT {
 
         assertThat(application()).containsEntry("status", "PENDING");
     }
+
+    // 환산 시각은 JVM 시계, 주문 시각은 DB 시계라 바로 이어 적으면 몇 ms 차이로 앞뒤가 뒤집힐 수 있다
+    private static final String AFTER_APPLY = "clock_timestamp() + interval '1 second'";
 
     private void order(String status, String externalOrderId, String createdAt) {
         jdbc.update("INSERT INTO trading.orders (account_id, strategy_cycle_id, trade_date, ticker, order_type, timing, direction, order_leg, price, quantity, status, external_order_id, created_at) "

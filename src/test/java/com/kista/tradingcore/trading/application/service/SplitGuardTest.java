@@ -17,11 +17,14 @@ import com.kista.tradingcore.broker.domain.model.SplitProbe;
 import com.kista.tradingcore.calendar.application.port.output.MarketCalendarPort;
 import com.kista.tradingcore.privacy.application.port.output.PrivacyTradePort;
 import com.kista.tradingcore.privacy.domain.model.PrivacyTradeBase;
+import com.kista.tradingcore.trading.adapter.out.persistence.CyclePositionStore;
 import com.kista.tradingcore.trading.adapter.out.persistence.StockSplitStore;
+import com.kista.tradingcore.trading.adapter.out.persistence.TradingBatchRunStore;
 import com.kista.tradingcore.trading.application.event.TradingErrorEvent;
 import com.kista.tradingcore.trading.application.event.TradingProblemEvent;
 import com.kista.tradingcore.trading.application.service.support.TradingBatchGuard;
 import com.kista.tradingcore.trading.domain.model.BatchContext;
+import com.kista.tradingcore.trading.domain.model.CyclePosition;
 import com.kista.tradingcore.trading.domain.model.SplitRatio;
 import com.kista.tradingcore.trading.domain.model.StockSplit;
 import com.kista.tradingcore.trading.domain.model.StockSplitSource;
@@ -57,6 +60,7 @@ import static com.kista.shared.kernel.StrategyTicker.SOXL;
 import static com.kista.shared.kernel.StrategyTicker.TQQQ;
 import static com.kista.tradingcore.support.TradingFixtures.aStrategy;
 import static com.kista.tradingcore.support.TradingFixtures.aStrategyCycle;
+import static com.kista.tradingcore.support.TradingFixtures.aCyclePosition;
 import static com.kista.tradingcore.support.TradingFixtures.tradingAccount;
 import static com.kista.tradingcore.support.TradingFixtures.tradingUserProfile;
 import static org.assertj.core.api.Assertions.assertThat;
@@ -87,6 +91,8 @@ class SplitGuardTest {
     private static final SplitRatio ONE_TO_TWO = new SplitRatio(BigDecimal.ONE, BigDecimal.TWO);
 
     private final StockSplitStore store = mock(StockSplitStore.class);
+    private final CyclePositionStore positionStore = mock(CyclePositionStore.class);
+    private final TradingBatchRunStore batchRunStore = mock(TradingBatchRunStore.class);
     private final MarketDataClient marketData = mock(MarketDataClient.class);
     private final MarketCalendarPort calendar = SplitTimesTest.calendar(Set.of(), Map.of());
     private final ApplicationEventPublisher publisher = mock(ApplicationEventPublisher.class);
@@ -100,10 +106,12 @@ class SplitGuardTest {
     void setUp() {
         // 시세는 기본으로 두 종목 모두 비율 1
         observe(Map.of(TQQQ, "1", SOXL, "1"));
+        // 직전 세션(11-13)의 KST 거래일은 모두 리포트했다
+        doReturn(true).when(batchRunStore).isReported(eq(LocalDate.of(2026, 11, 14)), any());
     }
 
     private SplitGuard guardAt(Instant now, MarketDataClient client) {
-        return new SplitGuard(store, client, calendar, new SplitTimes(calendar), privacyTradePort, new TradingBatchGuard(publisher), publisher,
+        return new SplitGuard(store, positionStore, batchRunStore, client, calendar, new SplitTimes(calendar), privacyTradePort, new TradingBatchGuard(publisher), publisher,
                 Clock.fixed(now, TimeZones.KST));
     }
 
@@ -743,10 +751,97 @@ class SplitGuardTest {
     }
 
     @Test
-    void 현재가가_없거나_전일종가를_현재가로_대체한_종목은_판정하지_않는다() {
-        assertThat(guard.excludeAbnormalPrices(List.of(tqqq, soxl), prices(Map.of(tqqq, "50"), TQQQ), TRADE_DATE)).containsExactly(tqqq, soxl);
+    void 현재가가_없는_종목은_판정하지_않는다() {
+        assertThat(guard.excludeAbnormalPrices(List.of(tqqq, soxl), prices(Map.of()), TRADE_DATE)).containsExactly(tqqq, soxl);
 
-        verifyNoInteractions(store, publisher);
+        verifyNoInteractions(store, positionStore, publisher);
+    }
+
+    // ── 전일 종가를 현재가로 대체한 종목 ── 직전 세션은 11-13(금), 마감은 뉴욕 16:00이다
+
+    private static final Instant LAST_CLOSE = Instant.parse("2026-11-13T21:00:00Z");
+
+    private static CyclePosition ledger(BatchContext ctx, String close, String holdings, Instant createdAt) {
+        return aCyclePosition().strategyCycleId(ctx.currentCycle().id()).closingPrice(close == null ? null : new BigDecimal(close))
+                .holdings(new BigDecimal(holdings)).createdAt(createdAt).build();
+    }
+
+    // 전일 종가 조회가 실패한 배치 — 스냅샷의 전일 종가가 현재가와 같다
+    private List<BatchContext> excludeSubstituted(String current, List<BatchContext> contexts, CyclePosition... ledger) {
+        doReturn(List.of(ledger).stream().collect(Collectors.toMap(CyclePosition::strategyCycleId, p -> p))).when(positionStore).findLatestByCycleIds(any());
+        BigDecimal price = new BigDecimal(current);
+        var snapshots = contexts.stream().collect(Collectors.toMap(PriceKey::of, _ -> new PriceSnapshot(price, price)));
+        return guard.excludeAbnormalPrices(contexts, new TradingPriceFetcher.PriceContext(List.of(TQQQ), snapshots, Set.of(TQQQ), null), TRADE_DATE);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"50", "200"})
+    void 전일종가를_대체했으면_원장_종가로_분할을_잡는다(String current) {
+        StockSplit created = registerOnInsert();
+
+        assertThat(excludeSubstituted(current, List.of(tqqq), ledger(tqqq, "100", "10", LAST_CLOSE))).isEmpty();
+
+        verify(store).ensurePending(created, Instant.parse("2026-11-16T05:00:00Z"));
+        assertThat(adminAlerts()).anyMatch(m -> m.contains("[주식분할 감지]") && m.contains("TQQQ"));
+    }
+
+    @Test
+    void 대체했어도_원장_종가와_가까우면_통과한다() {
+        assertThat(excludeSubstituted("90", List.of(tqqq), ledger(tqqq, "100", "10", LAST_CLOSE))).containsExactly(tqqq);
+
+        verifyNoInteractions(publisher);
+    }
+
+    @Test
+    void 대체했고_직전_세션의_원장_종가가_없으면_등록하지_않고_뺀다() {
+        for (CyclePosition unusable : List.of(ledger(tqqq, null, "10", LAST_CLOSE), ledger(tqqq, "100", "10", LAST_CLOSE.minusSeconds(1)))) {
+            clearInvocations(publisher);
+            assertThat(excludeSubstituted("100", List.of(tqqq), unusable)).isEmpty();
+            assertThat(adminAlerts()).anyMatch(m -> m.contains("[주식분할 검사 불가]") && m.contains("TQQQ"));
+        }
+        assertThat(excludeSubstituted("100", List.of(tqqq))).isEmpty(); // 원장 행이 없다
+        verify(store, never()).insertIfAbsent(any());
+    }
+
+    // 몇 달 전에 끝난 사이클을 오늘 재개하면 옛 종가가 오늘 저장한 행에 들어간다
+    @Test
+    void 방금_재개한_전략의_옛_종가를_분할로_보지_않는다() {
+        doReturn(false).when(batchRunStore).isReported(any(), eq(tqqq.strategy().id()));
+        BatchContext active = context(TQQQ);
+        CyclePosition reopened = ledger(tqqq, "40", "0", BEFORE_OPEN);
+
+        assertThat(excludeSubstituted("90", List.of(tqqq), reopened)).containsExactly(tqqq);
+        assertThat(excludeSubstituted("90", List.of(tqqq, active), reopened, ledger(active, "91", "10", LAST_CLOSE))).containsExactly(tqqq, active);
+
+        verify(store, never()).insertIfAbsent(any());
+        verifyNoInteractions(publisher);
+    }
+
+    @Test
+    void 보유가_없는_새_전략은_원장_종가가_없어도_통과한다() {
+        assertThat(excludeSubstituted("100", List.of(tqqq), ledger(tqqq, null, "0", LAST_CLOSE))).containsExactly(tqqq);
+
+        verifyNoInteractions(publisher);
+    }
+
+    @Test
+    void 원장_종가가_없는_전략은_같은_종목의_다른_전략으로_판정한다() {
+        BatchContext resumed = context(TQQQ); // 재개한 지 얼마 안 돼 종가가 오래됐다
+        CyclePosition stale = ledger(resumed, "40", "10", LAST_CLOSE.minusSeconds(1));
+        CyclePosition fresh = ledger(tqqq, "100", "10", LAST_CLOSE);
+
+        assertThat(excludeSubstituted("100", List.of(resumed, tqqq), stale, fresh)).containsExactly(resumed, tqqq);
+        verifyNoInteractions(publisher);
+
+        registerOnInsert();
+        assertThat(excludeSubstituted("50", List.of(resumed, tqqq), stale, fresh)).isEmpty();
+    }
+
+    @Test
+    void 원장_종가를_읽지_못하면_대체한_종목만_뺀다() {
+        doThrow(new IllegalStateException("DB 오류")).when(positionStore).findLatestByCycleIds(any());
+
+        assertThat(guard.excludeAbnormalPrices(List.of(tqqq, soxl), prices(Map.of(tqqq, "100", soxl, "100"), TQQQ), TRADE_DATE)).containsExactly(soxl);
     }
 
     @Test
