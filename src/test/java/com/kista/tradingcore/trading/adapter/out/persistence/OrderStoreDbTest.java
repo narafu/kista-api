@@ -144,6 +144,34 @@ class OrderStoreDbTest extends DataJpaTestBase {
         assertThat(adapter.findCancelledByCycleAndDate(cycleId, LocalDate.now())).hasSize(1);
     }
 
+    @Test
+    void findCurrentLedgerOrders_excludesEndedCycleExceptVr() {
+        insertOrder(cycleId, "SELL", "CANCELLED", null, null);
+        insertOrder(otherCycleId, "SELL", "CANCELLED", null, null); // 같은 날 끝난 사이클의 주문
+        UUID strategyId = jdbcTemplate.queryForObject("SELECT strategy_id FROM trading.strategy_cycle WHERE id = ?", UUID.class, cycleId);
+
+        // VR(기본 픽스처) — 롤오버가 보유를 이어 주므로 옛 사이클 주문의 체결도 장부에 들어가야 한다
+        assertThat(adapter.findCurrentLedgerOrders(strategyId, LocalDate.now())).extracting(Order::strategyCycleId)
+                .containsExactlyInAnyOrder(cycleId, otherCycleId);
+
+        jdbcTemplate.update("UPDATE trading.strategy SET type = 'INFINITE' WHERE id = ?", strategyId);
+        assertThat(adapter.findCurrentLedgerOrders(strategyId, LocalDate.now())).extracting(Order::strategyCycleId).containsExactly(cycleId);
+        assertThat(adapter.findCurrentLedgerOrders(strategyId, LocalDate.now().minusDays(1))).isEmpty();
+    }
+
+    @Test
+    void recordCancelledFill_neverShrinksOrRevertsRecordedFill() {
+        UUID unknown = insertWithId("BUY", "CANCELLED");
+        adapter.recordCancelledFill(unknown, new BigDecimal("3"), new BigDecimal("20.00"));
+        adapter.recordCancelledFill(unknown, BigDecimal.ZERO, null); // 먼저 보낸 조회가 늦게 도착
+        assertThat(adapter.findById(unknown).orElseThrow().filledQuantity()).isEqualByComparingTo("3");
+
+        UUID reported = insertWithId("BUY", "FILLED"); // 마감 리포트가 체결로 확정
+        adapter.recordCancelledFill(reported, BigDecimal.ZERO, null);
+        assertThat(adapter.findById(reported).orElseThrow().status()).isEqualTo(OrderStatus.FILLED);
+        assertThat(adapter.findById(reported).orElseThrow().filledQuantity()).isNull(); // 확정된 행은 그대로 둔다
+    }
+
     // 주문 1건 직접 삽입 헬퍼
     private void insertOrder(UUID cId, String direction, String status,
                              Integer filledQuantity, BigDecimal filledPrice) {

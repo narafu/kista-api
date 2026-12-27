@@ -219,7 +219,7 @@ class TradingCandidatePlannerDcaTest {
         verify(orderPlanner, never()).savePlannedOrders(any(), any(), any());
         // 회차가 이력 없이 사라지지 않게 규칙 단위 skip으로 남긴다 — 일반 잔고 부족 알림과 중복 발행하지 않는다
         verify(recorder).recordSkipped(ctx, DAY, KEY, OrderDirection.BUY, DcaSkipReason.INSUFFICIENT_BALANCE,
-                "매수 합계 필요 $274.44(기준가의 105%) > 가용 $100.00", REFERENCE);
+                "매수 합계 필요 $274.44(지정가 기준) > 가용 $100.00", REFERENCE);
         verify(publisher, never()).publishEvent(any(InsufficientBalanceEvent.class));
     }
 

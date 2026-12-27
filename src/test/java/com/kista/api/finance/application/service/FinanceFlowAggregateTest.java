@@ -553,4 +553,70 @@ class FinanceFlowAggregateTest {
                 .containsExactly(tuple(grocery.id(), 20L), tuple(transport.id(), 35L));
         assertThat(result.unbudgeted().getFirst().categoryName()).isEqualTo("장보기");
     }
+
+    // ---- budget-progress 총계 ----
+
+    // 총계를 구하면서 같은 조건 요약의 total과 실적이 같은지도 함께 본다
+    private BudgetProgress.Total totalOf(FlowPeriod period, FinanceBudget... budgets) {
+        lenient().when(budgetStore.findMyScope(new FinanceScope(userId, null), null, null)).thenReturn(List.of(budgets));
+        BudgetProgress.Total total = service.budgetProgress(userId, Type.EXPENSE, period).total();
+        assertThat(total.actual()).isEqualTo(service.summary(userId, Type.EXPENSE, period).total());
+        return total;
+    }
+
+    @Test
+    @DisplayName("총계: 상·하위에 모두 예산이 있으면 상위만 더하고, 예산 없는 실적은 actual과 unbudgeted에 넣는다")
+    void budgetProgress_total_noDoubleCountAndIncludesUnbudgeted() {
+        transactions(tx(lunch, "2026-08-02", 180), tx(transport, "2026-08-03", 20), tx(salary, "2026-08-04", 9999));
+
+        assertThat(totalOf(monthly("2026-08"), budget(food, "2026-01-01", 600), budget(dining, "2026-01-01", 400)))
+                .isEqualTo(new BudgetProgress.Total(600, 200, 400, new BigDecimal("0.3333"), 20));
+    }
+
+    @Test
+    @DisplayName("총계: 그룹 노드는 하위 예산 소계로 더하고, 그룹 안 예산 없는 실적도 actual에 넣으며, 초과면 remaining이 음수다")
+    void budgetProgress_total_groupNodeAndOverspent() {
+        transactions(tx(lunch, "2026-08-02", 300), tx(grocery, "2026-08-03", 50), tx(food, "2026-08-04", 25),
+                tx(transport, "2026-08-05", 125));
+
+        assertThat(totalOf(monthly("2026-08"), budget(lunch, "2026-01-01", 200), budget(dinner, "2026-01-01", 100),
+                budget(transport, "2026-01-01", 100)))
+                .isEqualTo(new BudgetProgress.Total(400, 500, -100, new BigDecimal("1.2500"), 75));
+    }
+
+    @Test
+    @DisplayName("총계: 예산이 없으면 배정액·사용률 0에 실적만, 거래도 없으면 모두 0으로 내려준다")
+    void budgetProgress_total_withoutBudgets() {
+        transactions(tx(lunch, "2026-08-02", 70));
+
+        assertThat(totalOf(monthly("2026-08")))
+                .isEqualTo(new BudgetProgress.Total(0, 70, -70, new BigDecimal("0.0000"), 70));
+        assertThat(totalOf(monthly("2026-07")))
+                .isEqualTo(new BudgetProgress.Total(0, 0, 0, new BigDecimal("0.0000"), 0));
+    }
+
+    @Test
+    @DisplayName("총계 연간: 올해도 12월까지의 배정액과 12월 31일까지의 실적")
+    void budgetProgress_total_yearly() {
+        transactions(tx(food, "2026-02-01", 100), tx(transport, "2026-12-31", 40), tx(food, "2025-12-31", 9999));
+
+        assertThat(totalOf(yearly("2026-03"), budget(food, "2026-06-01", 100)))
+                .isEqualTo(new BudgetProgress.Total(700, 140, 560, new BigDecimal("0.2000"), 40));
+    }
+
+    @Test
+    @DisplayName("총계: 삭제된 카테고리 실적도 넣고, 그 예산은 기간에 거래가 있을 때만 더한다")
+    void budgetProgress_total_deletedCategories() {
+        FinanceCategory deleted = cat("지운루트", null, Type.EXPENSE, 9);
+        FinanceCategory deletedNoBudget = cat("지운미설정", null, Type.EXPENSE, 9);
+        lenient().when(financeCategoryStore.findByIdOrThrow(deleted.id())).thenReturn(deleted);
+        lenient().when(financeCategoryStore.findByIdOrThrow(deletedNoBudget.id())).thenReturn(deletedNoBudget);
+        lenient().when(financeCategoryStore.findActiveById(deleted.id())).thenReturn(Optional.empty());
+        transactions(tx(deleted, "2026-08-05", 300), tx(deletedNoBudget, "2026-08-06", 100));
+        FinanceBudget deletedBudget = budget(deleted, "2026-01-01", 1000);
+
+        assertThat(totalOf(monthly("2026-08"), deletedBudget))
+                .isEqualTo(new BudgetProgress.Total(1000, 400, 600, new BigDecimal("0.4000"), 100));
+        assertThat(totalOf(monthly("2026-07"), deletedBudget).allocated()).isZero();
+    }
 }

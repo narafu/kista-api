@@ -65,14 +65,14 @@ class StrategyUpdateWriter {
 
         CycleRestartPolicy cycleRestart = resolveCycleRestart(strategy, cmd);
         Strategy updated = strategy.withCycleRestart(cycleRestart);
-        // 재시작 정책 컬럼만 조건부 갱신 — save()는 status까지 덮어써 동시 보관(ARCHIVED)을 되돌릴 수 있다
-        if (!strategyStore.updateCycleRestartUnlessArchived(strategyId, cycleRestart)) {
-            throw new IllegalStateException("종료된 전략은 변경할 수 없습니다."); // 사전 검사 이후 동시 종료된 경합
-        }
-
+        // 시드 수정이 먼저 — 잠금 순서를 다른 경로(재개·인출·배치)와 같은 사이클 행 → 전략 행으로 맞춘다(반대면 재개와 교착)
         if (cmd.newSeed() != null) {
             updateSeed(owned, cmd.newSeed(), minSeed);
             eventPublisher.publishEvent(new StrategyCapitalChangedEvent(requesterId));
+        }
+        // 재시작 정책 컬럼만 조건부 갱신 — save()는 status까지 덮어써 동시 보관(ARCHIVED)을 되돌릴 수 있다
+        if (!strategyStore.updateCycleRestartUnlessArchived(strategyId, cycleRestart)) {
+            throw new IllegalStateException("종료된 전략은 변경할 수 없습니다."); // 사전 검사 이후 동시 종료된 경합
         }
 
         log.info("[strategyId={}] 전략 수정: cycleAutoStart={}, cycleReinvestPercent={}", strategyId, cycleRestart.autoStart(), cycleRestart.reinvestPercent());

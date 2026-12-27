@@ -4,6 +4,7 @@ import com.kista.tradingcore.matching.domain.model.PlanState;
 import static com.kista.tradingcore.support.TradingFixtures.aCyclePosition;
 import static com.kista.tradingcore.support.TradingFixtures.aStrategy;
 import static com.kista.tradingcore.support.TradingFixtures.anAccount;
+import static com.kista.tradingcore.support.TradingFixtures.anOrder;
 import static com.kista.tradingcore.support.TradingFixtures.aStrategyCycle;
 import static com.kista.shared.support.FixedClockTestConfig.FIXED;
 import com.kista.tradingcore.account.domain.model.Account;
@@ -12,6 +13,7 @@ import com.kista.tradingcore.trading.domain.model.NextOrdersPreview;
 import com.kista.tradingcore.trading.domain.model.NextOrdersPreview.SkipReason;
 import com.kista.tradingcore.trading.domain.model.Order;
 import com.kista.tradingcore.matching.domain.model.VrPosition;
+import com.kista.tradingcore.trading.domain.model.OrderStatus;
 import com.kista.tradingcore.matching.domain.model.PlannedOrder;
 import com.kista.shared.kernel.OrderType;
 import com.kista.shared.kernel.OrderTiming;
@@ -842,6 +844,9 @@ class TradingPreviewServiceTest {
 
         NextOrdersPreview trimmed = service.preview(STRATEGY.id(), ACCOUNT.userId());
         assertThat(trimmed.accountCashCheck().requiredBuyUsd()).isEqualByComparingTo("126.08");
+        // 화면이 "8주에서 2주로"를 보여줄 수 있게 원본·축소 수량을 함께 낸다
+        assertThat(trimmed.ledgerCheck().requiredBuyQuantity()).isEqualTo(8);
+        assertThat(trimmed.ledgerCheck().fittedBuyQuantity()).isEqualTo(2);
 
         // 거절: BUY 없음 -> PLANNED 합만 남는다
         when(ledgerBudget.fit(eq(StrategyType.INFINITE), any(), any()))
@@ -849,6 +854,27 @@ class TradingPreviewServiceTest {
 
         NextOrdersPreview rejected = service.preview(STRATEGY.id(), ACCOUNT.userId());
         assertThat(rejected.accountCashCheck().requiredBuyUsd()).isEqualByComparingTo("50.00");
+        assertThat(rejected.ledgerCheck().fittedBuyQuantity()).isZero();
+    }
+
+    // 체결량을 모르는 취소 매수는 배치처럼 VR 사이클 한도에서도 뺀다 — 한도 750에서 700을 취소했으면 50만 남는다
+    @Test
+    void unknownCancelledFillLimitsVrPreviewToCycleLimit() {
+        VrPosition position = new VrPosition(new AccountBalance(0, null, new BigDecimal("2000.00")),
+                BigDecimal.ZERO, new BigDecimal("15.00"), new BigDecimal("750.00"), BigDecimal.ZERO);
+        Strategy vr = aStrategy().accountId(ACCOUNT.id()).type(StrategyType.VR).ticker(StrategyTicker.TQQQ).build();
+        StrategyCycle cycle = aStrategyCycle().strategyId(vr.id()).startDate(STRATEGY_CYCLE.startDate()).build();
+        when(strategyStore.findByAccountId(ACCOUNT.id())).thenReturn(List.of(vr));
+        when(strategyCycleStore.findLatestByStrategyIds(List.of(vr.id()))).thenReturn(Map.of(vr.id(), cycle));
+        when(planBuilder.build(eq(vr), eq(TRADING_ACCOUNT), eq(cycle), any(), any())).thenReturn(new StrategyOrderPlanBuilder.PlanResult(
+                new CycleOrderStrategy.OrderPlan(position, List.of(buyOrder(StrategyTicker.TQQQ, 7, "100.00"))), null));
+        when(ledgerBudget.unreportedCancelledBuys(eq(cycle), any())).thenReturn(List.of(
+                anOrder().quantity(BigDecimal.valueOf(7)).price(new BigDecimal("100.00")).status(OrderStatus.CANCELLED).build()));
+
+        NextOrdersPreview result = service.previewBatch(ACCOUNT.id(), ACCOUNT.userId()).get(vr.id());
+
+        assertThat(result.ledgerCheck().remainingLedger()).isEqualByComparingTo("50.00");
+        verify(ledgerBudget).fit(eq(StrategyType.VR), any(), eq(new BigDecimal("50.00")));
     }
 
     // ===== 계좌 보유 수량 SELL 경고(accountHoldingsCheck) =====

@@ -195,7 +195,7 @@ class TradingServiceTest {
     }
 
     @BeforeEach
-    void setUp() {
+    void setUp() throws Exception {
         // USER(TradingUserProfile) — notificationPrefs 비어있어 isNotificationEnabled()도 기본 true(활성)
 
         // 헬퍼 컴포넌트는 실제 인스턴스로 생성 — 기존 mock(cyclePositionStore, infiniteStrategy 등)이 그대로 동작
@@ -228,12 +228,13 @@ class TradingServiceTest {
                 eventPublisher, mock(DcaExecutionRecorder.class), marketCalendarPort, FIXED);
         // 계획 저장은 잠근 사이클이 그대로 열린 최신 사이클인지 다시 읽는다 — 기본은 방금 잠근 사이클
         ThreadLocal<UUID> lockedCycle = new ThreadLocal<>();
+        Map<UUID, StrategyCycle> plannedCycles = new ConcurrentHashMap<>(); // 배치가 계획한 사이클 — 저장소의 같은 행
         lenient().doAnswer(inv -> {
             lockedCycle.set(inv.getArgument(0));
             return null;
         }).when(strategyCycleStore).lockForUpdate(any());
         lenient().when(strategyCycleStore.requireLatestByStrategyId(any()))
-                .thenAnswer(inv -> aStrategyCycle().id(lockedCycle.get()).strategyId(inv.getArgument(0)).build());
+                .thenAnswer(inv -> plannedCycles.get(lockedCycle.get()));
         // 리포트 마커는 실제 저장소처럼 기억한다 — DONE 판정이 마커를 읽는다. 마감 단계 기본값은 접수 완료
         Set<String> reported = ConcurrentHashMap.newKeySet();
         lenient().doAnswer(inv -> reported.add(inv.getArgument(0) + "/" + inv.getArgument(1))).when(batchRunStore).markReported(any(), any());
@@ -279,10 +280,15 @@ class TradingServiceTest {
         // MarketEventNotifier — TradingUserProfilePort/ApplicationEventPublisher를 직접 주입해 생성
         MarketEventNotifier marketEventNotifier = new MarketEventNotifier(tradingUserProfilePort, eventPublisher);
         TradingBatchGuard batchGuard = new TradingBatchGuard(eventPublisher);
-        TradingCandidatePlanner candidatePlanner = new TradingCandidatePlanner(
+        TradingCandidatePlanner candidatePlanner = spy(new TradingCandidatePlanner(
                 orderStore, orderComputer, orderPlanner, priceCapper, cycleStrategies,
                 ledgerBudget, balanceLoader, eventPublisher, batchGuard, budgetLock, dcaInputCollector, dcaExecutionRecorder, new TradingParallelRunner(0), strategyCycleStore, strategyStore,
-                TransactionOperations.withoutTransaction());
+                TransactionOperations.withoutTransaction()));
+        lenient().doAnswer(inv -> {
+            inv.<List<TradingCandidatePlanner.CyclePlanCandidate>>getArgument(0).stream()
+                    .map(candidate -> candidate.state().ctx().currentCycle()).forEach(cycle -> plannedCycles.put(cycle.id(), cycle));
+            return inv.callRealMethod();
+        }).when(candidatePlanner).saveAllocatedOrders(any(), any());
         lenient().when(strategyStore.lockIfActive(any())).thenReturn(true); // 저장 직전 재확인 — 기본은 여전히 ACTIVE
         serviceWith = parallelRunner -> new TradingService(
                 marketCalendarPort, eventPublisher,
@@ -354,7 +360,7 @@ class TradingServiceTest {
             // leg 없는 픽스처 주문(UNKNOWN_LEG)은 수동 보정 행으로 취급돼 리포트에서 빠지므로 leg를 붙인다
             List<Order> placed = orderStore.findPlacedByCycleAndDate(ctx.currentCycle().id(), tradeDate).stream()
                     .map(o -> o.isStrategyOrder() ? o : o.withLeg("TEST_REPORT")).toList();
-            if (!placed.isEmpty()) lenient().when(orderStore.findByStrategyId(ctx.strategy().id(), tradeDate, tradeDate)).thenReturn(placed);
+            if (!placed.isEmpty()) lenient().when(orderStore.findCurrentLedgerOrders(ctx.strategy().id(), tradeDate)).thenReturn(placed);
         }
         service.reportClose(contexts, tradeDate, true, true);
     }
@@ -374,7 +380,7 @@ class TradingServiceTest {
                     .externalOrderId("ORD-001")
                     .build()
                     .withLeg("TEST_REPORT");
-            lenient().when(orderStore.findByStrategyId(ctx.strategy().id(), tradeDate, tradeDate)).thenReturn(List.of(submitted));
+            lenient().when(orderStore.findCurrentLedgerOrders(ctx.strategy().id(), tradeDate)).thenReturn(List.of(submitted));
         }
         service.reportClose(contexts, tradeDate, true, true);
     }
@@ -2021,7 +2027,7 @@ class TradingServiceTest {
         Strategy privacy = aStrategy().id(STRATEGY.id()).accountId(ACCOUNT.id()).type(StrategyType.PRIVACY).build();
         Order openSell = anOrder().accountId(ACCOUNT.id()).strategyCycleId(STRATEGY_CYCLE.id())
                 .tradeDate(TODAY).externalOrderId("ORD-OPEN").status(OrderStatus.PLACED).build().withLeg("TEST_OPEN_SELL");
-        lenient().when(orderStore.findByStrategyId(STRATEGY.id(), TODAY, TODAY)).thenReturn(List.of(openSell)); // 지난 거래일 조회와 인자가 달라 lenient
+        lenient().when(orderStore.findCurrentLedgerOrders(STRATEGY.id(), TODAY)).thenReturn(List.of(openSell)); // 지난 거래일 조회와 인자가 달라 lenient
 
         service.placeClose(List.of(new BatchContext(privacy, STRATEGY_CYCLE, ACCOUNT, USER)), TODAY);
 
@@ -2458,8 +2464,8 @@ class TradingServiceTest {
                 .status(OrderStatus.PLACED)
                 .externalOrderId("ORD-9")
                 .build();
-        when(orderStore.findByStrategyId(pendingStrategy.id(), today, today)).thenReturn(List.of(pendingOrder));
-        when(orderStore.findByStrategyId(idleStrategy.id(), today, today)).thenReturn(List.of());
+        when(orderStore.findCurrentLedgerOrders(pendingStrategy.id(), today)).thenReturn(List.of(pendingOrder));
+        when(orderStore.findCurrentLedgerOrders(idleStrategy.id(), today)).thenReturn(List.of());
         givenStartPrice(StrategyTicker.SOXL, PRICE, PRICE);
         givenConfirmedClose(StrategyTicker.SOXL, PRICE);
         when(cyclePositionStore.findLatestOneByStrategyId(pendingStrategy.id())).thenReturn(Optional.of(aCyclePosition()
@@ -2521,7 +2527,7 @@ class TradingServiceTest {
         LocalDate today = LocalDate.now(FIXED);
         when(batchRunStore.findPhase(TradingBatchJob.CLOSE, today)).thenReturn(Optional.of(TradingBatchPhase.PLACING));
         stubSoxlReportTarget(today);
-        when(orderStore.findByStrategyId(TQQQ_STRATEGY.id(), today, today)).thenReturn(List.of(anOrder()
+        when(orderStore.findCurrentLedgerOrders(TQQQ_STRATEGY.id(), today)).thenReturn(List.of(anOrder()
                 .accountId(ACCOUNT.id()).strategyCycleId(TQQQ_CYCLE.id()).tradeDate(today).status(OrderStatus.PLANNED).build()));
 
         service.reportClose(List.of(CONTEXT,
@@ -2537,7 +2543,7 @@ class TradingServiceTest {
     void 접수가_끝나지_않은_날_결과_불명_주문만_남은_전략이_있으면_DONE을_남기지_않는다() throws InterruptedException {
         LocalDate today = LocalDate.now(FIXED);
         when(batchRunStore.findPhase(TradingBatchJob.CLOSE, today)).thenReturn(Optional.of(TradingBatchPhase.PLACING));
-        when(orderStore.findByStrategyId(STRATEGY.id(), today, today)).thenReturn(List.of(anOrder()
+        when(orderStore.findCurrentLedgerOrders(STRATEGY.id(), today)).thenReturn(List.of(anOrder()
                 .accountId(ACCOUNT.id()).strategyCycleId(STRATEGY_CYCLE.id()).tradeDate(today).orderLeg("BUY_LOC")
                 .status(OrderStatus.SUBMITTING).build()));
 
@@ -2550,7 +2556,7 @@ class TradingServiceTest {
 
     // SOXL 전략을 접수 주문 1건이 있는 리포트 대상으로 만든다
     private void stubSoxlReportTarget(LocalDate today) {
-        when(orderStore.findByStrategyId(STRATEGY.id(), today, today)).thenReturn(List.of(anOrder()
+        when(orderStore.findCurrentLedgerOrders(STRATEGY.id(), today)).thenReturn(List.of(anOrder()
                 .accountId(ACCOUNT.id()).strategyCycleId(STRATEGY_CYCLE.id()).tradeDate(today).orderLeg("BUY_LOC")
                 .quantity(BigDecimal.ONE).price(PRICE).status(OrderStatus.PLACED).externalOrderId("ORD-S").build()));
         givenLedger(STRATEGY, NORMAL_HISTORY);
@@ -2564,7 +2570,7 @@ class TradingServiceTest {
         List<BatchContext> contexts = stubResumeWithTqqqPending();
         when(batchRunStore.isReported(today, STRATEGY.id())).thenReturn(false, true); // 대상 선정 때는 미리포트, 마무리 때는 완료
         // SOXL(STRATEGY)도 리포트 대상으로 만든다 — 종가는 SOXL만 있고 TQQQ 확정 봉 없음
-        when(orderStore.findByStrategyId(STRATEGY.id(), today, today)).thenReturn(List.of(anOrder()
+        when(orderStore.findCurrentLedgerOrders(STRATEGY.id(), today)).thenReturn(List.of(anOrder()
                 .accountId(ACCOUNT.id())
                 .strategyCycleId(STRATEGY_CYCLE.id())
                 .tradeDate(today)
@@ -2605,7 +2611,7 @@ class TradingServiceTest {
                 .status(OrderStatus.PLACED)
                 .externalOrderId("ORD-T")
                 .build();
-        when(orderStore.findByStrategyId(TQQQ_STRATEGY.id(), today, today)).thenReturn(List.of(tqqqPlaced));
+        when(orderStore.findCurrentLedgerOrders(TQQQ_STRATEGY.id(), today)).thenReturn(List.of(tqqqPlaced));
         lenient().when(cyclePositionStore.findLatestOneByStrategyId(TQQQ_STRATEGY.id())).thenReturn(Optional.of(positionOf(TQQQ_CYCLE, "1000.00", PRICE)));
         givenNoExecutions();
         return List.of(CONTEXT,
@@ -2671,7 +2677,7 @@ class TradingServiceTest {
                 .status(OrderStatus.PLACED)
                 .externalOrderId("ORD-1")
                 .build();
-        when(orderStore.findByStrategyId(STRATEGY.id(), today, today)).thenReturn(List.of(placed));
+        when(orderStore.findCurrentLedgerOrders(STRATEGY.id(), today)).thenReturn(List.of(placed));
         givenStartPrice(StrategyTicker.SOXL, PRICE, PRICE);
         givenConfirmedClose(StrategyTicker.SOXL, PRICE);
         // X: 계획 시점 잔고(balanceLoader 경유)
@@ -2716,7 +2722,7 @@ class TradingServiceTest {
                 .price(PRICE)
                 .status(OrderStatus.FAILED)
                 .build();
-        when(orderStore.findByStrategyId(STRATEGY.id(), today, today)).thenReturn(List.of(filled, failed));
+        when(orderStore.findCurrentLedgerOrders(STRATEGY.id(), today)).thenReturn(List.of(filled, failed));
         givenStartPrice(StrategyTicker.SOXL, PRICE, PRICE);
         givenConfirmedClose(StrategyTicker.SOXL, PRICE);
         givenLedger(STRATEGY, positionOf(STRATEGY_CYCLE, "1000.00", PRICE));
@@ -2763,7 +2769,7 @@ class TradingServiceTest {
                 .filledQuantity(manual.filledQuantity())
                 .filledPrice(manual.filledPrice())
                 .build();
-        when(orderStore.findByStrategyId(STRATEGY.id(), today, today)).thenReturn(List.of(own, manualWithId));
+        when(orderStore.findCurrentLedgerOrders(STRATEGY.id(), today)).thenReturn(List.of(own, manualWithId));
         givenStartPrice(StrategyTicker.SOXL, PRICE, PRICE);
         givenConfirmedClose(StrategyTicker.SOXL, PRICE);
         givenLedger(STRATEGY, positionOf(STRATEGY_CYCLE, "1000.00", PRICE));
@@ -2824,7 +2830,7 @@ class TradingServiceTest {
     // 활성 SOXL 전략이 당일 접수 주문을 가진 리포트 공통 stub
     private List<BatchContext> stubActiveReportTarget() {
         LocalDate today = LocalDate.now(FIXED);
-        lenient().when(orderStore.findByStrategyId(STRATEGY.id(), today, today)).thenReturn(List.of(anOrder()
+        lenient().when(orderStore.findCurrentLedgerOrders(STRATEGY.id(), today)).thenReturn(List.of(anOrder()
                 .accountId(ACCOUNT.id())
                 .strategyCycleId(STRATEGY_CYCLE.id())
                 .tradeDate(today)
@@ -2995,7 +3001,7 @@ class TradingServiceTest {
                 .build();
         PrivacyTradeBase base = new PrivacyTradeBase(
                 UUID.randomUUID(), new BigDecimal("20.00"), 10, BigDecimal.ZERO, new BigDecimal("20.00"), List.of());
-        lenient().when(orderStore.findByStrategyId(privacy.id(), today, today)).thenReturn(List.of(anOrder()
+        lenient().when(orderStore.findCurrentLedgerOrders(privacy.id(), today)).thenReturn(List.of(anOrder()
                 .accountId(ACCOUNT.id())
                 .strategyCycleId(privacyCycle.id())
                 .tradeDate(today)
@@ -3066,7 +3072,7 @@ class TradingServiceTest {
     private void stubPausedReport(Order... orders) throws InterruptedException {
         LocalDate today = LocalDate.now(FIXED);
         lenient().when(marketCalendarPort.isMarketOpen(any())).thenReturn(true);
-        lenient().when(orderStore.findByStrategyId(PAUSED_ID, today, today)).thenReturn(List.of(orders));
+        lenient().when(orderStore.findCurrentLedgerOrders(PAUSED_ID, today)).thenReturn(List.of(orders));
         givenStartPrice(StrategyTicker.TQQQ, PRICE, PRICE);
         givenConfirmedClose(StrategyTicker.TQQQ, PRICE);
         lenient().when(cyclePositionStore.findLatestOneByStrategyId(PAUSED_ID)).thenReturn(Optional.of(positionOf(PAUSED_CYCLE, "1000.00", PRICE)));
@@ -3174,7 +3180,7 @@ class TradingServiceTest {
 
         service.placeClose(List.of(new BatchContext(PAUSED, PAUSED_CYCLE, ACCOUNT, USER)), TODAY);
 
-        verify(orderStore, never()).findByStrategyId(any(), any(), any());
+        verify(orderStore, never()).findCurrentLedgerOrders(any(), any());
         verify(tossExecutionPort, never()).getExecutions(any(), any(), any(), any());
         verify(batchRunStore).recordPhase(TradingBatchJob.CLOSE, LocalDate.now(FIXED), TradingBatchPhase.DONE);
     }
@@ -3194,8 +3200,8 @@ class TradingServiceTest {
                 .startAmount(new BigDecimal("1000.00"))
                 .startDate(LocalDate.now(FIXED).minusDays(1))
                 .build();
-        when(orderStore.findByStrategyId(pausedVr.id(), today, today)).thenReturn(List.of());
-        when(orderStore.findByStrategyId(PAUSED_ID, today, today)).thenReturn(List.of(pausedOrder(OrderStatus.PLACED, "ORD-P", "BUY_LOC")));
+        when(orderStore.findCurrentLedgerOrders(pausedVr.id(), today)).thenReturn(List.of());
+        when(orderStore.findCurrentLedgerOrders(PAUSED_ID, today)).thenReturn(List.of(pausedOrder(OrderStatus.PLACED, "ORD-P", "BUY_LOC")));
         givenStartPrice(StrategyTicker.TQQQ, PRICE, PRICE);
         givenConfirmedClose(StrategyTicker.TQQQ, PRICE);
         when(cyclePositionStore.findLatestOneByStrategyId(PAUSED_ID)).thenReturn(Optional.of(positionOf(PAUSED_CYCLE, "1000.00", PRICE)));

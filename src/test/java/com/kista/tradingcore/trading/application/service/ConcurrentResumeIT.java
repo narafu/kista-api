@@ -1,5 +1,6 @@
 package com.kista.tradingcore.trading.application.service;
 
+import java.util.concurrent.atomic.AtomicBoolean;
 import com.kista.shared.platform.crypto.AesCryptoService;
 import com.kista.shared.platform.time.TimeZones;
 import com.kista.tradingcore.trading.adapter.out.persistence.StrategyCycleStore;
@@ -107,6 +108,29 @@ class ConcurrentResumeIT {
 
         assertThat(jdbc.queryForObject("SELECT count(*) FROM trading.strategy_cycle WHERE strategy_id = ? AND end_date IS NULL", Long.class, strategyId)).isEqualTo(1);
         assertThat(jdbc.queryForObject("SELECT count(*) FROM trading.strategy_cycle WHERE strategy_id = ?", Long.class, strategyId)).isEqualTo(2); // 종료 1 + 재오픈 1
+        assertThat(jdbc.queryForObject("SELECT status FROM trading.strategy WHERE id = ?", String.class, strategyId)).isEqualTo("ACTIVE");
+    }
+
+    @Test
+    void 재개가_진행_중으로_읽은_뒤_전량_인출이_사이클을_끝내도_새_사이클이_남는다() throws Exception {
+        // 진행 중 사이클 — 재개의 첫 조회와 잠금 사이에 다른 커밋이 사이클을 끝낸다(정지 전략 전량 인출)
+        jdbc.update("UPDATE trading.strategy_cycle SET end_date = NULL, end_amount = NULL WHERE strategy_id = ?", strategyId);
+        AtomicBoolean first = new AtomicBoolean(true);
+        doAnswer(invocation -> {
+            Object result = invocation.callRealMethod();
+            if (strategyId.equals(invocation.getArgument(0)) && first.getAndSet(false)) {
+                Thread withdrawal = Thread.ofPlatform().start(() -> // 다른 커넥션에서 바로 커밋
+                        jdbc.update("UPDATE trading.strategy_cycle SET end_date = ?, end_amount = 1000.00 WHERE strategy_id = ?",
+                                LocalDate.now(TimeZones.KST), strategyId));
+                withdrawal.join(10_000);
+            }
+            return result;
+        }).when(strategyCycleStore).findLatestByStrategyId(any());
+
+        strategyService.resume(strategyId, userId);
+
+        // ACTIVE에 끝난 사이클만 남으면 배치가 매번 건너뛴다
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM trading.strategy_cycle WHERE strategy_id = ? AND end_date IS NULL", Long.class, strategyId)).isEqualTo(1);
         assertThat(jdbc.queryForObject("SELECT status FROM trading.strategy WHERE id = ?", String.class, strategyId)).isEqualTo("ACTIVE");
     }
 }

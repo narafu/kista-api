@@ -239,7 +239,8 @@ class FinanceTransactionControllerTest {
                 new BigDecimal("0.0833"), List.of());
         when(financeFlowQueryService.budgetProgress(eq(USER_ID), eq(FinanceCategory.Type.EXPENSE),
                 eq(new FlowPeriod(YearMonth.of(2025, 3), FlowPeriod.Mode.YEARLY))))
-                .thenReturn(new BudgetProgress(List.of(node), List.of(new BudgetProgress.Unbudgeted(UUID.randomUUID(), "교통", 35L))));
+                .thenReturn(new BudgetProgress(List.of(node), List.of(new BudgetProgress.Unbudgeted(UUID.randomUUID(), "교통", 35L)),
+                        new BudgetProgress.Total(1200L, 135L, 1065L, new BigDecimal("0.1125"), 35L)));
 
         mockMvc.perform(get("/api/finance/transactions/budget-progress")
                         .param("type", "EXPENSE").param("mode", "YEARLY").param("month", "2025-03")
@@ -250,7 +251,12 @@ class FinanceTransactionControllerTest {
                 .andExpect(jsonPath("$.nodes[0].budgetId").value(budgetId.toString()))
                 .andExpect(jsonPath("$.nodes[0].usageRatio").value(0.0833))
                 .andExpect(jsonPath("$.nodes[0].children").isArray())
-                .andExpect(jsonPath("$.unbudgeted[0].categoryName").value("교통"));
+                .andExpect(jsonPath("$.unbudgeted[0].categoryName").value("교통"))
+                .andExpect(jsonPath("$.total.allocated").value(1200))
+                .andExpect(jsonPath("$.total.actual").value(135))
+                .andExpect(jsonPath("$.total.remaining").value(1065))
+                .andExpect(jsonPath("$.total.usageRatio").value(0.1125))
+                .andExpect(jsonPath("$.total.unbudgeted").value(35));
     }
 
     @Test

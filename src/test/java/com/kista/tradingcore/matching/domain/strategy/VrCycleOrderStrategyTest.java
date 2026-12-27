@@ -86,16 +86,30 @@ class VrCycleOrderStrategyTest {
         assertThat(result).isEmpty();
     }
 
-    // bootstrap(LOC+AT_CLOSE) 배치는 사다리가 아니라 축소하지 않는다
+    // bootstrap(LOC+AT_CLOSE)도 원장 예산에 맞춰 수량을 floor(예산 ÷ 주문가)로 줄인다 — 레그·가격·시점은 그대로
     @Test
-    void fitBuysToBudget_bootstrapBatch_returnedAsIs() {
+    void fitBuysToBudget_bootstrap_reducesQuantityToBudget() {
         VrCycleOrderStrategy strategy = new VrCycleOrderStrategy(new VrStrategy());
-        PlannedOrder bootstrap = PlannedOrder.of(TODAY, StrategyTicker.TQQQ, OrderType.LOC,
-                com.kista.shared.kernel.OrderDirection.BUY, 10, new BigDecimal("105.00"), OrderTiming.AT_CLOSE,
-                PlannedOrder.leg("VR_BUY", 1));
-        List<PlannedOrder> buys = List.of(bootstrap);
+        PlannedOrder bootstrap = bootstrapBuy(10, "50.00");
 
-        assertThat(strategy.fitBuysToBudget(buys, new BigDecimal("100.00"))).isSameAs(buys);
+        List<PlannedOrder> result = strategy.fitBuysToBudget(List.of(bootstrap), new BigDecimal("480.00"));
+
+        assertThat(result).containsExactly(bootstrap.withQuantity(9));
+        assertThat(result.getFirst().orderType()).isEqualTo(OrderType.LOC);
+        assertThat(result.getFirst().timing()).isEqualTo(OrderTiming.AT_CLOSE);
+    }
+
+    // bootstrap 1주도 못 사면 빈 결과 — 호출부가 BUY를 거절한다(전과 같음)
+    @Test
+    void fitBuysToBudget_bootstrapBelowOneShare_returnsEmpty() {
+        VrCycleOrderStrategy strategy = new VrCycleOrderStrategy(new VrStrategy());
+
+        assertThat(strategy.fitBuysToBudget(List.of(bootstrapBuy(10, "50.00")), new BigDecimal("40.00"))).isEmpty();
+    }
+
+    private static PlannedOrder bootstrapBuy(int quantity, String price) {
+        return PlannedOrder.of(TODAY, StrategyTicker.TQQQ, OrderType.LOC, com.kista.shared.kernel.OrderDirection.BUY,
+                quantity, new BigDecimal(price), OrderTiming.AT_CLOSE, PlannedOrder.leg("VR_BUY", 1));
     }
 
     private static PlannedOrder ladderBuy(int rung, int quantity, String price) {

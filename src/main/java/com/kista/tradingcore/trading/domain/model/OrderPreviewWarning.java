@@ -31,7 +31,7 @@ public record OrderPreviewWarning(
     @RequiredArgsConstructor
     @NamedInterface("api")
     public enum Code {
-        LEDGER_SHORTFALL("전략 원장 예수금 부족"),      // 원장 부족으로 신규 BUY 전체 거절
+        LEDGER_SHORTFALL("전략 매수 가능 금액 부족"),      // 원장 부족으로 신규 BUY 전체 거절
         ACCOUNT_CASH_SHORTFALL("계좌 예수금 부족"),     // 계좌 주문가능 USD 부족 — 증권사가 BUY를 거절할 수 있음
         ACCOUNT_CASH_PARTIAL("보정 주문 거절 가능"),    // 부족하지만 보정 주문을 빼면 충분 — 일부 BUY만 거절될 수 있음
         HOLDINGS_SHORTFALL("보유 수량 부족"),          // 판매 가능 수량 부족 — 배치가 SELL을 빼거나 증권사가 거절할 수 있음
@@ -59,7 +59,7 @@ public record OrderPreviewWarning(
         LedgerCheckPreview ledger = preview.ledgerCheck();
         boolean ledgerRejected = hasBuy && ledger != null && !ledger.sufficient();
         if (ledgerRejected) {
-            warnings.add(new OrderPreviewWarning(Code.LEDGER_SHORTFALL, "전략 원장 예수금 %s로는 매수 %s를 접수할 수 없습니다."
+            warnings.add(new OrderPreviewWarning(Code.LEDGER_SHORTFALL, "전략이 매수에 쓸 수 있는 금액 %s로는 매수 %s를 접수할 수 없습니다."
                     .formatted(usd(ledger.remainingLedger()), usd(ledger.requiredBuyUsd()))));
         }
         // 계좌 예수금 — 계좌 단위 값이라 BUY 계획이 있을 때만, 원장 거절이면 BUY가 나가지 않아 생략

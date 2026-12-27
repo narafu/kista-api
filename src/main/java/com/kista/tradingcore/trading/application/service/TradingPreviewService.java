@@ -302,10 +302,13 @@ public class TradingPreviewService {
         LedgerCheckPreview ledgerCheck = null;
         List<PlannedOrder> buyCandidates = freshOrders; // 원장 fit 후 신규 주문 — 신규 BUY가 없으면 freshOrders 그대로
         if (freshOrders.stream().anyMatch(o -> o.direction() == OrderDirection.BUY)) {
-            BigDecimal remainingLedger = ledgerBudget.remaining(currentCycle, Optional.ofNullable(latestPosition), todayOrders,
-                    ledgerBudget.unreportedCancelledBuys(currentCycle, today));
+            List<Order> cancelledBuys = ledgerBudget.unreportedCancelledBuys(currentCycle, today);
+            BigDecimal remainingLedger = StrategyLedgerBudget.withinCycleLimit(cycleOrderStrategies.of(strategy.type()), plan.state(),
+                    ledgerBudget.remaining(currentCycle, Optional.ofNullable(latestPosition), todayOrders, cancelledBuys),
+                    todayOrders, cancelledBuys);
             StrategyLedgerBudget.LedgerFit fit = ledgerBudget.fit(strategy.type(), freshOrders, remainingLedger);
-            ledgerCheck = new LedgerCheckPreview(remainingLedger, fit.requiredBuyUsd(), !fit.rejected(), fit.trimmed());
+            ledgerCheck = new LedgerCheckPreview(remainingLedger, fit.requiredBuyUsd(), !fit.rejected(), fit.trimmed(),
+                    AccountBalance.buyQuantity(freshOrders), AccountBalance.buyQuantity(fit.orders()));
             buyCandidates = fit.orders(); // 거절이면 BUY 없음, 축소면 축소 후 금액
         }
         // 팔 수 있는 수량을 넘는 신규 SELL은 배치가 저장 직전에 뺀다(StrategyLedgerBudget.sellsExceedAvailable) — 미리보기도 같은 가용 수량으로 판정한다

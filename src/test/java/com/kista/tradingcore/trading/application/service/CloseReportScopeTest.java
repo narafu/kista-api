@@ -96,10 +96,10 @@ class CloseReportScopeTest {
         OrderStore orderStore = mock(OrderStore.class);
         when(batchRunStore.isReported(TODAY, s.id())).thenReturn(false);
         Order locBuy = order("LOC_BUY", null);
-        when(orderStore.findByStrategyId(s.id(), TODAY, TODAY)).thenReturn(List.of(locBuy));
+        when(orderStore.findCurrentLedgerOrders(s.id(), TODAY)).thenReturn(List.of(locBuy));
         assertThat(CloseReportScope.inReportWindow(s, AFTER_POST_CLOSE, batchRunStore, orderStore, regularCalendar())).isTrue();
 
-        when(orderStore.findByStrategyId(s.id(), TODAY, TODAY)).thenReturn(List.of());
+        when(orderStore.findCurrentLedgerOrders(s.id(), TODAY)).thenReturn(List.of());
         assertThat(CloseReportScope.inReportWindow(s, AFTER_POST_CLOSE, batchRunStore, orderStore, regularCalendar())).isFalse();
     }
 
@@ -112,7 +112,7 @@ class CloseReportScopeTest {
         Instant close = Instant.parse("2026-01-04T18:00:00Z"); // 03:00 KST
         when(calendar.findSession(TODAY)).thenReturn(Optional.of(new MarketSessionTimes(close.minusSeconds(12600), close)));
         Order locBuy = order("LOC_BUY", null);
-        when(orders.findByStrategyId(s.id(), TODAY, TODAY)).thenReturn(List.of(locBuy));
+        when(orders.findCurrentLedgerOrders(s.id(), TODAY)).thenReturn(List.of(locBuy));
         Clock before = Clock.fixed(close.plusSeconds(599), KST);
         Clock at = Clock.fixed(close.plusSeconds(600), KST);
         assertThat(CloseReportScope.inReportWindow(s, before, batch, orders, calendar)).isFalse();
@@ -128,7 +128,7 @@ class CloseReportScopeTest {
         OrderStore orders = mock(OrderStore.class);
         MarketCalendarPort calendar = mock(MarketCalendarPort.class);
         Order locBuy = order("LOC_BUY", null);
-        when(orders.findByStrategyId(s.id(), TODAY, TODAY)).thenReturn(List.of(locBuy));
+        when(orders.findCurrentLedgerOrders(s.id(), TODAY)).thenReturn(List.of(locBuy));
         when(calendar.findSession(TODAY)).thenReturn(Optional.empty());
         assertThat(CloseReportScope.inReportWindow(s, BEFORE_POST_CLOSE, batch, orders, calendar)).isTrue();
         when(calendar.findSession(TODAY)).thenThrow(new IllegalStateException("캘린더가 없습니다."));
@@ -153,7 +153,7 @@ class CloseReportScopeTest {
         Strategy s = aStrategy().type(StrategyType.INFINITE).build();
         TradingBatchRunStore batch = mock(TradingBatchRunStore.class);
         OrderStore orders = mock(OrderStore.class);
-        when(orders.findByStrategyId(s.id(), TODAY, TODAY)).thenReturn(List.of());
+        when(orders.findCurrentLedgerOrders(s.id(), TODAY)).thenReturn(List.of());
 
         when(batch.findPhase(TradingBatchJob.CLOSE, TODAY)).thenReturn(Optional.of(TradingBatchPhase.PLACED));
         assertThat(CloseReportScope.inReportWindow(s, AFTER_POST_CLOSE, batch, orders, regularCalendar())).isTrue();

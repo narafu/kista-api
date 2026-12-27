@@ -163,7 +163,7 @@ public class TradingCycleController {
     }
 
     // 진행 중 사이클 투자금 인출 — 모든 전략이 예수금·주식(평단 원가) 차감, 브로커 호출·주문 취소 없음
-    @Operation(summary = "진행 중 사이클 투자금 인출", description = "모든 전략이 현재 사이클 안에서 바로 반영한다. 주식은 평단 원가로 원금에서 빠지고, VR은 V를 남은 수량 비율로 줄이며 전량 인출은 거절한다")
+    @Operation(summary = "진행 중 사이클 투자금 인출", description = "모든 전략이 현재 사이클 안에서 바로 반영한다. 주식은 평단 원가로 원금에서 빠지고, VR은 V를 남은 수량 비율로 줄이며 전량 인출은 거절한다. 무한매수는 보유를 모두 인출하면 사이클을 끝내고 재시작 정책으로 새 사이클을 연다(오늘·다음 거래일에 체결 전 주문이 있으면 400)")
     @PostMapping("/api/trading-cycles/{id}/capital-withdrawal")
     public TradingCycleResponse withdrawCapital(
             @PathVariable UUID id,

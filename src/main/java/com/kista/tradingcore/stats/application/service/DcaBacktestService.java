@@ -44,7 +44,7 @@ public class DcaBacktestService {
     private static final int INDICATOR_LOOKBACK_DAYS = 400; // 지표 워밍업 달력일 — 250봉(DcaIndicators.CLOSE_WINDOW)을 덮는다
     private static final String FILL_MODEL_WARNING =
             "체결은 일봉으로 판정합니다. 장 시작 시장가(MOO) 주문은 시가, 장 마감 시장가(MOC) 주문은 종가로 체결하고, "
-                    + "매수는 운영처럼 기준가의 1.05배 지정가를 넘으면 체결하지 않습니다. 부분 체결은 반영하지 않습니다.";
+                    + "매수는 운영처럼 지정가(기준가의 1.05배, 예수금이 모자라면 기준가까지 낮춘 값)를 넘으면 체결하지 않습니다. 부분 체결은 반영하지 않습니다.";
     private static final String REFERENCE_PRICE_WARNING =
             "운영은 매수 기준가를 전일 종가와 주문 시점 현재가 중 큰 값으로 잡지만, 백테스트의 현재가는 장 시작(MOO) 주문이면 그날 시가를 쓰고, "
                     + "장 마감(MOC) 주문이면 장중 가격이 없어 전일 종가로 계산합니다.";

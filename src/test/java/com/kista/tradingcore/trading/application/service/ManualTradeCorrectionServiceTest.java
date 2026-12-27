@@ -191,6 +191,7 @@ class ManualTradeCorrectionServiceTest {
         when(strategyCycleStore.requireLatestByStrategyId(STRATEGY_ID)).thenReturn(cycle);
         lenient().when(cyclePositionStore.findLatestOne(CYCLE_ID)).thenReturn(Optional.of(latest));
         lenient().when(orderStore.findByStrategyId(any(), any(), any())).thenReturn(ordersOnDate);
+        lenient().when(orderStore.findCurrentLedgerOrders(any(), any())).thenReturn(ordersOnDate);
         // KST 1/6 거래일 = 미국 1/5 정규장(23:30~06:00 KST) → postClose 06:10 KST
         lenient().when(marketCalendarPort.findSession(TODAY)).thenReturn(Optional.of(new MarketSessionTimes(
                 Instant.parse("2026-01-05T14:30:00Z"), Instant.parse("2026-01-05T21:00:00Z"))));

@@ -1236,11 +1236,11 @@
             "type" : "integer"
           },
           "totalDeposited" : {
-            "description" : "회차마다 입금한 금액 합계 (USD, 시작 예수금 제외). 매수 지정가(기준가 1.05배)만큼 모자란 부족분 충전 포함",
+            "description" : "회차마다 입금한 금액 합계 (USD, 시작 예수금 제외). 계획 수량을 내는 데 모자란 부족분 충전 포함",
             "type" : "number"
           },
           "unfilledCount" : {
-            "description" : "기준가 1.05배 지정가를 넘어 체결되지 않은 주문 수",
+            "description" : "체결 가격이 지정가(기준가 1.05배, 예수금이 모자라면 낮춘 값)를 넘어 체결되지 않은 주문 수",
             "format" : "int32",
             "type" : "integer"
           }
@@ -1540,6 +1540,10 @@
             },
             "type" : "array"
           },
+          "total" : {
+            "$ref" : "#/components/schemas/BudgetProgressTotal",
+            "description" : "그 유형의 기간 전체 총계 (예산·거래가 없어도 항상 있음)"
+          },
           "unbudgeted" : {
             "description" : "예산에 덮이지 않은 실적 카테고리 (카테고리 표시 순서)",
             "items" : {
@@ -1548,7 +1552,38 @@
             "type" : "array"
           }
         },
-        "required" : [ "nodes", "unbudgeted" ],
+        "required" : [ "nodes", "total", "unbudgeted" ],
+        "type" : "object"
+      },
+      "BudgetProgressTotal" : {
+        "properties" : {
+          "actual" : {
+            "description" : "예산 없는 실적까지 포함한 전체 실적 (같은 조건 요약의 total과 같음)",
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "allocated" : {
+            "description" : "최상위 노드 allocated 합 (상위 예산이 있으면 하위 예산은 더하지 않음)",
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "remaining" : {
+            "description" : "allocated - actual, 음수면 초과",
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "unbudgeted" : {
+            "description" : "actual 중 예산에 덮이지 않은 금액 (unbudgeted 항목 amount 합)",
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "usageRatio" : {
+            "description" : "actual/allocated 0~, scale 4 (allocated 0이면 0)",
+            "example" : 0.8333,
+            "type" : "number"
+          }
+        },
+        "required" : [ "actual", "allocated", "remaining", "unbudgeted", "usageRatio" ],
         "type" : "object"
       },
       "BudgetProgressUnbudgeted" : {
@@ -4108,9 +4143,19 @@
       },
       "LedgerCheckSummary" : {
         "properties" : {
+          "fittedBuyQuantity" : {
+            "description" : "실제로 저장될 신규 BUY 수량 합계 (주). 축소가 없으면 requiredBuyQuantity와 같고, 전체가 거절되면 0",
+            "format" : "int32",
+            "type" : "integer"
+          },
           "remainingLedger" : {
-            "description" : "전략 원장 잔여 (같은 날 저장된 BUY 차감 후, USD)",
+            "description" : "전략 원장 잔여 (같은 날 저장된 BUY 차감 후, USD). VR은 체결량을 모르는 취소 매수가 있으면 사이클 매수 한도 잔여까지 적용한 값",
             "type" : "number"
+          },
+          "requiredBuyQuantity" : {
+            "description" : "오늘 신규 BUY 원본 수량 합계 (주)",
+            "format" : "int32",
+            "type" : "integer"
           },
           "requiredBuyUsd" : {
             "description" : "오늘 신규 BUY 원본 합계 (USD)",
@@ -4125,7 +4170,7 @@
             "type" : "boolean"
           }
         },
-        "required" : [ "remainingLedger", "requiredBuyUsd", "sufficient", "trimmed" ],
+        "required" : [ "fittedBuyQuantity", "remainingLedger", "requiredBuyQuantity", "requiredBuyUsd", "sufficient", "trimmed" ],
         "type" : "object"
       },
       "MarketSessionResponse" : {
@@ -5855,23 +5900,23 @@
             "type" : "number"
           },
           "rsi14" : {
-            "description" : "RSI(14, Wilder) — 해당 캔들 포함 최근 250개 종가 창 기준 (부족 시 null). 이 응답의 RAW 종가로 DCA 판정과 같은 코드(DcaIndicators)로 계산 — 분할·배당 조정 종가를 쓰는 DCA 판정값과 다를 수 있음",
+            "description" : "RSI(14, Wilder) — 해당 캔들 포함 최근 250개 종가 창 기준 (부족 시 null). 이 응답의 종가로 DCA 판정과 같은 코드(DcaIndicators)로 계산 — 분할·배당 조정 종가를 쓰는 DCA 판정값과 다를 수 있음",
             "type" : [ "number", "null" ]
           },
           "sma120" : {
-            "description" : "단순이동평균 120일 (부족 시 null). 이 응답의 RAW 종가로 DCA 판정과 같은 코드(DcaIndicators)로 계산 — 분할·배당 조정 종가를 쓰는 DCA 판정값과 다를 수 있음",
+            "description" : "단순이동평균 120일 (부족 시 null). 이 응답의 종가로 DCA 판정과 같은 코드(DcaIndicators)로 계산 — 분할·배당 조정 종가를 쓰는 DCA 판정값과 다를 수 있음",
             "type" : [ "number", "null" ]
           },
           "sma20" : {
-            "description" : "단순이동평균 20일 (해당 캔들까지 종가 평균, 부족 시 null, 소수 둘째 자리). 이 응답의 RAW 종가로 DCA 판정과 같은 코드(DcaIndicators)로 계산 — 분할·배당 조정 종가를 쓰는 DCA 판정값과 다를 수 있음",
+            "description" : "단순이동평균 20일 (해당 캔들까지 종가 평균, 부족 시 null, 소수 둘째 자리). 이 응답의 종가로 DCA 판정과 같은 코드(DcaIndicators)로 계산 — 분할·배당 조정 종가를 쓰는 DCA 판정값과 다를 수 있음",
             "type" : [ "number", "null" ]
           },
           "sma200" : {
-            "description" : "단순이동평균 200일 (부족 시 null). 이 응답의 RAW 종가로 DCA 판정과 같은 코드(DcaIndicators)로 계산 — 분할·배당 조정 종가를 쓰는 DCA 판정값과 다를 수 있음",
+            "description" : "단순이동평균 200일 (부족 시 null). 이 응답의 종가로 DCA 판정과 같은 코드(DcaIndicators)로 계산 — 분할·배당 조정 종가를 쓰는 DCA 판정값과 다를 수 있음",
             "type" : [ "number", "null" ]
           },
           "sma50" : {
-            "description" : "단순이동평균 50일 (부족 시 null). 이 응답의 RAW 종가로 DCA 판정과 같은 코드(DcaIndicators)로 계산 — 분할·배당 조정 종가를 쓰는 DCA 판정값과 다를 수 있음",
+            "description" : "단순이동평균 50일 (부족 시 null). 이 응답의 종가로 DCA 판정과 같은 코드(DcaIndicators)로 계산 — 분할·배당 조정 종가를 쓰는 DCA 판정값과 다를 수 있음",
             "type" : [ "number", "null" ]
           },
           "volume" : {
@@ -11523,7 +11568,7 @@
     },
     "/api/finance/transactions/budget-progress" : {
       "get" : {
-        "description" : "예산 카테고리 트리(소계 포함)와 예산 없는 실적 카테고리.",
+        "description" : "예산 카테고리 트리(소계 포함), 예산 없는 실적 카테고리, 전체 총계.",
         "operationId" : "budgetProgress",
         "parameters" : [ {
           "in" : "query",
@@ -12064,7 +12109,7 @@
     },
     "/api/market/candles" : {
       "get" : {
-        "description" : "[전량형: count ≤ 600 또는 기간 ≤ 5년] from·to를 함께 주면 기간(양끝 포함, 최대 5년) 조회이고 시작일은 최근 5년 이내여야 합니다. 없으면 최신 count개(최대 600). 전략 종목과 대시보드 차트 종목만 조회할 수 있고 그 밖의 종목은 400입니다.",
+        "description" : "[전량형: count ≤ 600 또는 기간 ≤ 5년] from·to를 함께 주면 기간(양끝 포함, 최대 5년) 조회이고 시작일은 최근 5년 이내여야 합니다. 없으면 최신 count개(최대 600). 기간 조회는 원주가, 최신 count개 조회는 주식분할 조정가입니다. 전략 종목과 대시보드 차트 종목만 조회할 수 있고 그 밖의 종목은 400입니다.",
         "operationId" : "getCandles",
         "parameters" : [ {
           "description" : "종목코드",
@@ -13057,7 +13102,7 @@
     },
     "/api/trading-cycles/{id}/capital-withdrawal" : {
       "post" : {
-        "description" : "모든 전략이 현재 사이클 안에서 바로 반영한다. 주식은 평단 원가로 원금에서 빠지고, VR은 V를 남은 수량 비율로 줄이며 전량 인출은 거절한다",
+        "description" : "모든 전략이 현재 사이클 안에서 바로 반영한다. 주식은 평단 원가로 원금에서 빠지고, VR은 V를 남은 수량 비율로 줄이며 전량 인출은 거절한다. 무한매수는 보유를 모두 인출하면 사이클을 끝내고 재시작 정책으로 새 사이클을 연다(오늘·다음 거래일에 체결 전 주문이 있으면 400)",
         "operationId" : "withdrawCapital",
         "parameters" : [ {
           "in" : "path",

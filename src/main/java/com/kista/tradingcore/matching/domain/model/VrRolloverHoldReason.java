@@ -1,4 +1,4 @@
-package com.kista.tradingcore.trading.domain.model;
+package com.kista.tradingcore.matching.domain.model;
 
 // VR 롤오버 보류 사유 — strategy_cycle.vr_rollover_hold_reason에 저장(VARCHAR(20), 상수 이름 변경 금지)
 public enum VrRolloverHoldReason {

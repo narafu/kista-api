@@ -192,7 +192,7 @@ class TradingCandidatePlanner {
 
         // 예산 배정 전에 전략별 가격 cap을 반영해 최종 BUY 수량과 correction 주문까지 포함한다.
         List<PlannedOrder> preparedOrders = strategy.type().capability().fixesPricesAtPlan()
-                ? plan.orders() // 계획 시점 캡가 고정 — 현재가 기준 재캡 없음
+                ? plan.orders() // 계획 시점 지정가 고정 — 현재가 기준 재캡 없음
                 : priceCapper.prepareForAllocation(
                         plan.orders(), price, plan.state(), strategy.ticker(),
                         strategy.type(), tradeDate);
@@ -238,7 +238,7 @@ class TradingCandidatePlanner {
         Map<UUID, List<Slot>> slotsByAccount = new LinkedHashMap<>();
         candidates.stream()
                 .filter(candidate -> !candidate.creatableOrders().isEmpty())
-                .map(candidate -> new Slot(candidate.state().ctx(), candidate.creatableOrders()))
+                .map(candidate -> new Slot(candidate.state().ctx(), candidate.creatableOrders(), candidate.state().planState()))
                 .forEach(slot -> slotsByAccount
                         .computeIfAbsent(slot.ctx().account().id(), _ -> new ArrayList<>())
                         .add(slot));
@@ -316,8 +316,8 @@ class TradingCandidatePlanner {
         return orders.stream().filter(order -> order.direction() == direction).toList();
     }
 
-    // 원장 판정 대상 슬롯 — 사이클(ctx), 신규 생성 가능한 주문
-    private record Slot(BatchContext ctx, List<PlannedOrder> orders) {}
+    // 원장 판정 대상 슬롯 — 사이클(ctx), 신규 생성 가능한 주문, 계획 상태(VR 사이클 매수 한도 판정용)
+    private record Slot(BatchContext ctx, List<PlannedOrder> orders, PlanState planState) {}
 
     // 저장 직전 판정에서 빠진 주문 — DCA의 BUY·SELL, 그 외 전략은 SELL만(BUY 거절은 rejectedContexts)
     private record DroppedOrders(BatchContext ctx, List<PlannedOrder> orders, DcaSkipReason reason, String detail) {}
@@ -366,7 +366,7 @@ class TradingCandidatePlanner {
                 if (fit.rejected() && recordsRounds(ctx)) {
                     dropped.add(new DroppedOrders(ctx, ordersOf(fresh.get(), OrderDirection.BUY), DcaSkipReason.INSUFFICIENT_BALANCE,
                             "매수 합계 필요 " + Currency.USD.display(fit.requiredBuyUsd())
-                                    + "(기준가의 105%) > 가용 " + Currency.USD.display(result.remaining().max(BigDecimal.ZERO))));
+                                    + "(지정가 기준) > 가용 " + Currency.USD.display(result.remaining().max(BigDecimal.ZERO))));
                 } else if (fit.rejected()) {
                     rejected.add(ctx);
                 }
@@ -386,6 +386,10 @@ class TradingCandidatePlanner {
         if (current.isEnded() || !current.id().equals(ctx.currentCycle().id())) {
             throw new IllegalStateException("주문을 계획하는 사이 사이클이 바뀌어 이번 주문을 내지 않습니다.");
         }
+        // 첫 개장 직전에 잠근 시작 전 VR 재설정이 개장 뒤 커밋되면 사이클의 버전이 바뀐다 — 옛 밴드·pool 한도로 계산한 주문은 내지 않는다
+        if (!Objects.equals(current.strategyVersionId(), ctx.currentCycle().strategyVersionId())) {
+            throw new IllegalStateException("주문을 계획하는 사이 전략 설정이 바뀌어 이번 주문을 내지 않습니다.");
+        }
     }
 
     // 사이클 행 잠금 안에서 실행 — 원장·보유를 다시 읽어 판정하고 통과분을 저장한다
@@ -395,8 +399,13 @@ class TradingCandidatePlanner {
         boolean sellsDropped = ledgerBudget.sellsExceedAvailable(ctx.currentCycle(), tradeDate, fresh);
         List<PlannedOrder> candidates = sellsDropped ? ordersOf(fresh, OrderDirection.BUY) : fresh;
         // 저장 직전 원장 잔여 — 이미 저장된 슬롯을 뺀 신규 주문만 판정하므로 remaining에서 한 번만 빠진다
-        BigDecimal remaining = ledgerBudget.remaining(ctx.currentCycle(), tradeDate);
+        BigDecimal remaining = ledgerBudget.remainingWithinCycleLimit(ctx.currentCycle(), tradeDate, ctx.strategy().type(), slot.planState());
         StrategyLedgerBudget.LedgerFit fit = ledgerBudget.fit(ctx.strategy().type(), candidates, remaining);
+        if (fit.trimmed()) {
+            log.info("[strategyId={}] BUY 원장 예산 내 축소: budget={}, 수량 {}→{}주, 금액 {}→{}", ctx.strategy().id(), remaining,
+                    AccountBalance.buyQuantity(candidates), AccountBalance.buyQuantity(fit.orders()),
+                    fit.requiredBuyUsd(), AccountBalance.buyTotal(fit.orders()));
+        }
         if (!fit.orders().isEmpty()) {
             orderPlanner.savePlannedOrders(fit.orders(), ctx.account(), ctx.currentCycle().id());
         }

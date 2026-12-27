@@ -152,7 +152,7 @@ public class TradingService {
     // 마감 리포트 대상 판정 — 리포트가 상태를 넘기는 활성 전략(VR·INFINITE)이거나 당일 리포트할 주문이 있는 전략(접수 단계의 마무리와 리포트 단계가 같은 기준을 쓴다)
     private boolean awaitsReport(BatchContext ctx, LocalDate today) {
         return CloseReportScope.reportsWithoutOrders(ctx.strategy())
-                || CloseReportScope.awaitsCloseReport(ctx.strategy(), orderStore.findByStrategyId(ctx.strategy().id(), today, today));
+                || CloseReportScope.awaitsCloseReport(ctx.strategy(), orderStore.findCurrentLedgerOrders(ctx.strategy().id(), today));
     }
 
     // 활성 전략이 접수할 게 없는 날의 마무리 — 리포트할 전략(정지 전략 포함)이 있으면 PLACED로 남겨 CLOSE_REPORT가 이어받게 한다
@@ -198,7 +198,7 @@ public class TradingService {
             List<UUID> unresolved = placed ? List.of() : unreported.stream()
                     .filter(ctx -> !pending.contains(ctx))
                     .map(ctx -> ctx.strategy().id())
-                    .filter(id -> orderStore.findByStrategyId(id, today, today).stream().anyMatch(o -> o.status() == OrderStatus.SUBMITTING))
+                    .filter(id -> orderStore.findCurrentLedgerOrders(id, today).stream().anyMatch(o -> o.status() == OrderStatus.SUBMITTING))
                     .toList();
             if (!unresolved.isEmpty()) {
                 eventPublisher.publishEvent(new TradingErrorEvent("[접수 결과 불명 — 리포트 대기] 거래일 " + today + " strategyId=" + unresolved
@@ -249,9 +249,10 @@ public class TradingService {
         return new DeferredClose(deferred, deferred.isEmpty() ? null : closing.failure());
     }
 
+    // 끝난 사이클의 주문은 뺀다 — 전량 인출로 같은 날 새 사이클이 열렸으면 옛 사이클의 늦은 체결이 새 사이클 원장에 섞인다
     // 당일 접수된 적 있는 주문(externalOrderId 보유) — 수동 체결 보정 행(UNKNOWN_LEG)은 포지션을 직접 기록했으므로 제외
     private List<Order> reportableOrders(UUID strategyId, LocalDate today) {
-        return orderStore.findByStrategyId(strategyId, today, today).stream()
+        return orderStore.findCurrentLedgerOrders(strategyId, today).stream()
                 .filter(Order::isBrokerSubmitted)
                 .toList();
     }

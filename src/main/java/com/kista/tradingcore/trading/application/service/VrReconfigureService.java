@@ -23,6 +23,7 @@ import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
 import com.kista.tradingcore.trading.application.event.StrategyCapitalChangedEvent;
 import java.math.BigDecimal;
@@ -51,7 +52,11 @@ public class VrReconfigureService {
     private final Clock clock;                               // 현재 시각 기준 — 테스트에서 Clock.fixed 주입
 
     // VR 전략 파라미터 재설정 — 새 버전 발급. 시작 후에는 다음 롤오버부터, 시작 전에는 첫 사이클에 바로 반영
+    // 롤오버·배치 주문 저장·투자금 추가·인출(CapitalLedgerService)·다른 재설정과 같은 사이클 행 잠금으로 직렬화한다 — 읽기·검증·저장을 모두 잠근 뒤에 해야 서로의 V·버전을 옛 값으로 되돌리지 않는다
+    @Transactional
     public void reconfigure(UUID strategyId, UUID requesterId, ReconfigureVrCommand cmd) {
+        // 기다리는 동안 롤오버가 새 사이클을 열었으면 그 사이클을, 첫 개장이 지났으면 시작 후로 판정한다(plan이 잠금 뒤에 사이클·시각을 읽는다)
+        strategyCycleStore.lockLatestByStrategyId(strategyId);
         Plan plan = plan(strategyId, requesterId, cmd);
         if (plan.beforeStart()) {
             cycleSnapshotCreator.reconfigureVrCycleBeforeStart(plan.reconfiguration());

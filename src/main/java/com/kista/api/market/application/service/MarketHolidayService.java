@@ -49,7 +49,7 @@ public class MarketHolidayService {
     private final MarketCalendarPort marketCalendarPort; // 휴장일·세션 조회 (calendar)
     private final MarketDataClient marketData;           // 공용 시세 일봉 조회 (broker)
     private final Clock clock;                           // 현재 시각 기준 — 테스트에서 Clock.fixed 주입
-    private final TtlResultCache candleWindows;          // 종목별 최근 5년 일봉(키는 허용 종목뿐이라 크기가 고정)
+    private final TtlResultCache candleWindows;          // 종목·조정 방식별 최근 5년 일봉(키는 허용 종목 × 2라 크기가 고정)
     private final Map<String, Instant> retryAfter = new ConcurrentHashMap<>(); // 조회에 실패한 종목을 다시 불러도 되는 시각
 
     public MarketHolidayService(MarketCalendarPort marketCalendarPort, MarketDataClient marketData, Clock clock) {
@@ -78,14 +78,14 @@ public class MarketHolidayService {
         return marketCalendarPort.isMarketOpen(tradeDateKst);
     }
 
-    // 최신 count개 일봉(오름차순) — count는 1~600으로 clamp
+    // 최신 count개 일봉(오름차순) — count는 1~600으로 clamp. 대시보드 차트용이라 분할 조정가(SPLIT)다(원시가면 분할일에 캔들이 끊기고 SMA·RSI가 급락으로 계산된다)
     public List<BrokerCandle> getDailyCandles(String symbol, int count) {
         requireSymbol(symbol);
-        List<BrokerCandle> window = candleWindow(symbol);
+        List<BrokerCandle> window = candleWindow(symbol, Adjustment.SPLIT);
         return window.subList(Math.max(0, window.size() - Math.clamp(count, 1, MAX_LATEST_COUNT)), window.size());
     }
 
-    // from~to(양끝 포함) 일봉 — 개수 한도 없음
+    // from~to(양끝 포함) 일봉 — 개수 한도 없음. 관리자 PRIVACY 매매표 차트가 당시 주문가와 비교하므로 조정 없는 원시가(RAW)다
     public List<BrokerCandle> getDailyCandles(String symbol, LocalDate from, LocalDate to) {
         requireSymbol(symbol);
         // 역전 기간은 400 (ProblemDetailExceptionHandler의 IllegalArgumentException 매핑)
@@ -94,7 +94,7 @@ public class MarketHolidayService {
             throw new IllegalArgumentException("조회 기간은 최대 " + MAX_RANGE_YEARS + "년입니다.");
         if (from.isBefore(windowStart()))
             throw new IllegalArgumentException("조회 시작일은 최근 " + MAX_RANGE_YEARS + "년 이내여야 합니다.");
-        return candleWindow(symbol).stream()
+        return candleWindow(symbol, Adjustment.RAW).stream()
                 .filter(candle -> !candle.date().isBefore(from) && !candle.date().isAfter(to)).toList();
     }
 
@@ -104,20 +104,20 @@ public class MarketHolidayService {
         return LocalDate.now(clock.withZone(TimeZones.NY)).minusYears(MAX_RANGE_YEARS).minusMonths(1).withDayOfMonth(1);
     }
 
-    // 종목마다 창 하나만 받아 두고 기간·개수는 메모리에서 자른다 — 요청 조건을 바꿔 가며 불러도 시세 호출이 늘지 않는다.
-    // 차트는 조정 없는 원시가(RAW), 끝을 비워 진행 중인 당일 봉까지 받는다
-    private List<BrokerCandle> candleWindow(String symbol) {
-        return candleWindows.getOrCompute(symbol,
-                candles -> candles.isEmpty() ? EMPTY_CANDLES_TTL : CANDLES_TTL, () -> loadWindow(symbol));
+    // 종목·조정 방식마다 창 하나만 받아 두고 기간·개수는 메모리에서 자른다 — 요청 조건을 바꿔 가며 불러도 시세 호출이 늘지 않는다.
+    // 끝을 비워 진행 중인 당일 봉까지 받는다
+    private List<BrokerCandle> candleWindow(String symbol, Adjustment adjustment) {
+        return candleWindows.getOrCompute(new WindowKey(symbol, adjustment),
+                candles -> candles.isEmpty() ? EMPTY_CANDLES_TTL : CANDLES_TTL, () -> loadWindow(symbol, adjustment));
     }
 
     // 증권사 API 실패(BrokerApiException)는 처음 한 번만 그대로 올려 BrokerProblemDetails가 보고와 함께 503으로 응답하고,
     // 그 뒤 1분은 시세를 부르지 않고 보고 없는 503으로 답한다(배치가 같은 Alpaca 키의 호출 한도를 나눠 쓴다)
-    private List<BrokerCandle> loadWindow(String symbol) {
+    private List<BrokerCandle> loadWindow(String symbol, Adjustment adjustment) {
         Instant retryAt = retryAfter.get(symbol);
         if (retryAt != null && clock.instant().isBefore(retryAt)) throw new CandleUnavailableException(UNAVAILABLE_DETAIL);
         try {
-            return marketData.dailyCandles(symbol, new DailyCandleQuery(windowStart(), null, null, Adjustment.RAW));
+            return marketData.dailyCandles(symbol, new DailyCandleQuery(windowStart(), null, null, adjustment));
         } catch (BrokerApiException e) {
             retryAfter.put(symbol, clock.instant().plus(FAILURE_COOLDOWN));
             throw e;
@@ -128,6 +128,9 @@ public class MarketHolidayService {
             throw new CandleUnavailableException(UNAVAILABLE_DETAIL);
         }
     }
+
+    // 창 캐시 키
+    private record WindowKey(String symbol, Adjustment adjustment) {}
 
     private static void requireSymbol(String symbol) {
         if (!CANDLE_SYMBOLS.contains(symbol)) throw new IllegalArgumentException("지원하지 않는 종목입니다.");

@@ -3,7 +3,7 @@ package com.kista.tradingcore.stats.domain.backtest;
 import com.kista.shared.kernel.OrderDirection;
 import com.kista.shared.kernel.StrategyType;
 import com.kista.tradingcore.matching.domain.model.StrategyVrDetail;
-import com.kista.tradingcore.matching.domain.model.VrPosition;
+import com.kista.tradingcore.matching.domain.model.VrRollover;
 import com.kista.tradingcore.matching.domain.strategy.PlanInput;
 import com.kista.tradingcore.matching.domain.strategy.VrInput;
 import com.kista.tradingcore.stats.domain.model.DailyCandle;
@@ -50,8 +50,7 @@ final class VrBacktestKind extends BacktestKind {
         return Optional.of(new VrInput(value, command.vrBandWidth(), poolLimit, poolUsed, candle.close()));
     }
 
-    // VR N주 롤오버 — 운영 VrCycleRolloverService와 동일 순서
-    // (인출 반영 예수금 음수면 보류 → 조정 전 예수금으로 V′ 계산 → V′≤0이면 보류 → 입출금 반영 후 새 사이클)
+    // VR N주 롤오버 — 롤오버일 판정·밀린 주기 처리는 여기서, 보류·V′ 규칙은 운영과 공용 VrRollover.decide가 맡는다
     private void rolloverIfDue(DailyCandle candle, @Nullable LocalDate nextSession, List<String> warnings) {
         LocalDate dueDate = rolloverBaseDate.plusWeeks(command.vrIntervalWeeks());
         // 평가 기준 캔들 = due일 이전 마지막 캔들(롤오버일) — 운영 SessionTradeDates.lastOpenOnOrBefore와 동일, 보류 후 재시도도 같은 캔들로 평가한다
@@ -65,32 +64,29 @@ final class VrBacktestKind extends BacktestKind {
             dueEvaluationCandle = candle;
         }
 
-        // 인출 반영 후 예수금이 음수면 V′ 계산 전에 보류 — 운영과 동일(예수금을 0으로 깎아 진행하지 않는다)
-        if (balance.deposit().add(BigDecimal.valueOf(command.vrRecurringAmount())).signum() < 0) {
-            warnHold(warnings, candle.date(), "인출액이 예수금을 초과해 VR 주기 갱신을 보류했습니다.");
-            return;
-        }
-
         // 램프 경과 주수 = 기준일의 일정상 주수 + 주기 — 운영 롤오버와 같이 앞당긴 롤오버일이 아닌 일정으로 세고, 사이클마다 리셋하지 않는다
         long weeks = rampWeeks + command.vrIntervalWeeks();
         DailyCandle evaluationCandle = dueEvaluationCandle;
-        BigDecimal evaluation = marketValue(evaluationCandle, balance.wholeShares());
-        BigDecimal newValue = VrPosition.nextValue(value, balance.deposit(),
-                detail.gradientAt(weeks), command.vrRecurringAmount(), evaluation);
-
-        // V′≤0이면 롤오버 보류 — 사이클을 유지해 다음 거래일에 재판정한다
-        if (newValue.signum() <= 0) {
-            warnHold(warnings, candle.date(), "다음 주기 목표 평가금(V)이 0 이하로 계산되어 VR 주기 갱신을 보류했습니다.");
+        // 보류·V′·램프 재계산 규칙은 운영과 공용(VrRollover.decide) — 평가금은 정수 보유 × 평가 기준 캔들 종가
+        VrRollover decision = VrRollover.decide(value, balance.deposit(), BigDecimal.valueOf(balance.wholeShares()),
+                evaluationCandle.close(), weeks, detail);
+        if (decision instanceof VrRollover.Held held) {
+            // 보류면 사이클을 유지해 다음 거래일에 재판정한다
+            warnHold(warnings, candle.date(), switch (held.reason()) {
+                case NEGATIVE_DEPOSIT -> "인출액이 예수금을 초과해 VR 주기 갱신을 보류했습니다.";
+                case NON_POSITIVE_VALUE -> "다음 주기 목표 평가금(V)이 0 이하로 계산되어 VR 주기 갱신을 보류했습니다.";
+            });
             return;
         }
+        VrRollover.Proceed proceed = (VrRollover.Proceed) decision;
 
         applyRecurringCashFlow(command.vrRecurringAmount());
-        value = newValue;
+        value = proceed.newValue();
         // 새 사이클 시작일 = 평가 기준일(항상 실제 거래일) — 실행일을 쓰면 휴장 due일마다 N주 스케줄이 누적해서 밀린다
         rolloverBaseDate = evaluationCandle.date();
         rampWeeks = weeks;
         // 새 사이클의 poolLimit — 자본 조정까지 반영한 개장 예수금 × 램프 재계산 비율
-        poolLimit = StrategyVrDetail.poolLimitOf(balance.deposit(), detail.poolLimitRateAt(weeks));
+        poolLimit = StrategyVrDetail.poolLimitOf(balance.deposit(), proceed.poolLimitRate());
         poolUsed = BigDecimal.ZERO;
         startNextCycle(rolloverBaseDate);
         holdReason = null;

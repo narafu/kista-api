@@ -104,7 +104,7 @@ sellPrice(s) = upperBand ÷ (holdings − s + 1)  (scale=2, HALF_UP, s=1..20)
 V' = V + pool/G + recurringAmount + (평가금 − V) / (2√G)  (scale=2 HALF_UP, 중간 scale=10 — VrPosition.nextValue)
 - V=0이면 기준 V를 평가금으로 대신한다 → V' = 평가금 + pool/G + recurringAmount(괴리항 0). 현금만으로 시작해 bootstrap으로 보유가 생긴 첫 롤오버에서 V'가 평가금보다 훨씬 작아져 다음 날 매도 사다리가 보유분 대부분에 시장가 아래 매도를 거는 문제를 막는다. 보유 0이면 평가금 0이라 결과가 같다. 운영 롤오버와 BacktestEngine이 같은 식을 쓴다
      평가금 = holdings × 종가
-     pool = 적립·인출 반영 전 예수금(`VrCycleRolloverService`)
+     pool = 적립·인출 반영 전 예수금(`VrRollover.decide`)
 ```
 - **gradient(G)·poolLimitRate 램프**: 전략 최초 사이클 startDate부터 경과한 주수(weeks)에 따라 바뀐다. 값·기본값은 4절.
   - `gradientAt(weeks)`: `weeks < gGraceWeeks` → `initialGradient`; 이후 `gStepWeeks`마다 `+1`(고정, `StrategyVrDetail.G_STEP`), `gMax` 상한
@@ -119,6 +119,7 @@ V' = V + pool/G + recurringAmount + (평가금 − V) / (2√G)  (scale=2 HALF_U
   - 장기 정지나 보류로 롤오버일이 여러 번 지났으면 가장 최근에 지난 롤오버일 하나로 한 번에 넘긴다(`VrRolloverSchedule`) — 평가는 그날 종가, 적립·인출은 1회만, 램프 주수는 지난 주기만큼 일정대로 더한다. 첫 주기는 사이클 버전, 그 뒤는 활성 버전 주기로 직전 롤오버일부터 이어 센다(쉬지 않고 돌렸을 때와 같은 날짜). 예정값 조회와 백테스트도 같은 규칙
   - 종가 누락으로 롤오버가 밀리면 다음 매매일에 재시도하되 평가일은 롤오버일로 고정한다. 보류 해제, 정지 후 재개, 배치 실패로 롤오버일보다 늦게 실행될 때도 같다. 늦게 실행되면 롤오버일 종가에 실행일 보유량을 곱하는 근사가 남는다(→ `decisions.md` "밀린 VR 롤오버의 평가는 근사를 유지한다")
   - 백테스트(`VrBacktestKind.rolloverIfDue`)도 같은 규칙: 오늘 캔들이 due일 이후이거나 다음 캔들이 due일을 넘으면 오늘 롤오버
+- 롤오버 판정 규칙의 위치: 보류 두 가지, V′, 적립·인출 반영 예수금, 새 G·poolLimitRate는 `VrRollover.decide`(matching 도메인) 한 곳에서 정하고 운영(`VrCycleRolloverService`, 잠금·조회·저장·알림)과 백테스트(`VrBacktestKind`, 상태 갱신·경고)가 함께 쓴다. 순서: 예수금 + 적립액 < 0 → 보류(`NEGATIVE_DEPOSIT`) → V′ 계산 → V′ ≤ 0 → 보류(`NON_POSITIVE_VALUE`) → 진행. 롤오버일 판정과 밀린 주기 처리는 각자 둔다(`VrRolloverSchedule`, 백테스트 `rolloverReached`)
 - V′ ≤ 0이면 롤오버 보류 — 사이클 유지, 관리자·사용자 알림. V=0·holdings=0인 채로 롤오버가 진행되는 경우도 `nextValue()` 결과를 그대로 쓴다(예전 존재했던 "V 강제 0 유지" 가드는 폐기됨) — `pool/G+recurringAmount` 항으로 다음 사이클 V가 자연 성장하고, 실제 매수는 항상 pool/poolLimit 실측 잔고 한도 내에서만 이뤄지므로 과다지출 위험이 없다
 - 롤오버 보류 알림: 보류 사유(인출 반영 후 예수금 음수, V′ ≤ 0)는 매 거래일 다시 판정하지만 알림은 보류가 시작되거나 사유가 바뀔 때만 관리자·사용자에게 보낸다. 마지막 사유는 `strategy_cycle.vr_rollover_hold_reason`에 저장하고 새 사이클은 NULL로 시작한다. 백테스트 경고도 같은 규칙
 
@@ -128,7 +129,7 @@ V' = V + pool/G + recurringAmount + (평가금 − V) / (2√G)  (scale=2 HALF_U
 - **bootstrap 진입 판정(`VrStrategy.buildOrders`)**: `firstCycle` 개념 없이 현재 상태만 본다. V=0이면 밴드가 0이라 사다리가 무의미하므로 보유 0일 때만 bootstrap 매수를 내고, 보유가 있으면 주문하지 않는다. V>0이면 매수 사다리를 만들고, 첫 유효 단(보유 0이면 m=2, 가격=lowerBand 그대로)조차 잔여예산을 넘어 비면 bootstrap 매수로 대체한다 — `nextValue()` 공식이 holdings와 무관하게 매 롤오버 V를 키우므로(`pool/G+recurringAmount` 항), 그대로 두면 V가 예산 대비 과도하게 커져 사다리로는 영원히 매수가 불가능해질 수 있기 때문
   - **holdings>0 드리프트 케이스**: 등록 시 V=전일 종가×수량(`StrategyCreationService` — `requireLatestClose`)으로 확립되지만, 이후 holdings가 늘지 않는 채로 롤오버가 반복되면(`nextValue()`가 holdings 무관하게 V를 계속 키움) 사다리 첫 유효 단(m=1, divisor=holdings)조차 잔여예산을 초과할 수 있다. 이 경우도 매수만 bootstrap(예산 내 캡 가격 LOC)으로 대체하고, 매도 사다리는 이 드리프트와 무관하게 정상 생성한다(전량 bootstrap 전환과 달리 매도까지 사라지지 않음)
 - **bootstrap 잔여예산(`remainingBudget`)**: 원칙은 `poolLimit − poolUsed`(이번 사이클에 이미 매수 체결된 금액 차감). 단 `poolLimit`이 0(사이클 개장 시점 예수금 자체가 0이었던 완전 무일푼 시작이라 poolLimit이 그 사이클 내내 영구 고정)이면 DB상 예수금(`pool`, `cycle_position` 최신 스냅샷)을 그대로 상한으로 대신 쓴다. 어느 쪽이든 DB상 예수금은 넘지 않는다(`governanceLimit.min(pool)`). `poolUsed`가 실제 체결 기준이라 부분/미체결 여부와 무관하게 다음날 정확한 잔여예산이 재계산된다. 예산<=0이면 빈 주문(다음 롤오버에서 `nextValue()` 공식이 V를 자연 성장시킴 — 실제로 holdings가 생기면 이 판정 자체가 꺼지므로 별도 처리 불필요)
-- bootstrap LOC 가격: `PriceCapPolicy.capFor(referencePrice)`(= referencePrice × 1.05, currentPrice 없으면 전일종가로 대체 가능) — 일반 매수 캡과 동일 기준 사용. 주문 수량은 잔여예산/가격 내림 정수
+- bootstrap LOC 가격: `PriceCapPolicy.capFor(referencePrice)`(= referencePrice × 1.05, currentPrice 없으면 전일종가로 대체 가능) — 일반 매수 캡과 동일 기준 사용. 주문 수량은 잔여예산/가격 내림 정수. 원장 예산(`StrategyLedgerBudget.fit`)이 모자라면 floor(원장 예산 ÷ 가격)주로 줄이고 1주도 못 사면 그날 BUY를 거절한다(`VrCycleOrderStrategy.fitBuysToBudget`)
 - 가격 캡: `buyPrice > currentPrice × 1.05`(`PriceCapPolicy`, INFINITE/PRIVACY의 `BuyOrderPriceCapper`와 공용) 이면 cap 가격으로 교체 — scale=2 HALF_UP (currentPrice=null이면 미적용). VR은 매수 사다리 생성 시점(`VrStrategy.buildBuyOrders`)에는 캡을 적용하지 않고, 접수 직전 `BuyOrderPriceCapper`가 `VrCycleOrderStrategy.capBuyOrders()`를 거쳐 `VrStrategy.buildCappedBuyOrders()`로 재산정한다 — INFINITE/PRIVACY와 동일한 공통 보정 경로(전략별 다형성 디스패치는 `CycleOrderStrategy.capBuyOrders()`)
 - 등록 검증: `initialValue`, `initialDeposit`, `recurringAmount` null은 0으로 취급
   - 적립식(`recurringAmount > 0`): 초기 V와 초기 시드가 모두 0이어도 등록 가능
@@ -136,8 +137,8 @@ V' = V + pool/G + recurringAmount + (평가금 − V) / (2√G)  (scale=2 HALF_U
   - 인출식(`recurringAmount < 0`): `initialValue + initialDeposit >= abs(recurringAmount) × 100 × (4 / intervalWeeks)` 필수 — 운영 중 재설정으로 `recurringAmount`를 인출식으로 바꾸는 경우도 `VrReconfigureService`가 동일 규칙 재검증
 - **개장 금액 계약**: `initialDeposit` = 사이클 개장 USD pool(개장 `CyclePosition.deposit`에서 사이클 시작 뒤 그 행에 in-place로 들어간 현금 추가·인출 이력을 되돌린 값, `VrOpeningPool`), `startAmount` = 개장 예수금 + 개장 보유분 시장가, `poolLimit` = 개장 pool × `poolLimitRate` (scale=2 HALF_UP). 보유분 시장가를 pool에 포함하지 않는다.
 - **종료 금액 계약**: VR 롤오버 `endAmount` = 마감 예수금 + 보유분 종가 평가액(scale=2 HALF_UP). 운영 중 재설정·투자금 조정은 사이클을 종료하지 않는다.
-- **롤오버 잔고 기준**: 롤오버는 사이클 행을 잠근 뒤(`lockForUpdate`) 최신 포지션 잔고와 사이클 V를 다시 읽어 V′·종료금액·승계 잔고를 계산한다(같은 트랜잭션에서 사이클 교체). 마감 리포트 마커가 커밋된 뒤 롤오버 전에 들어온 투자금 추가·인출을 놓치지 않기 위해서다 — 잠금 뒤에는 그 사이클이 아직 열린 최신 사이클인지 다시 보고, 다른 실행이 이미 롤오버했거나 닫혔으면 건너뛴다. 롤오버 중 들어온 조정은 잠금을 기다렸다가 새로 열린 사이클을 한 번 더 잠가 그 사이클 잔고로 검증·처리한다(`CapitalLedgerService.lockLatestOpenCycle`, 잠시 뒤 다시 누른 것과 같은 결과). 사이클이 닫히기만 했으면 "진행 중인 사이클이 없어" 거절한다.
-- **운영 중 재설정** (`PUT /api/trading-cycles/{id}/vr-config`, `VrReconfigureService`): 밴드폭·주기·적립금·램프 파라미터 수정만 다룬다. 새 `strategy_version`만 발급하고 현재 사이클·잔고·V·미체결 주문은 그대로 둔다 — 새 버전은 다음 롤오버(`VrCycleRolloverService`)부터 반영된다(2026-12-12 변경, 예전엔 강제 롤오버). 밴드폭은 0 초과 100 미만이어야 한다(`VrRampValidator`, 등록·백테스트 공용). VR 전용, 소유권 검증 필수
+- **롤오버 잔고 기준**: 롤오버는 사이클 행을 잠근 뒤(`lockForUpdate`) 최신 포지션 잔고와 사이클 V를 다시 읽어 V′·종료금액·승계 잔고를 계산한다(같은 트랜잭션에서 사이클 교체). 마감 리포트 마커가 커밋된 뒤 롤오버 전에 들어온 투자금 추가·인출을 놓치지 않기 위해서다 — 잠금 뒤에는 그 사이클이 아직 열린 최신 사이클인지 다시 보고, 다른 실행이 이미 롤오버했거나 닫혔으면 건너뛴다. 활성 버전도 다시 보고, 준비하는 사이 재설정됐으면 잠금을 풀고 새 버전으로 처음부터 다시 계산한다. 롤오버 중 들어온 조정은 잠금을 기다렸다가 새로 열린 사이클을 한 번 더 잠가 그 사이클 잔고로 검증·처리한다(`CapitalLedgerService.lockLatestOpenCycle`, 잠시 뒤 다시 누른 것과 같은 결과). 사이클이 닫히기만 했으면 "진행 중인 사이클이 없어" 거절한다.
+- **운영 중 재설정** (`PUT /api/trading-cycles/{id}/vr-config`, `VrReconfigureService`): 밴드폭·주기·적립금·램프 파라미터 수정만 다룬다. 새 `strategy_version`만 발급하고 현재 사이클·잔고·V·미체결 주문은 그대로 둔다 — 새 버전은 다음 롤오버(`VrCycleRolloverService`)부터 반영된다(2026-12-12 변경, 예전엔 강제 롤오버). 롤오버·배치 주문 저장·투자금 조정과 같은 사이클 행 잠금(`lockLatestByStrategyId`)을 잡은 뒤 읽기·검증·저장을 한다. 기다리는 동안 새 사이클이 열렸거나 첫 개장이 지났으면 그 상태로 다시 판정한다. 개장 배치는 주문을 계산한 뒤 사이클 버전이 바뀌었으면 저장하지 않고 알린다. 밴드폭은 0 초과 100 미만이어야 한다(`VrRampValidator`, 등록·백테스트 공용). VR 전용, 소유권 검증 필수
   - 롤오버: due일은 현재 사이클이 열린 버전의 주기로 계산하고, 새 사이클의 버전·V′ 적립금·G·poolLimitRate는 활성(최신) 버전 값으로 계산한다. 그날 주문 밴드도 사이클 버전 기준이라 롤오버 전까지 바뀌지 않는다
   - 시작 전 재설정(`!VrCycleStart.startedAt` — 개장 pool의 시작 전 조정과 같은 경계, 아래 poolLimit 항목)은 첫 사이클의 버전을 바로 교체하고 사이클 VR 상세(G·poolLimitRate, V 유지)를 다시 스냅샷한다(`CycleSnapshotCreator.reconfigureVrCycleBeforeStart`, startDate·startAmount·잔고 유지, 램프 weeks는 최초 사이클 기준(음수면 0), 새 사이클 시작 알림 없음)
   - 램프 시계(경과주수)는 재설정해도 리셋하지 않음 — 시작 전 재설정(in-place)은 현재 사이클 `vr_ramp_weeks`를 그대로 쓰고(NULL 행만 최초 사이클 startDate부터 실제 경과 주수), 시작 후 재설정은 사이클 VR 상세를 건드리지 않는다. 다음 롤오버의 램프 주수는 현재 사이클 `vr_ramp_weeks` + 사이클이 열린 버전 주기(due일과 같은 주기, 롤오버일이 더 지났으면 그 뒤 주기는 활성 버전 주기로 더한다)

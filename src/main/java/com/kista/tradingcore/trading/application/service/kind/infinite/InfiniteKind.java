@@ -176,7 +176,8 @@ public class InfiniteKind implements StrategyKind {
         }));
     }
 
-    // 무한매수 0주 인출 — 리버스모드는 보유분을 쪼개 파는 모드라 0주로 이어가면 다음 주문이 리버스 매도를 낸다. 최신 행을 일반 모드로 덮어쓴다(PK=포지션 행 upsert)
+    // 무한매수 0주 인출 — 보유를 모두 빼면 CapitalLedgerService가 같은 트랜잭션에서 사이클을 끝내므로 주문 계산에는 영향이 없다.
+    // 끝난 사이클의 마지막 행을 리버스로 남기지 않도록(조회·통계) 일반 모드로 덮어쓰는 정리만 한다(PK=포지션 행 upsert)
     @Override
     public void beforeCapitalWithdrawn(CapitalAdjustment adjustment) {
         if (adjustment.after().holdings().signum() != 0) return;

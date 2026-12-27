@@ -84,7 +84,7 @@ class DcaBacktestServiceTest {
         BacktestResult result = service.run(command(StrategyTicker.UPRO, FROM, "0", null, dailyBuy()));
 
         assertThat(result.dca().cashFlowMode()).isEqualTo(DcaCashFlowMode.DEPOSIT_PER_ROUND); // 미입력 기본값
-        assertThat(result.dca().totalDeposited()).isEqualByComparingTo("1010"); // 5회차 × 200 + 첫 회차 캡가 부족분 10
+        assertThat(result.dca().totalDeposited()).isEqualByComparingTo("1000"); // 5회차 × 200 — 지정가를 낮춰 부족분 충전 없음
         assertThat(result.summary().totalReturnRate()).isEqualByComparingTo("0"); // 입금은 수익이 아니다
         assertThat(result.points()).hasSize(5);
         assertThat(result.warnings()).anyMatch(w -> w.startsWith("회차마다 입금한 금액은 원금에 더해집니다."));

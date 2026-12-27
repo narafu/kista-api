@@ -111,7 +111,7 @@ public class FinanceFlowQueryService {
         }).toList();
     }
 
-    // 예산 대비 실적 트리 + 예산 없는 실적 카테고리
+    // 예산 대비 실적 트리 + 예산 없는 실적 카테고리 + 총계
     public BudgetProgress budgetProgress(UUID userId, FinanceCategory.Type type, FlowPeriod period) {
         requireFlowType(type);
         DateRange range = period.range();
@@ -157,7 +157,12 @@ public class FinanceFlowQueryService {
         // 표시 순서(전위 순회)대로 예산에 덮이지 않은 실적
         List<BudgetProgress.Unbudgeted> unbudgeted = new ArrayList<>();
         roots.forEach(r -> collectUnbudgeted(r, childrenOf, covered, amountOf, unbudgeted));
-        return new BudgetProgress(nodes, unbudgeted);
+        // 총계 — 배정액은 최상위 노드만(상위 예산과 하위 예산을 겹쳐 더하지 않는다), 실적은 예산 없는 카테고리까지 전부
+        long allocated = allocatedSum(nodes);
+        long actual = amountOf.values().stream().mapToLong(Long::longValue).sum();
+        long unbudgetedSum = unbudgeted.stream().mapToLong(BudgetProgress.Unbudgeted::amount).sum();
+        return new BudgetProgress(nodes, unbudgeted,
+                new BudgetProgress.Total(allocated, actual, allocated - actual, usageRatio(actual, allocated), unbudgetedSum));
     }
 
     // 자체 예산 노드는 그 값 + 하위 중첩, 예산 없고 하위 예산 있으면 소계 그룹, 둘 다 없으면 가지치기
@@ -175,12 +180,21 @@ public class FinanceFlowQueryService {
             collectSubtree(category.id(), childrenOf, subtree);
             actual = subtree.stream().mapToLong(id -> amountOf.getOrDefault(id, 0L)).sum();
         } else {
-            allocated = children.stream().mapToLong(BudgetProgress.Node::allocated).reduce(0L, Math::addExact);
+            allocated = allocatedSum(children);
             actual = children.stream().mapToLong(BudgetProgress.Node::actual).sum();
         }
-        BigDecimal usage = allocated > 0 ? ratio(actual, allocated) : BigDecimal.ZERO.setScale(4);
         return new BudgetProgress.Node(category.id(), category.name(), depth, own == null, own == null ? null : own.id(),
-                allocated, actual, allocated - actual, usage, children);
+                allocated, actual, allocated - actual, usageRatio(actual, allocated), children);
+    }
+
+    // 노드 배정액 합 — 넘치면 예외
+    private long allocatedSum(List<BudgetProgress.Node> nodes) {
+        return nodes.stream().mapToLong(BudgetProgress.Node::allocated).reduce(0L, Math::addExact);
+    }
+
+    // 예산 사용률 — 배정액이 0이면 0
+    private BigDecimal usageRatio(long actual, long allocated) {
+        return allocated > 0 ? ratio(actual, allocated) : BigDecimal.ZERO.setScale(4);
     }
 
     private void collectUnbudgeted(FinanceCategory category, Map<UUID, List<FinanceCategory>> childrenOf, Set<UUID> covered,

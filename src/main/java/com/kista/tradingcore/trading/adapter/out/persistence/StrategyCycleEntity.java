@@ -1,7 +1,7 @@
 package com.kista.tradingcore.trading.adapter.out.persistence;
 
 import com.kista.shared.platform.persistence.BaseCreatedAtEntity;
-import com.kista.tradingcore.trading.domain.model.VrRolloverHoldReason;
+import com.kista.tradingcore.matching.domain.model.VrRolloverHoldReason;
 import jakarta.persistence.*;
 import lombok.AccessLevel;
 import lombok.Getter;

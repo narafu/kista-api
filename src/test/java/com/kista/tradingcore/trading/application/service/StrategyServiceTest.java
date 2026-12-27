@@ -507,7 +507,7 @@ class StrategyServiceTest {
     void archive_rejects_when_today_orders_not_reported() {
         stubArchivable(PAUSED_STRATEGY);
         when(cyclePositionStore.findLatestOneByStrategyId(STRATEGY_ID)).thenReturn(Optional.empty());
-        when(orderStore.findByStrategyId(STRATEGY_ID, LocalDate.now(FIXED), LocalDate.now(FIXED)))
+        when(orderStore.findCurrentLedgerOrders(STRATEGY_ID, LocalDate.now(FIXED)))
                 .thenReturn(List.of(todayOrder("ODNO1", "LOC_BUY")));
         when(batchRunStore.isReported(LocalDate.now(FIXED), STRATEGY_ID)).thenReturn(false);
 
@@ -523,8 +523,8 @@ class StrategyServiceTest {
         LocalDate nextDate = LocalDate.of(2026, 1, 7);
         stubArchivable(PAUSED_STRATEGY);
         when(cyclePositionStore.findLatestOneByStrategyId(STRATEGY_ID)).thenReturn(Optional.empty());
-        lenient().when(orderStore.findByStrategyId(STRATEGY_ID, LocalDate.now(FIXED), LocalDate.now(FIXED))).thenReturn(List.of()); // 오늘 날짜 주문 없음
-        when(orderStore.findByStrategyId(STRATEGY_ID, nextDate, nextDate)).thenReturn(List.of(todayOrder("ODNO1", "LOC_BUY")));
+        lenient().when(orderStore.findCurrentLedgerOrders(STRATEGY_ID, LocalDate.now(FIXED))).thenReturn(List.of()); // 오늘 날짜 주문 없음
+        when(orderStore.findCurrentLedgerOrders(STRATEGY_ID, nextDate)).thenReturn(List.of(todayOrder("ODNO1", "LOC_BUY")));
         when(batchRunStore.isReported(nextDate, STRATEGY_ID)).thenReturn(false);
 
         assertThatThrownBy(() -> strategyService.archive(STRATEGY_ID, USER_ID))
@@ -540,8 +540,8 @@ class StrategyServiceTest {
         stubArchivable(PAUSED_STRATEGY);
         when(cyclePositionStore.findLatestOneByStrategyId(STRATEGY_ID)).thenReturn(Optional.empty());
         // 첫 점검(보관 전)엔 없고 취소 뒤 재점검에서 접수 주문이 보인다
-        lenient().when(orderStore.findByStrategyId(STRATEGY_ID, LocalDate.now(FIXED), LocalDate.now(FIXED))).thenReturn(List.of()); // 오늘 날짜 주문 없음
-        when(orderStore.findByStrategyId(STRATEGY_ID, nextDate, nextDate))
+        lenient().when(orderStore.findCurrentLedgerOrders(STRATEGY_ID, LocalDate.now(FIXED))).thenReturn(List.of()); // 오늘 날짜 주문 없음
+        when(orderStore.findCurrentLedgerOrders(STRATEGY_ID, nextDate))
                 .thenReturn(List.of()).thenReturn(List.of(todayOrder("ODNO1", "LOC_BUY")));
         when(batchRunStore.isReported(nextDate, STRATEGY_ID)).thenReturn(false);
 
@@ -556,7 +556,7 @@ class StrategyServiceTest {
     void archive_allows_when_today_orders_already_reported() {
         stubArchivable(PAUSED_STRATEGY);
         when(cyclePositionStore.findLatestOneByStrategyId(STRATEGY_ID)).thenReturn(Optional.empty());
-        when(orderStore.findByStrategyId(STRATEGY_ID, LocalDate.now(FIXED), LocalDate.now(FIXED)))
+        when(orderStore.findCurrentLedgerOrders(STRATEGY_ID, LocalDate.now(FIXED)))
                 .thenReturn(List.of(todayOrder("ODNO1", "LOC_BUY")));
         when(batchRunStore.isReported(LocalDate.now(FIXED), STRATEGY_ID)).thenReturn(true);
 
@@ -811,6 +811,7 @@ class StrategyServiceTest {
         strategyService.resume(STRATEGY_ID, USER_ID);
 
         verify(strategyCycleStore, never()).save(any());
+        verify(strategyCycleStore).lockForUpdate(CYCLE_ID); // 진행 중으로 보여도 잠근다 — 전량 인출이 막 끝내는 사이클을 놓치지 않게
         verify(cyclePositionStore, never()).save(any());
         verify(strategyStore).updateStatusUnlessArchived(STRATEGY_ID, StrategyStatus.ACTIVE);
     }
@@ -999,7 +1000,9 @@ class StrategyServiceTest {
 
         strategyService.update(STRATEGY_ID, USER_ID, new UpdateStrategyCommand(null, new BigDecimal("3000")));
 
-        verify(strategyCycleStore).lockForUpdate(CYCLE_ID);
+        var order = org.mockito.Mockito.inOrder(strategyCycleStore, strategyStore); // 사이클 행 → 전략 행 — 재개와 교착하지 않는 순서
+        order.verify(strategyCycleStore).lockForUpdate(CYCLE_ID);
+        order.verify(strategyStore).updateCycleRestartUnlessArchived(any(), any());
         verify(strategyCycleStore).updateStartAmount(CYCLE_ID, new BigDecimal("3000"));
         verify(cyclePositionStore).updateBalance(latest.id(), latest.toBalance().withDeposit(new BigDecimal("3000")));
         ArgumentCaptor<CycleCapitalEvent> event = ArgumentCaptor.forClass(CycleCapitalEvent.class);
@@ -1104,7 +1107,7 @@ class StrategyServiceTest {
     void update_seed_reportWindow_rejected() {
         stubSeedUpdate(CYCLE);
         LocalDate today = LocalDate.now(FIXED);
-        when(orderStore.findByStrategyId(STRATEGY_ID, today, today)).thenReturn(List.of(todayOrder("ODNO1", "LOC_BUY")));
+        when(orderStore.findCurrentLedgerOrders(STRATEGY_ID, today)).thenReturn(List.of(todayOrder("ODNO1", "LOC_BUY")));
         when(batchRunStore.isReported(today, STRATEGY_ID)).thenReturn(false);
 
         assertThatThrownBy(() -> strategyService.update(STRATEGY_ID, USER_ID,

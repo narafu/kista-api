@@ -22,7 +22,7 @@ class OrderPreviewWarningTest {
     private static final PlannedOrder BUY = planned(OrderDirection.BUY, OrderTiming.AT_OPEN);
     private static final PlannedOrder SELL = planned(OrderDirection.SELL, OrderTiming.AT_OPEN);
     private static final Order PLACED_SELL = today(OrderDirection.SELL, OrderTiming.AT_OPEN);
-    private static final LedgerCheckPreview SHORT = new LedgerCheckPreview(new BigDecimal("50"), new BigDecimal("100"), false, false);
+    private static final LedgerCheckPreview SHORT = new LedgerCheckPreview(new BigDecimal("50"), new BigDecimal("100"), false, false, 1, 0);
 
     @Test
     void no_warnings_for_empty_preview() {
@@ -66,7 +66,7 @@ class OrderPreviewWarningTest {
     @Test
     void ledger_shortfall_detail_carries_amounts() {
         assertThat(OrderPreviewWarning.of(preview(List.of(BUY), List.of(), SHORT, null, null)).getFirst().detail())
-                .isEqualTo("전략 원장 예수금 $50.00로는 매수 $100.00를 접수할 수 없습니다.");
+                .isEqualTo("전략이 매수에 쓸 수 있는 금액 $50.00로는 매수 $100.00를 접수할 수 없습니다.");
     }
 
     @Test

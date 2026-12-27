@@ -54,6 +54,7 @@ import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 
+import static org.mockito.Mockito.mock;
 import static com.kista.tradingcore.support.TradingFixtures.aStrategy;
 import static com.kista.tradingcore.support.TradingFixtures.aStrategyCycle;
 import static com.kista.tradingcore.support.TradingFixtures.aCyclePosition;
@@ -84,6 +85,7 @@ class CapitalLedgerServiceTest {
     @Mock MarketCalendarPort marketCalendarPort;
     @Mock MarketDataClient marketData;
     @Mock BrokerPricePort brokerPricePort;
+    @Mock FullWithdrawalCycleRestarter cycleRestarter;
     final CycleOrderStrategies minSeedStrategies = new CycleOrderStrategies(List.of(new InfiniteCycleOrderStrategy(null, null)));
 
     CapitalLedgerService service;
@@ -99,7 +101,8 @@ class CapitalLedgerServiceTest {
     void setUp() {
         service = newService(FixedClockTestConfig.FIXED);
         withdrawal = new CapitalAdjustmentService(strategyStore, accountPort,
-                new InfiniteMinSeedGuard(marketData, minSeedStrategies, strategyStore), service, brokerPricePort, new AccountBudgetLock());
+                new InfiniteMinSeedGuard(marketData, minSeedStrategies, strategyStore), service, brokerPricePort, new AccountBudgetLock(),
+                cycleRestarter, mock(FullWithdrawalFillRefresher.class));
         stubAccount(TradingFixtures.stockAccount(accountId, userId)); // 기본: 주식(USD) 계좌
     }
 
@@ -776,7 +779,7 @@ class CapitalLedgerServiceTest {
     private static final String WINDOW_WITHDRAW = "마감 리포트가 끝나기 전에는 투자금을 인출할 수 없습니다.";
 
     private void stubTodayOrder(String leg) {
-        when(orderStore.findByStrategyId(strategyId, TODAY, TODAY)).thenReturn(List.of(
+        when(orderStore.findCurrentLedgerOrders(strategyId, TODAY)).thenReturn(List.of(
                 order(TODAY, OrderDirection.BUY, "10.00", "1").withLeg(leg)));
     }
 
@@ -835,7 +838,7 @@ class CapitalLedgerServiceTest {
     void reportWindow_rejects_whenPausedWithPlacedOrder() {
         stub(StrategyType.PRIVACY, BigDecimal.TEN, new BigDecimal("20.0000"), null);
         stubPausedStrategy();
-        when(orderStore.findByStrategyId(strategyId, TODAY, TODAY)).thenReturn(List.of(
+        when(orderStore.findCurrentLedgerOrders(strategyId, TODAY)).thenReturn(List.of(
                 order(TODAY, OrderDirection.BUY, "10.00", "1").withLeg("LOC_BUY").withPlaced("EXT-1")));
 
         assertThatThrownBy(() -> service.inject(strategyId, userId, new InjectCapitalCommand(BigDecimal.ONE, null, null), null))
@@ -1008,8 +1011,8 @@ class CapitalLedgerServiceTest {
     }
 
     @Test
-    @DisplayName("무한매수 전량 주식 인출 — 0주로 이어가고 평단은 비우며, 리버스모드였다면 일반 모드로 바꾼다")
-    void withdrawAllShares_infinite_leavesReverseMode() {
+    @DisplayName("무한매수 전량 주식 인출 — 같은 트랜잭션에서 사이클을 끝내고(종료 원장 = 남은 예수금) 커밋 뒤 새 사이클을 연다. 리버스모드였다면 일반 모드로 바꾼다")
+    void withdrawAllShares_infinite_endsCycleAndRestarts() {
         stub(StrategyType.INFINITE, BigDecimal.TEN, new BigDecimal("20.0000"), null);
         when(cyclePositionStore.findLatestInfiniteDetails(cycleId, 1)).thenReturn(List.of(new CyclePositionInfiniteDetail(latestId, true)));
 
@@ -1019,7 +1022,96 @@ class CapitalLedgerServiceTest {
         assertThat(p.holdings()).isEqualByComparingTo("0");
         assertThat(p.avgPrice()).isNull();
         verify(cyclePositionStore).saveInfiniteDetail(new CyclePositionInfiniteDetail(latestId, false));
-        verify(strategyCycleStore, never()).markEnded(any(), any(), any()); // 사이클은 닫지 않는다
+        InOrder order = inOrder(strategyCycleStore, cycleRestarter);
+        order.verify(strategyCycleStore).updateStartAmount(cycleId, new BigDecimal("800.00")); // 1000 − 평단 20 × 10
+        order.verify(strategyCycleStore).saveCapitalEvent(any());
+        order.verify(strategyCycleStore).markEnded(cycleId, new BigDecimal("500.00"), TODAY); // 남은 예수금, 오늘 KST
+        order.verify(cycleRestarter).restart(org.mockito.ArgumentMatchers.argThat(a -> a.id().equals(accountId)), any(StrategyCycle.class));
+    }
+
+    @Test
+    @DisplayName("무한매수 일부 주식 인출(10주 중 9주) — 사이클을 유지하고 새 사이클을 열지 않는다")
+    void withdrawSomeShares_infinite_keepsCycle() {
+        stub(StrategyType.INFINITE, BigDecimal.TEN, new BigDecimal("20.0000"), null);
+
+        withdrawal.withdraw(strategyId, userId, new WithdrawCapitalCommand(null, 9));
+
+        assertThat(updatedBalance().holdings()).isEqualByComparingTo("1");
+        verify(strategyCycleStore, never()).markEnded(any(), any(), any());
+        verifyNoInteractions(cycleRestarter);
+    }
+
+    @Test
+    @DisplayName("무한매수 예수금만 인출 — 보유 0주인 사이클(0회차 전)도 끝내지 않는다")
+    void withdrawCash_infinite_zeroHoldings_keepsCycle() {
+        stub(StrategyType.INFINITE, BigDecimal.ZERO, null, null);
+
+        withdrawal.withdraw(strategyId, userId, new WithdrawCapitalCommand(new BigDecimal("100.00"), null));
+
+        verify(strategyCycleStore, never()).markEnded(any(), any(), any());
+        verifyNoInteractions(cycleRestarter);
+    }
+
+    @Test
+    @DisplayName("무한매수 전량 주식 인출 거절 — 오늘·다음 거래일에 체결 전 주문이 있으면(매수 포함) 막고 아무것도 쓰지 않는다")
+    void withdrawAllShares_infinite_rejectedWhileOrdersPending() {
+        stub(StrategyType.INFINITE, BigDecimal.TEN, new BigDecimal("20.0000"), null);
+        lenient(orderStore.findByStrategyId(strategyId, TODAY, TODAY)).thenReturn(List.of());
+        when(orderStore.findByStrategyId(strategyId, NEXT, NEXT)).thenReturn(List.of(
+                order(NEXT, OrderDirection.BUY, "20.00", "5").withLeg("LOC_BUY").withPlaced("EXT-1"))); // 개장 배치가 미리 접수한 다음 거래일 매수
+
+        assertThatThrownBy(() -> withdrawal.withdraw(strategyId, userId, new WithdrawCapitalCommand(null, 10)))
+                .isInstanceOf(FieldRejectedException.class)
+                .hasMessage("체결 전 주문이 있어 보유 주식을 모두 인출할 수 없습니다. 주문을 취소하거나 마감 리포트가 끝난 뒤 다시 시도하면 됩니다.");
+        verify(cyclePositionStore, never()).updateBalance(any(), any());
+        verify(strategyCycleStore, never()).markEnded(any(), any(), any());
+        verifyNoInteractions(cycleRestarter);
+    }
+
+    @Test
+    @DisplayName("무한매수 전량 주식 인출 거절 — 리포트가 끝난 날이라도 접수 결과를 모르는 주문이 남아 있으면 막는다")
+    void withdrawAllShares_infinite_rejectedWhileReportedDayOrderLive() {
+        stub(StrategyType.INFINITE, BigDecimal.TEN, new BigDecimal("20.0000"), null);
+        lenient(batchRunStore.isReported(TODAY, strategyId)).thenReturn(true);
+        when(orderStore.findPlannedOrPlacedByCycleAndDate(cycleId, TODAY)).thenReturn(List.of(order(TODAY, OrderDirection.BUY, "20.00", "5")));
+
+        assertThatThrownBy(() -> withdrawal.withdraw(strategyId, userId, new WithdrawCapitalCommand(null, 10)))
+                .isInstanceOf(FieldRejectedException.class).hasMessageStartingWith("체결 전 주문이 있어");
+        verify(strategyCycleStore, never()).markEnded(any(), any(), any());
+    }
+
+    @Test
+    @DisplayName("무한매수 전량 주식 인출 거절 — 리포트 전에 취소된 매수의 체결분이 있거나 체결량을 모르면 막고, 체결 0이면 통과한다")
+    void withdrawAllShares_infinite_rejectedWhileCancelledBuyFillUnreported() {
+        stub(StrategyType.INFINITE, BigDecimal.TEN, new BigDecimal("20.0000"), null);
+        Order unknownFill = cancelled(TODAY, OrderDirection.BUY, "20.00", "5", "E1", "LOC_BUY"); // 체결량 모름
+        when(orderStore.findByStrategyId(strategyId, TODAY, TODAY)).thenReturn(List.of(unknownFill));
+
+        assertThatThrownBy(() -> withdrawal.withdraw(strategyId, userId, new WithdrawCapitalCommand(null, 10)))
+                .isInstanceOf(FieldRejectedException.class)
+                .hasMessage("취소 전에 체결된 주문이 아직 장부에 반영되지 않아 보유 주식을 모두 인출할 수 없습니다. 마감 리포트가 끝난 뒤 다시 시도하면 됩니다.");
+
+        when(orderStore.findByStrategyId(strategyId, TODAY, TODAY)).thenReturn(List.of(cancelledFilled(TODAY, "20.00", "5", "2", "20.00")));
+        assertThatThrownBy(() -> withdrawal.withdraw(strategyId, userId, new WithdrawCapitalCommand(null, 10)))
+                .isInstanceOf(FieldRejectedException.class);
+        verify(cyclePositionStore, never()).updateBalance(any(), any());
+
+        when(orderStore.findByStrategyId(strategyId, TODAY, TODAY)).thenReturn(List.of(cancelledFilled(TODAY, "20.00", "5", "0", null))); // 체결 0으로 확인됨
+        withdrawal.withdraw(strategyId, userId, new WithdrawCapitalCommand(null, 10));
+        verify(strategyCycleStore).markEnded(eq(cycleId), any(), eq(TODAY));
+    }
+
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.EnumSource(value = StrategyType.class, names = {"DCA", "PRIVACY"})
+    @DisplayName("DCA·PRIVACY 전량 주식 인출 — 지금처럼 사이클을 유지한다(VR은 전량 인출 자체를 막는다)")
+    void withdrawAllShares_nonInfinite_keepsCycle(StrategyType type) {
+        stub(type, BigDecimal.TEN, new BigDecimal("20.0000"), null);
+
+        withdrawal.withdraw(strategyId, userId, new WithdrawCapitalCommand(null, 10));
+
+        assertThat(updatedBalance().holdings()).isEqualByComparingTo("0");
+        verify(strategyCycleStore, never()).markEnded(any(), any(), any());
+        verifyNoInteractions(cycleRestarter);
     }
 
     // 100주·평단 200·예수금 500, 20분할(기본) — 추가 전 1회분 1,025 > 500(소진), 5,000 추가 뒤 1,275 < 5,500
