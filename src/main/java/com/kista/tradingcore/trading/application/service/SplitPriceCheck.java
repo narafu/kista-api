@@ -58,7 +58,7 @@ final class SplitPriceCheck {
             for (StockSplit late : registered) {
                 if (late.ratio() == null) continue;
                 if (explains(observed, candidate.stream().filter(split -> split != late).toList(), usSessionDate)) {
-                    return new NotAdjustedYet(late.exDate(), Quantities.normalize(divisor(late)));
+                    return new NotAdjustedYet(late.exDate(), Quantities.normalize(late.ratio().priceDivisor()));
                 }
             }
         }
@@ -97,7 +97,7 @@ final class SplitPriceCheck {
     private static BigDecimal residual(Map.Entry<LocalDate, BigDecimal> session, List<StockSplit> splits) {
         BigDecimal expected = splits.stream()
                 .filter(split -> split.ratio() != null && split.exDate().isAfter(session.getKey()))
-                .map(SplitPriceCheck::divisor)
+                .map(split -> split.ratio().priceDivisor())
                 .reduce(BigDecimal.ONE, BigDecimal::multiply);
         return session.getValue().divide(expected, RATIO_SCALE, RoundingMode.HALF_UP);
     }
@@ -105,11 +105,6 @@ final class SplitPriceCheck {
     // 비율 미정 분할의 분할일이 prev 뒤, next 이하에 있는지
     private static boolean hasUndeterminedBetween(List<StockSplit> splits, LocalDate prev, LocalDate next) {
         return splits.stream().anyMatch(split -> split.ratio() == null && split.exDate().isAfter(prev) && !split.exDate().isAfter(next));
-    }
-
-    // 분할 전 가격을 나눌 값(분할 후 ÷ 분할 전 주식 수)
-    private static BigDecimal divisor(StockSplit split) {
-        return split.ratio().multiply(BigDecimal.ONE);
     }
 
     private static boolean isClose(BigDecimal actual, BigDecimal expected) {

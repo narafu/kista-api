@@ -31,12 +31,14 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.parallel.Execution;
 import org.junit.jupiter.api.parallel.ExecutionMode;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
 import org.slf4j.LoggerFactory;
 import org.springframework.context.ApplicationEventPublisher;
 
 import java.math.BigDecimal;
+import java.math.RoundingMode;
 import java.time.Clock;
 import java.time.DayOfWeek;
 import java.time.Instant;
@@ -48,6 +50,7 @@ import java.util.NavigableMap;
 import java.util.Set;
 import java.util.TreeMap;
 import java.util.UUID;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.stream.Collectors;
 
 import static com.kista.shared.kernel.StrategyTicker.SOXL;
@@ -567,7 +570,7 @@ class SplitGuardTest {
 
     // 대기 기록은 직전 세션 마감에 생기지만, 분할일보다 앞선 거래일의 체결은 분할 전 원장에 넣는 것이 맞다
     @ParameterizedTest
-    @org.junit.jupiter.params.provider.CsvSource({"2026-11-17,true", "2026-11-14,false", "2026-11-18,true"})
+    @CsvSource({"2026-11-17,true", "2026-11-14,false", "2026-11-18,true"})
     void pendingAsOf는_그_거래일까지_적용된_분할만_본다(LocalDate tradeDate, boolean waiting) {
         StockSplit split = split(TQQQ, EX_DATE, StockSplitStatus.DETECTED);
         register(split);
@@ -652,7 +655,78 @@ class SplitGuardTest {
     void 현재가가_기준_안이면_통과한다(String current) {
         assertThat(excludeAbnormal(current)).containsExactly(tqqq, soxl);
 
-        verifyNoInteractions(store, publisher);
+        verify(store, never()).insertIfAbsent(any());
+        verify(store, never()).ensurePending(any(), any());
+        verify(store, never()).save(any());
+        verifyNoInteractions(publisher);
+    }
+
+    // 등록된 분할일이 실제보다 하루 이르면 증권사 가격은 아직 분할 전이다 — 조정한 전일 종가 100에 대해 3:2는 150, 4:3은 133, 2:3 병합은 67 근처다
+    @ParameterizedTest
+    @CsvSource({"2, 3, 150", "2, 3, 135", "2, 3, 165", "2, 3, 122.48", "3, 4, 133.33", "3, 4, 120", "3, 4, 115.48", "3, 2, 66.67", "3, 2, 73.33", "3, 2, 81.64"})
+    void 분할일에_현재가가_분할_전_가격에_더_가까우면_빼고_분할일을_확인하게_한다(BigDecimal from, BigDecimal to, String current) {
+        register(split(TQQQ, EX_DATE, new SplitRatio(from, to), StockSplitStatus.DETECTED));
+
+        assertThat(excludeAbnormal(current)).containsExactly(soxl);
+
+        verify(store, never()).insertIfAbsent(any());
+        verify(store, never()).save(any());
+        assertThat(adminAlerts()).anyMatch(m -> m.contains("[주식분할 날짜 확인]") && m.contains("TQQQ") && m.contains(EX_DATE.toString())
+                && m.contains("이르게 등록") && m.contains("분할일을 확인"));
+        assertThat(userAlerts()).singleElement().satisfies(e -> assertThat(e.userId()).isEqualTo(tqqq.userProfile().userId()));
+    }
+
+    @ParameterizedTest
+    @CsvSource({"2, 3, 90", "2, 3, 110", "2, 3, 122.47", "3, 4, 90", "3, 4, 110", "3, 4, 115.47", "3, 2, 90", "3, 2, 110", "3, 2, 81.65"})
+    void 분할일의_보통_등락은_통과한다(BigDecimal from, BigDecimal to, String current) {
+        register(split(TQQQ, EX_DATE, new SplitRatio(from, to), StockSplitStatus.DETECTED));
+
+        assertThat(excludeAbnormal(current)).containsExactly(tqqq, soxl);
+
+        verifyNoInteractions(publisher);
+    }
+
+    @Test
+    void 해제했거나_비율_미정이거나_다른_날의_분할이면_분할_전_가격인지_보지_않는다() {
+        SplitRatio threeForTwo = new SplitRatio(new BigDecimal("2"), new BigDecimal("3"));
+        for (StockSplit other : List.of(split(TQQQ, EX_DATE, threeForTwo, StockSplitStatus.DISMISSED), split(TQQQ, EX_DATE, null, StockSplitStatus.DETECTED),
+                split(TQQQ, LocalDate.of(2026, 11, 13), threeForTwo, StockSplitStatus.DETECTED), split(TQQQ, LocalDate.of(2026, 11, 17), threeForTwo, StockSplitStatus.DETECTED))) {
+            register(other);
+            assertThat(excludeAbnormal("149")).containsExactly(tqqq, soxl);
+        }
+        verifyNoInteractions(publisher);
+    }
+
+    // 공급자가 이미 조정했으면 그 값을, 아니면 excludeBlocked가 건 보정으로 나눈 값을 전일 종가로 읽는다 — 어느 쪽이든 기준은 100이다
+    @ParameterizedTest
+    @CsvSource({"1.5, 100", "1, 150"})
+    void 공급자의_조정_여부와_관계없이_같은_기준으로_판정한다(String observedRatio, BigDecimal providerClose) {
+        register(split(TQQQ, EX_DATE, new SplitRatio(new BigDecimal("2"), new BigDecimal("3")), StockSplitStatus.DETECTED));
+        observe(Map.of(TQQQ, observedRatio, SOXL, "1"));
+        AtomicReference<BigDecimal> divisor = new AtomicReference<>(BigDecimal.ONE);
+        doAnswer(call -> {
+            BigDecimal applied = call.getArgument(2);
+            divisor.set(applied == null ? BigDecimal.ONE : applied);
+            return null;
+        }).when(marketData).overrideUnadjusted(eq(TQQQ), any(), any());
+
+        assertThat(exclude()).containsExactly(tqqq, soxl);
+        BigDecimal prevClose = providerClose.divide(divisor.get(), 2, RoundingMode.HALF_UP);
+
+        assertThat(excludeTqqq("150", prevClose)).isEmpty();            // 아직 분할 전
+        assertThat(excludeTqqq("110", prevClose)).containsExactly(tqqq); // 분할 뒤
+    }
+
+    private List<BatchContext> excludeTqqq(String current, BigDecimal prevClose) {
+        var snapshots = Map.of(PriceKey.of(tqqq), new PriceSnapshot(new BigDecimal(current), prevClose));
+        return guard.excludeAbnormalPrices(List.of(tqqq), new TradingPriceFetcher.PriceContext(List.of(TQQQ), snapshots, Set.of(), null), TRADE_DATE);
+    }
+
+    @Test
+    void 분할일_검사용_분할을_읽지_못하면_뺀다() {
+        doThrow(new IllegalStateException("DB 오류")).when(store).findByTickersSince(eq(List.of(TQQQ)), any());
+
+        assertThat(excludeAbnormal("100")).containsExactly(soxl);
     }
 
     @Test
@@ -745,7 +819,7 @@ class SplitGuardTest {
 
     @Test
     void 해제_여부를_읽지_못하면_뺀다() {
-        doThrow(new IllegalStateException("DB 오류")).when(store).findByTickersSince(any(), any());
+        doThrow(new IllegalStateException("DB 오류")).when(store).findByTickersSince(eq(List.of(TQQQ)), any());
 
         assertThat(excludeAbnormal("54")).containsExactly(soxl);
     }

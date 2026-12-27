@@ -66,6 +66,26 @@ Caddy 라우팅 스니펫(`deploy/server/caddy/kista-api.caddy`)은 이 디렉�
 
 **Flyway 관련 롤백 주의**: 신규 마이그레이션이 포함된 배포는 `validate-on-migrate: true` 때문에 이전 이미지로 롤백 시 기동 실패할 수 있음. 이 경우 DB 마이그레이션 수동 롤백 후 이미지 롤백 필요. Breaking migration 배포는 별도 주의 필요. 스키마 재편 이행은 2026-09 완료, 절차는 git 태그 `archive/docs-2026-11` 참고. Flyway 이력 테이블은 서비스별로 `flyway_schema_history_api`(root)·`flyway_schema_history_trading`(trading)이다.
 
+**주식분할 롤백 주의**: 주식분할 처리가 없는 이미지로 되돌리기 전에 최근 분할을 확인한다. 옛 코드는 `PENDING`을 모른 채 분할 전 수량으로 주문하고, INFINITE 별지점과 VR 주기 갱신에 분할 전 원주가를 그대로 쓴다. 자동 롤백은 이 단계를 거치지 않으니 롤백 직후 바로 확인한다.
+```sql
+-- 읽기 전용. 최근 10개 세션(연휴를 감안해 달력 20일)과 앞으로의 분할, 그보다 오래됐어도 반영하지 않은 분할의 대상 전략
+SELECT sp.ticker, sp.ex_date, sp.from_quantity, sp.to_quantity, s.id AS strategy_id, s.type, s.status,
+       COALESCE(a.status, '기록 없음') AS split_status,
+       c.start_date + v.interval_weeks * 7 AS vr_due -- VR 다음 주기 갱신 예정일
+FROM trading_ref.stock_split sp
+JOIN trading.strategy s ON s.ticker = sp.ticker AND s.deleted_at IS NULL AND s.status <> 'ARCHIVED'
+LEFT JOIN trading.strategy_split_application a ON a.stock_split_id = sp.id AND a.strategy_id = s.id
+LEFT JOIN trading.strategy_cycle c ON c.strategy_id = s.id AND c.end_date IS NULL
+LEFT JOIN trading.strategy_version v ON v.id = c.strategy_version_id
+WHERE sp.status <> 'DISMISSED' AND (sp.ex_date >= CURRENT_DATE - 20 OR a.status = 'PENDING')
+ORDER BY sp.ex_date, s.id;
+```
+- 결과가 없으면 이 항목은 영향이 없다. 있으면 **나온 전략을 먼저 일시정지하고** 되돌린다.
+- `PENDING`인 전략은 새 이미지로 돌아와 반영할 때까지 재개하지 않는다. 옛 이미지는 재개를 막지 않는다. 기록이 없는 전략은 분할일 전에 만들었으면 `PENDING`과 같고, 분할일 뒤에 만들었으면 `APPLIED`와 같게 다룬다.
+- `APPLIED`인 INFINITE는 분할일을 포함해 5개 세션이 마감할 때까지 정지해 둔다.
+- `APPLIED`인 VR은 `vr_due`가 분할일 이전이면(휴장이면 갱신이 며칠 앞당겨진다) 밀린 갱신이 남은 것이다. 새 이미지로 돌아와 갱신을 끝낼 때까지 정지해 둔다.
+- 나머지 `APPLIED`는 분할일이 지났고 되돌리기 전 마지막 배치에 `시세 조정 지연` 로그가 없으면 재개해도 된다.
+
 **이미지 디스크 정리 참고**: 적용 성공 시 이 레포 이미지(`ghcr.io/narafu/kista-api`) 중 컨테이너가 쓰지 않는 태그를 `docker rmi`로 지우고 dangling 레이어를 `prune -f`로 정리한다(`prune -a`는 다른 레포가 막 pull한 이미지까지 지울 수 있어 쓰지 않는다).
 
 ## Flyway 배포 주의사항
