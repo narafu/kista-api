@@ -99,6 +99,12 @@ public record MetaBundle(
         List<EnumMeta> strategyValidationWarningCodes, // 전략 입력 검증 경고 코드 목록
         @Schema(description = "개장·마감 수동 실행 거절 사유 목록 (수동 실행 응답 reasonCode 코드값)")
         List<EnumMeta> manualRunRejectReasons, // 수동 실행 거절 사유 목록
+        @Schema(description = "주식분할 출처 목록 (관리자 주식분할 응답 source 코드값)")
+        List<EnumMeta> stockSplitSources,      // 주식분할 출처 목록
+        @Schema(description = "주식분할 처리 상태 목록 (관리자 주식분할 응답 status 코드값)")
+        List<EnumMeta> stockSplitStatuses,     // 주식분할 처리 상태 목록
+        @Schema(description = "전략별 주식분할 반영 상태 목록 (관리자 반영 상태 응답 status 코드값)")
+        List<EnumMeta> splitApplicationStatuses, // 전략별 분할 반영 상태 목록
         @Schema(description = "가입 승인 필수 여부 (RuntimeConfigService auth.approvalRequired와 같은 값)")
         boolean approvalRequired,              // 가입 승인 필수 여부
         @Schema(description = "ETF 벤치마크 비교 자산 허용값·기본값")

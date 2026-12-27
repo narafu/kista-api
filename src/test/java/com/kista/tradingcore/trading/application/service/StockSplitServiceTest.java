@@ -37,6 +37,7 @@ import com.kista.tradingcore.trading.domain.model.SplitValues;
 import com.kista.tradingcore.trading.domain.model.StockSplit;
 import com.kista.tradingcore.trading.domain.model.StockSplitSource;
 import com.kista.tradingcore.trading.domain.model.StockSplitStatus;
+import com.kista.tradingcore.trading.domain.model.StockSplitSummary;
 import com.kista.tradingcore.trading.domain.model.Strategy;
 import com.kista.tradingcore.trading.domain.model.StrategyCycle;
 import com.kista.tradingcore.trading.domain.model.StrategyStatus;
@@ -753,6 +754,45 @@ class StockSplitServiceTest {
     }
 
     @Test
+    void 분할_목록은_발효_시각과_대기_반영_수를_함께_준다() {
+        when(splitStore.findAll()).thenAnswer(_ -> List.of(split));
+        when(splitGuard.countUnapplied(any())).thenReturn(3);
+        application = applied(values("117", "100.01", "110.00"), values("234", "50.01", "55.00"), null);
+
+        assertThat(service().list()).containsExactly(new StockSplitSummary(split, JUST_EFFECTIVE, 3, 1));
+    }
+
+    @Test
+    void 해제한_분할의_대기_수는_0이다() {
+        givenSplit(EX_DATE, ONE_TO_TWO, StockSplitStatus.DISMISSED);
+        when(splitStore.findAll()).thenAnswer(_ -> List.of(split));
+        when(splitGuard.countUnapplied(any())).thenReturn(3);
+
+        assertThat(service().list()).containsExactly(new StockSplitSummary(split, JUST_EFFECTIVE, 0, 0));
+    }
+
+    // 공시 점검은 캘린더를 아직 적재하지 않은 해의 분할도 저장한다
+    @Test
+    void 캘린더가_없는_분할이_있어도_분할_목록은_나온다() {
+        when(splitStore.findAll()).thenAnswer(_ -> List.of(split));
+        doThrow(new IllegalStateException("시장 세션 미적재")).when(calendar).findSession(any());
+
+        assertThat(service().list()).singleElement().satisfies(summary -> assertThat(summary.effectiveAt()).isNull());
+    }
+
+    // 응답의 computed는 비우지만 감사 기록에는 비교한 계산값이 필요하다
+    @Test
+    void 반영_결과는_비교한_계산값과_분할을_감사_기록용으로_준다() {
+        SplitApplicationView view = service().apply(ADMIN, split.id(),
+                command(strategy.id(), values("117", "100.01", "110.00"), values("230", "50.01", "55.00"), null, "증권사 수량에 맞춤"));
+
+        assertThat(view.split()).isEqualTo(split);
+        assertThat(view.computed()).isNull();
+        assertThat(view.computedAtApply().holdings()).isEqualByComparingTo("234");
+        assertThat(view.applied().holdings()).isEqualByComparingTo("230");
+    }
+
+    @Test
     void 증권사_조회가_실패해도_목록은_나온다() {
         doThrow(new IllegalStateException("조회 실패")).when(portfolioPort).getPresentBalance(any());
         assertThat(service().applications(split.id())).singleElement().satisfies(view -> assertThat(view.brokerQuantity()).isNull());
@@ -803,6 +843,28 @@ class StockSplitServiceTest {
         verify(splitStore, never()).insertIfAbsent(any());
         verify(splitStore, never()).save(any(), any());
         verifyNoInteractions(splitGuard);
+    }
+
+    // 2062-11-16은 적재하지 않은 해, 나머지는 날짜 계산이나 DB 조회가 넘치는 값
+    @ParameterizedTest
+    @ValueSource(strings = {"2062-11-16", "+999999999-12-31", "-999999999-01-01"})
+    void 시장_캘린더_밖의_날짜는_내부_문구_없이_거절한다(LocalDate exDate) {
+        doThrow(new IllegalStateException("시장 세션 미적재: " + exDate)).when(calendar).findSession(any());
+        String message = "시장 캘린더에 없는 날짜라 분할일로 쓸 수 없습니다.";
+        assertThatThrownBy(() -> service().register(ADMIN, new RegisterSplitCommand(TQQQ, exDate, ONE_TO_TWO)))
+                .isInstanceOf(IllegalStateException.class).hasMessage(message);
+        assertThatThrownBy(() -> service().confirm(ADMIN, split.id(), new ConfirmSplitCommand(exDate, ONE_TO_TWO)))
+                .isInstanceOf(IllegalStateException.class).hasMessage(message);
+        verify(splitStore, never()).insertIfAbsent(any());
+        verify(splitStore, never()).save(any(), any());
+    }
+
+    // 분할일 세션은 있어도 직전 세션이 앞 해라 적재되지 않은 경우
+    @Test
+    void 직전_세션의_캘린더가_없어도_내부_문구_없이_거절한다() {
+        doThrow(new IllegalStateException("시장 세션 미적재: 2026-11-15")).when(calendar).findSession(LocalDate.of(2026, 11, 16));
+        assertThatThrownBy(() -> service().register(ADMIN, new RegisterSplitCommand(TQQQ, EX_DATE, ONE_TO_TWO)))
+                .isInstanceOf(IllegalStateException.class).hasMessage("시장 캘린더에 없는 날짜라 분할일로 쓸 수 없습니다.");
     }
 
     @Test

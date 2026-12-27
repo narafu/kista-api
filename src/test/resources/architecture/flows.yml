@@ -1132,7 +1132,7 @@ flows:
     trigger: 관리자가 분할을 등록·확정·해제하거나 전략별 반영을 요청
     summary: >-
       감지했거나 직접 등록한 분할의 날짜와 비율을 확정하고, 전략마다 원장을 환산해 매매 차단을 푼다.
-      분할 행 → 최신 사이클 행 → 반영 기록 순으로 잠그고 한 트랜잭션에 전략 하나만 환산한다. 관리자 HTTP 경로는 아직 없다.
+      분할 행 → 최신 사이클 행 → 반영 기록 순으로 잠그고 한 트랜잭션에 전략 하나만 환산한다. 관리자 API(/api/admin/stock-splits)의 쓰기는 감사 기록과 함께 커밋되고, 감사가 실패하면 원장도 되돌아간다.
     steps:
       - id: decide
         lane: worker
@@ -1140,7 +1140,7 @@ flows:
         title: 등록·확정·해제
         desc: >-
           분할일은 발효·마감 시각을 계산할 수 있는 거래 세션만 받는다. 확정은 해제한 분할도 되돌리고 출처를 ADMIN으로 바꾼다. 분할일이 바뀌면 옛 날짜로 만든 대기 기록을 지우고, 새 기록은 다음 배치나 목록 조회가 만든다.
-        code: [StockSplitService#register, StockSplitService#confirm, StockSplitService#dismiss]
+        code: [AdminStockSplitController, AdminStockSplitService#register, AdminStockSplitService#confirm, AdminStockSplitService#dismiss, StockSplitService#register, StockSplitService#confirm, StockSplitService#dismiss]
         state: "stock_split → DETECTED 또는 DISMISSED"
         fail: 이미 반영한 전략이 있거나, 같은 종목·날짜의 분할이 있거나, 휴장일이면 400.
 
@@ -1157,7 +1157,7 @@ flows:
         to: [broker, db]
         title: 전략별 반영 상태 조회
         desc: 지금 원장, 비율로 계산한 값, 증권사 보유 수량, 막힌 이유, 사유가 필요한 이유를 전략마다 보여 준다. 발효한 분할이면 대기 기록을 먼저 만든다.
-        code: [StockSplitService#applications]
+        code: [AdminStockSplitService#applications, StockSplitService#applications]
         state: "strategy_split_application → PENDING"
         fail: 증권사 조회가 실패한 계좌는 보유 수량만 비우고 목록은 준다. 모의계좌는 조회하지 않는다.
 
@@ -1168,7 +1168,7 @@ flows:
         desc: >-
           잠근 뒤 목록과 같은 판정을 다시 하고, 환산한 보유·평단·종가로 포지션 행을 하나 추가한다. 보유와 종가가 모두 없던 원장은 기록만 남긴다.
           계산값과 다르거나, 분할 전 거래일의 리포트·접수 결과가 남았거나, 분할일 개장 뒤 원장 행이 있거나, 발효 뒤에 주식을 추가·인출했거나, 병합으로 보유가 0이 되면 사유가 있어야 한다. 사유로 통과하면 남은 분할 전 거래일을 리포트 없이 닫는다.
-        code: [StockSplitService#apply, StockSplitStore#markApplied, TradingBatchRunStore#markClosedBySplit]
+        code: [AdminStockSplitService#apply, StockSplitService#apply, StockSplitStore#markApplied, TradingBatchRunStore#markClosedBySplit]
         state: "cycle_position +1행 · strategy_split_application → APPLIED"
         fail: 비율 미정·발효 전·해제한 분할·가까운 날짜의 다른 분할·미종결 주문·새 사이클을 여는 중·화면이 본 원장이나 닫을 거래일과 다름·이미 반영이면 400이고 아무것도 바뀌지 않는다.
 
@@ -1177,7 +1177,7 @@ flows:
         to: [db]
         title: 끝수 대금 기록
         desc: 1주 미만을 정산한 현금을 예수금에 한 번만 더한다. 반영할 때 함께 넣거나 나중에 따로 넣는다. 원금이 아니라 손익이라 투자금 조정 이력을 남기지 않는다.
-        code: [StockSplitService#recordCashInLieu]
+        code: [AdminStockSplitService#recordCashInLieu, StockSplitService#recordCashInLieu]
         state: "cycle_position +1행 · strategy_split_application.cash_in_lieu"
         fail: 반영 전이거나 이미 기록했거나 종료된 사이클이거나 마감 리포트가 끝나지 않았으면 400.
 

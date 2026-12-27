@@ -33,6 +33,7 @@ import com.kista.tradingcore.trading.domain.model.SplitValues;
 import com.kista.tradingcore.trading.domain.model.StockSplit;
 import com.kista.tradingcore.trading.domain.model.StockSplitSource;
 import com.kista.tradingcore.trading.domain.model.StockSplitStatus;
+import com.kista.tradingcore.trading.domain.model.StockSplitSummary;
 import com.kista.tradingcore.trading.domain.model.Strategy;
 import com.kista.tradingcore.trading.domain.model.StrategyCycle;
 import com.kista.tradingcore.trading.domain.model.TradingAccount;
@@ -75,6 +76,7 @@ public class StockSplitService {
 
     private static final String ALREADY_APPLIED = "이미 반영한 전략입니다.";
     private static final String DUPLICATE_DATE = "같은 종목과 날짜의 분할이 이미 있습니다. 그 분할을 확정해야 합니다.";
+    private static final String NOT_IN_CALENDAR = "시장 캘린더에 없는 날짜라 분할일로 쓸 수 없습니다.";
     private static final String LEDGER_CHANGED = "그 사이 원장이 바뀌어 반영하지 않았습니다.";
     private static final String CASH_ALREADY_RECORDED = "끝수 대금을 이미 기록했습니다.";
 
@@ -93,9 +95,36 @@ public class StockSplitService {
     private final ApplicationEventPublisher eventPublisher; // stats 캐시 무효화
     private final Clock clock;
 
-    // 분할일 내림차순
-    public List<StockSplit> list() {
-        return splitStore.findAll();
+    // 분할일 내림차순. 분할마다 두 번 조회하지만 분할은 해마다 몇 건뿐이다
+    public List<StockSplitSummary> list() {
+        return splitStore.findAll().stream().map(this::summarize).toList();
+    }
+
+    private StockSplit get(UUID splitId) {
+        return splitStore.findById(splitId).orElseThrow(StockSplitService::splitNotFound);
+    }
+
+    // 분할 행을 잠그고 읽는다 — 확정·해제가 덮어쓸 값을 감사에 남기려는 호출자가 같은 트랜잭션에서 먼저 부른다
+    public StockSplit lock(UUID splitId) {
+        return splitStore.lockForUpdate(splitId).orElseThrow(StockSplitService::splitNotFound);
+    }
+
+    // 대기 수는 배치가 막을 대상을 직접 센다 — 대기 기록은 발효 뒤에야 생긴다
+    public StockSplitSummary summarize(StockSplit split) {
+        int pending = split.status() == StockSplitStatus.DISMISSED ? 0 : splitGuard.countUnapplied(split);
+        int applied = (int) splitStore.findApplications(split.id()).stream()
+                .filter(application -> application.status() == SplitApplicationStatus.APPLIED).count();
+        return new StockSplitSummary(split, effectiveAtOrNull(split.exDate()), pending, applied);
+    }
+
+    // 공시 점검은 캘린더를 아직 적재하지 않은 해의 분할도 저장한다 — 그 한 건 때문에 목록이 막히지 않게 한다
+    private @Nullable Instant effectiveAtOrNull(LocalDate exDate) {
+        try {
+            return times.effectiveAt(exDate);
+        } catch (IllegalStateException e) {
+            log.warn("[주식분할] 분할일 {} 발효 시각 계산 실패: {}", exDate, e.getMessage());
+            return null;
+        }
     }
 
     public StockSplit register(UUID adminId, RegisterSplitCommand command) {
@@ -142,7 +171,7 @@ public class StockSplitService {
 
     // 전략별 반영 상태 — 증권사 조회가 있어 트랜잭션 밖에서 부른다. 쓰기는 대기 기록 생성뿐이다(자체 트랜잭션)
     public List<SplitApplicationView> applications(UUID splitId) {
-        StockSplit split = splitStore.findById(splitId).orElseThrow(StockSplitService::splitNotFound);
+        StockSplit split = get(splitId);
         // 발효 전에 만들면 분할 전날 매매까지 막는다
         if (split.status() != StockSplitStatus.DISMISSED && times.isEffective(split.exDate(), clock.instant())) splitGuard.ensurePending(split);
         List<SplitApplication> applications = splitStore.findApplications(splitId);
@@ -161,10 +190,10 @@ public class StockSplitService {
     private SplitApplicationView view(StockSplit split, SplitApplication application, Strategy strategy, TradingAccount account,
                                       Map<UUID, Optional<PresentBalanceResult>> balances) {
         BigDecimal brokerQuantity = brokerQuantity(account, split.ticker(), balances);
-        if (application.status() == SplitApplicationStatus.APPLIED) return appliedView(application, strategy, account, brokerQuantity, List.of());
+        if (application.status() == SplitApplicationStatus.APPLIED) return appliedView(split, application, strategy, account, null, brokerQuantity, List.of());
         Evaluation e = evaluate(split, strategy);
         SplitValues before = e.latest() == null ? new SplitValues(BigDecimal.ZERO, null, null) : valuesOf(e.latest());
-        return new SplitApplicationView(application, strategy, account, before, e.computed(), null, brokerQuantity,
+        return new SplitApplicationView(split, application, strategy, account, before, e.computed(), null, null, brokerQuantity,
                 e.blockedReason(), e.reasonRequired(), List.copyOf(e.daysToClose()));
     }
 
@@ -230,7 +259,7 @@ public class StockSplitService {
             eventPublisher.publishEvent(new StrategyCapitalChangedEvent(account.userId()));
             log.info("[strategyId={}] 주식분할 반영: 분할일 {}, 보유 {} → {}, 평단 {} → {}, 끝수 대금 {}, 리포트 없이 닫은 거래일 {}", strategy.id(), split.exDate(),
                     before.holdings(), applied.holdings(), before.avgPrice(), applied.avgPrice(), command.cashInLieu(), e.daysToClose());
-            return appliedView(done, strategy, account, null, List.copyOf(e.daysToClose()));
+            return appliedView(split, done, strategy, account, e.computed(), null, List.copyOf(e.daysToClose()));
         });
     }
 
@@ -248,7 +277,7 @@ public class StockSplitService {
     public SplitApplicationView recordCashInLieu(UUID adminId, UUID splitId, UUID strategyId, BigDecimal amount) {
         requireCash(amount);
         return transactionOperations.execute(_ -> {
-            splitStore.lockForUpdate(splitId).orElseThrow(StockSplitService::splitNotFound);
+            StockSplit split = splitStore.lockForUpdate(splitId).orElseThrow(StockSplitService::splitNotFound);
             strategyCycleStore.lockLatestByStrategyId(strategyId);
             SplitApplication application = findTarget(splitId, strategyId);
             if (application.status() != SplitApplicationStatus.APPLIED) throw new IllegalStateException("분할을 반영한 뒤에 끝수 대금을 기록할 수 있습니다.");
@@ -270,7 +299,7 @@ public class StockSplitService {
             SplitApplication recorded = new SplitApplication(application.id(), strategyId, splitId, application.strategyCycleId(),
                     application.cyclePositionId(), amount, application.status(), application.before(), application.applied(),
                     application.appliedBy(), application.appliedAt());
-            return appliedView(recorded, strategy, account, null, List.of());
+            return appliedView(split, recorded, strategy, account, null, null, List.of());
         });
     }
 
@@ -404,8 +433,15 @@ public class StockSplitService {
     // 발효·마감 시각을 계산할 수 없는 날짜는 예외다 — 저장하면 그 종목의 배치 검사와 리포트가 전부 막힌다
     private void validateSplit(@Nullable LocalDate exDate, @Nullable SplitRatio ratio) {
         if (exDate == null || ratio == null) throw new IllegalArgumentException("분할일과 비율을 입력해야 합니다.");
-        times.settledAt(exDate);
-        times.effectiveAt(exDate);
+        // 네 자리 연도 밖은 날짜 계산이나 DB 조회가 넘친다
+        if (exDate.getYear() < 1 || exDate.getYear() > 9999) throw new IllegalStateException(NOT_IN_CALENDAR);
+        try {
+            calendar.findSession(times.firstTradeDate(exDate));
+            times.effectiveAt(exDate);
+        } catch (IllegalStateException e) {
+            throw new IllegalStateException(NOT_IN_CALENDAR, e); // 적재하지 않은 날짜의 내부 문구를 내보내지 않는다
+        }
+        times.settledAt(exDate); // 휴장일이면 거절한다
     }
 
     private static void validateValues(ApplySplitCommand command) {
@@ -436,9 +472,9 @@ public class StockSplitService {
         DepositAmounts.requireScale(amount, Currency.USD);
     }
 
-    private static SplitApplicationView appliedView(SplitApplication application, Strategy strategy, TradingAccount account,
-                                                    @Nullable BigDecimal brokerQuantity, List<LocalDate> closedTradeDates) {
-        return new SplitApplicationView(application, strategy, account, application.before(), null, application.applied(),
+    private static SplitApplicationView appliedView(StockSplit split, SplitApplication application, Strategy strategy, TradingAccount account,
+                                                    @Nullable SplitConversion computedAtApply, @Nullable BigDecimal brokerQuantity, List<LocalDate> closedTradeDates) {
+        return new SplitApplicationView(split, application, strategy, account, application.before(), null, computedAtApply, application.applied(),
                 brokerQuantity, null, null, closedTradeDates);
     }
 

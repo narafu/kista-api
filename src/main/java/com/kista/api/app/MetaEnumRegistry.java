@@ -41,6 +41,9 @@ import com.kista.tradingcore.account.domain.model.ApiKeyExpiry;
 import com.kista.tradingcore.trading.domain.model.ManualRunCheck;
 import com.kista.tradingcore.trading.domain.model.NextOrdersPreview;
 import com.kista.tradingcore.trading.domain.model.OrderPreviewWarning;
+import com.kista.tradingcore.trading.domain.model.SplitApplicationStatus;
+import com.kista.tradingcore.trading.domain.model.StockSplitSource;
+import com.kista.tradingcore.trading.domain.model.StockSplitStatus;
 import com.kista.tradingcore.trading.domain.model.StrategyValidation;
 import com.kista.tradingcore.trading.domain.model.StrategyAction;
 import com.kista.tradingcore.stats.domain.backtest.DcaCashFlowMode;
@@ -116,7 +119,10 @@ public final class MetaEnumRegistry {
             new Spec<>("apiKeyExpiryStatuses", ApiKeyExpiry.Status.class, ApiKeyExpiry.Status::getLabel),
             new Spec<>("orderPreviewWarningCodes", OrderPreviewWarning.Code.class, OrderPreviewWarning.Code::getLabel),
             new Spec<>("strategyValidationWarningCodes", StrategyValidation.Code.class, StrategyValidation.Code::getLabel),
-            new Spec<>("manualRunRejectReasons", ManualRunCheck.RejectReason.class, ManualRunCheck.RejectReason::getLabel)
+            new Spec<>("manualRunRejectReasons", ManualRunCheck.RejectReason.class, ManualRunCheck.RejectReason::getLabel),
+            new Spec<>("stockSplitSources", StockSplitSource.class, StockSplitSource::getLabel),
+            new Spec<>("stockSplitStatuses", StockSplitStatus.class, StockSplitStatus::getLabel),
+            new Spec<>("splitApplicationStatuses", SplitApplicationStatus.class, SplitApplicationStatus::getLabel)
     );
 
     // 전용 DTO(StrategyTypeMeta·TickerMeta·BrokerMeta·DcaIndicatorMeta)로 싣는 enum — 필드 구조가 달라 SPECS 밖
