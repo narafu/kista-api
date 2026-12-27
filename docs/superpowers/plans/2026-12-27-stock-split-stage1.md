@@ -12,7 +12,8 @@
 
 ## Global Constraints
 
-- 기준 코드는 `origin/main` 2b08e5519f다. `duet/fix/unreported-day-guard`(배포 #8-1)가 main에 들어간 뒤 시작한다. #14(패키지 루트 이름 변경), #27(trading Store 통합), #28(상세 테이블 접기), #47(`VrRollover.decide`)이 먼저 들어갔으면 이름과 시그니처를 그때의 main에 맞춘다. 동작과 테스트 단언은 바꾸지 않는다.
+- 시작 시점: #14(패키지 루트 이름 변경, 1-9 예정)가 배포된 뒤의 main에서 브랜치를 새로 만든다. 그 전에 시작하면 14개 태스크를 통째로 새 패키지 이름에 맞춰야 한다. `duet/fix/unreported-day-guard`(#8-1, 12-29 예정)도 그때는 들어가 있다. #14가 밀리면 함께 미룬다.
+- 이 계획의 파일 이름과 줄은 `origin/main` 2b08e5519f 기준이다. #14, #27(trading Store 통합), #28(상세 테이블 접기), #47(`VrRollover.decide`)이 먼저 들어갔으면 이름과 시그니처를 그때의 main에 맞춘다. 동작과 테스트 단언은 바꾸지 않는다.
 - 기준값: 비율 오차 1%, 증권사 현재가 ÷ 전일 종가 0.55·1.75, 최근 10개 세션, 조회 범위 10일 전~60일 뒤, 스케줄 09:30·14:30·19:30 KST, 로그 5거래일.
 - `@Transactional` 안에서 외부 HTTP를 부르지 않는다. 증권사·시세 실패는 `BrokerCallGuard`를 쓴다.
 - 현재 시각은 `Clock` 주입, 시간대는 `TimeZones`, 거래일 변환은 `MarketCalendarPort`만 쓴다.
@@ -29,7 +30,7 @@
 2. **분할 전날 리포트가 실패한 상태로 분할일이 됐을 때**: 분할 전 체결을 보정하고 환산까지 갈 수 있어야 한다(Task 7·9).
 3. **관리자가 반영 버튼을 두 번 누르거나 응답 유실로 다시 보낼 때**: 원장 행은 하나이고 두 번째는 400(`IllegalStateException`의 기존 매핑)으로 거절된다(Task 9).
 4. **개장 주문이 나간 뒤 마감 배치에서 분할이 발견될 때**: 새 주문은 막고, 분할일 체결은 환산 뒤에만 원장에 들어가야 한다(Task 5·6).
-5. **잘못 감지된 분할을 해제한 다음 날**: 같은 가격 비율이 보여도 다시 막히지 않아야 한다(Task 4).
+5. **잘못 감지된 분할을 해제한 직후와 다음 날**: 시세 보정이 바로 풀리고, 같은 가격 비율이 보여도 다시 막히지 않아야 한다(Task 4·9).
 
 ## 파일 구조
 
@@ -161,6 +162,7 @@
   - `SplitGuard`(`@Component`, package-private):
     - `List<BatchContext> excludeBlocked(List<BatchContext> contexts, LocalDate tradeDate, String batchLabel)`
     - `void refreshPrices(Collection<StrategyTicker> tickers, LocalDate tradeDate)`: 판정과 보정만 하고 제외하지 않는다
+    - `void restoreOnStartup()`: `ApplicationReadyEvent`에서 최근 10개 세션 안의 분할 종목에 `refreshPrices`를 부른다. 보정은 메모리에만 있어 재시작하면 사라진다. worker role에서만 돈다
     - `Set<UUID> pendingIds(Collection<UUID> strategyIds)`: 발효한 분할의 `ensurePending`을 먼저 부른다
     - `Optional<StockSplit> recentSplit(StrategyTicker ticker, LocalDate tradeDate)`: 최근 10개 세션 안, `DISMISSED` 제외
 
@@ -190,6 +192,7 @@
   - `해제한_분할은_다음_배치에서_다시_막지_않는다`
   - `조정이_늦으면_보정을_걸고_통과시킨다`: 환산을 마친 전략이 남고 `overrideUnadjusted(ticker, exDate, 2)`가 불린다
   - `조정이_끝나면_보정을_해제한다`
+  - `재시작하면_최근_분할의_보정을_다시_건다`: 새 `MarketDataClient`와 `SplitGuard`로 `restoreOnStartup()`을 부르면 재시작 전과 `closesBefore`·`dailyCandles` 값이 같다. 시세를 못 읽으면 알리고 기동은 계속한다
   - `시세를_못_읽으면_통과시키고_알린다`, `분할일_당일에_시세를_못_읽으면_뺀다`
   - `분할_전날_마감_배치는_막지_않는다`: `tradeDate < firstTradeDate`이고 발효 전
 - [ ] **Step 4: 실패 확인 → 구현 → 통과 확인.** `./gradlew test --tests '*Split*Test'`. 관측 비율을 세션별 기대값(그 세션보다 뒤이고 이번 세션 이하인 분할들의 곱)과 비교한다. 등록 분할만 쓴 기대값과 `DISMISSED`까지 넣은 기대값 중 하나와 맞으면 통과다. 사용자 알림은 `TradingBatchGuard.notifyUser`를 쓴다.
@@ -219,6 +222,7 @@
   - `전량_제외된_마감_배치는_정지_리포트_규칙대로_마무리한다`: 정지 전략이 있으면 PLACED, 없으면 DONE
   - `분할_검사는_미리포트_제외_다음에_돈다`(`InOrder`)
   - `증권사_현재가가_전일종가의_절반이면_비율_미정_분할을_만들고_뺀다`: 0.54와 1.76은 제외, 0.56과 1.74는 통과. 전일 종가가 현재가로 대체된 종목은 판정하지 않는다
+  - `기준에_가까운_비율은_통과시키고_로그를_남긴다`: 0.55~0.65와 1.50~1.75는 종목·비율·거래일을 WARN으로 남긴다. 0.66과 1.49는 남기지 않는다
   - `마감_배치에서_발견하면_남은_개장_주문_수를_알린다`
   - `분할_전_기준표면_PRIVACY만_주문하지_않는다`
 - [ ] **Step 3: 실패 확인.** `./gradlew test --tests '*TradingServiceTest' --tests '*PrivacySplitBasisCheckTest'`
@@ -312,13 +316,16 @@
   - 거절(각각 한 테스트): 비율 미정, `effectiveAt` 전, 이미 `APPLIED`, 리포트 창, 미종결 주문(PLANNED·SUBMITTING·PLACED), 다른 종목 전략, 보유 음수·소수
   - `분할_전_거래일이_미리포트면_거절하고_사유가_있으면_통과한다`. 분할일 이후 거래일의 미리포트 주문은 거절 사유가 아니다
   - `환산한_전략이_있으면_확정과_해제를_거절한다`
+  - `해제하면_다음_조회부터_보정이_풀린다`: 보정된 전일 종가 50을 읽은 뒤 `dismiss`하면 바로 다음 `closesBefore`가 100이다. `register`와 `confirm`도 저장 뒤 보정을 새 값으로 다시 건다
   - `끝수_대금은_행을_추가하고_한_번만_받는다`: 예수금 500 → 512.34, 두 번째는 ISE. 보유·평단·종가는 그대로이고 `CycleCapitalEvent`를 만들지 않는다
   - `증권사_조회가_실패해도_목록은_나온다`: `brokerQuantity`가 null
 - [ ] **Step 2: `StockSplitApplyIT` 작성(`@Tag("integration")`, 커밋 후 정리)**
   - `동시에_두_번_반영해도_원장_행은_하나다`: 스레드 2개, 하나는 성공하고 하나는 ISE. `cycle_position` 증가분 1
   - `환산_뒤_VR_주기_갱신을_해도_PENDING이_다시_생기지_않는다`
   - `반영과_투자금_추가가_겹쳐도_둘_중_하나만_먼저_끝난다`: 최종 보유가 환산 수량과 맞고 예수금이 유실되지 않는다
-- [ ] **Step 3: 실패 확인 → 구현.** 증권사 보유수량은 `applications`만 조회한다. `apply`는 HTTP를 부르지 않고 `brokerQuantity`를 null로 돌려주며, 쓰기는 `TransactionOperations`로 묶는다. 트랜잭션 안의 순서는 `lockForUpdate(최신 사이클)` → 적용 기록·최신 포지션 재조회 → 조건 재확인 → 포지션 저장 → `markApplied`다. `markApplied`가 false면 예외로 전부 되돌린다. 미종결 주문은 `SessionTradeDates.tradeDateCandidates`의 날짜와 분할일 이후 날짜에서 찾는다. 단, 분할일 세션이 마감했고 리포트가 보류 중인 접수 주문은 제외한다. 환산해야 그 리포트가 진행된다.
+  - `문서의_되돌리기_절차를_실행하면_환산_전으로_돌아간다`: Task 14의 SQL을 테스트 리소스 `sql/stock-split-undo.sql`에 두고 그대로 실행한다. 최신 포지션이 환산 전 행이고, 적용 기록이 `PENDING`으로 남고, 전략이 다시 차단되고, 다시 `apply`할 수 있다. 끝수 대금 행이 있을 때도 같다
+  - `환산_뒤_다른_원장_행이_있으면_되돌리기가_아무것도_바꾸지_않는다`
+- [ ] **Step 3: 실패 확인 → 구현.** `register`·`confirm`·`dismiss`는 커밋 뒤 `SplitGuard.refreshPrices`로 보정을 맞춘다. 증권사 보유수량은 `applications`만 조회한다. `apply`는 HTTP를 부르지 않고 `brokerQuantity`를 null로 돌려주며, 쓰기는 `TransactionOperations`로 묶는다. 트랜잭션 안의 순서는 `lockForUpdate(최신 사이클)` → 적용 기록·최신 포지션 재조회 → 조건 재확인 → 포지션 저장 → `markApplied`다. `markApplied`가 false면 예외로 전부 되돌린다. 미종결 주문은 `SessionTradeDates.tradeDateCandidates`의 날짜와 분할일 이후 날짜에서 찾는다. 단, 분할일 세션이 마감했고 리포트가 보류 중인 접수 주문은 제외한다. 환산해야 그 리포트가 진행된다.
 - [ ] **Step 4: 통과 확인.** `./gradlew test --tests '*StockSplitServiceTest'`, `./gradlew integration --tests '*StockSplitApplyIT'` → PASS
 - [ ] **Step 5: 커밋.** `feat(trading): 주식분할 수동 반영과 끝수 대금 기록을 추가한다`
 
@@ -402,7 +409,8 @@
 **Files:**
 - Modify: `docs/agents/modules/tradingcore/trading.md`(차단 표, 환산 규칙), `docs/agents/modules/tradingcore/broker.md`(비율 보정), `docs/agents/modules/api/ops.md`(API와 반영 절차), `docs/agents/scheduler-time-table.md`, `docs/agents/workflow-batch.md`, `docs/agents/flyway.md`(소유 표), `docs/agents/decisions.md`(자동 되돌리기 없음, 승인 없는 자동 환산 없음), `src/test/resources/architecture/flows.yml`, `README.md`(스케줄러 시각)
 
-- [ ] **Step 1: 문서 갱신.** `ops.md`에 관리자 절차를 순서대로 적는다: 알림 확인 → 비율·날짜 확인 → 분할 전날 리포트 완료 확인 → 증권사 화면과 계산값 비교 → 반영 → 끝수 대금 → FIDA 기준표 확인.
+- [ ] **Step 1: 문서 갱신.** `ops.md`에 관리자 절차를 순서대로 적는다: 알림 확인 → 비율·날짜 확인 → 분할 전날 리포트 완료 확인 → 증권사 화면과 계산값 비교 → 반영 → 끝수 대금 → FIDA 기준표 확인. 관리자 화면이 없는 동안 그대로 따라 할 수 있게 단계마다 `curl` 예시와 정상 응답, 자주 나오는 거절 문구와 대처를 붙인다. 토큰·ID·수량은 자리표시자로 쓴다.
+- [ ] **Step 1-1: 되돌리기 절차 작성.** `ops.md`에 `sql/stock-split-undo.sql`과 같은 내용을 적는다. 한 트랜잭션에서 사이클 행 잠금 → 환산 행(과 끝수 대금 행) 뒤에 다른 원장 행이나 투자금 조정 이벤트가 있으면 중단 → 적용 기록을 `PENDING`으로 바꾸고 `cycle_position_id`·`cash_in_lieu`·처리 정보를 비움 → 행 삭제 순서다. **기록을 먼저 고쳐야 한다.** 포지션 FK가 `ON DELETE CASCADE`라 행부터 지우면 적용 기록도 사라진다. 환산 뒤 체결이 이미 반영됐으면 이 절차를 쓰지 않고 새로 판단한다고 적는다. 운영 실행은 사용자 승인이 필요하다.
 - [ ] **Step 2: 문서 예산 확인.** `.github/scripts/check-doc-budget.sh` → 통과
 - [ ] **Step 3: 전체 테스트.** `./gradlew test integration 2>&1 | grep -E "FAILED|BUILD|ERROR"` → `BUILD SUCCESSFUL`
 - [ ] **Step 4: 변이 확인.** 각각 바꿔 테스트가 실패하는지 보고 되돌린다: `SplitConversion`에서 종가 환산 제거, `excludeBlocked`가 원래 목록 반환, `markApplied` 조건 제거, `openBasisRealized`의 환산 분기 제거.
