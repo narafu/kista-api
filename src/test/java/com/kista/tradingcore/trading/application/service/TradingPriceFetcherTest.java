@@ -193,6 +193,7 @@ class TradingPriceFetcherTest {
         assertThat(priceCtx.startPriceSnapshots())
                 .containsEntry(new PriceKey(accountA.id(), StrategyTicker.SOXL), new PriceSnapshot(P_A, P_A))
                 .containsEntry(new PriceKey(accountB.id(), StrategyTicker.SOXL), new PriceSnapshot(P_B, P_B));
+        assertThat(priceCtx.substitutedPrevCloses()).containsExactly(StrategyTicker.SOXL);
         assertThat(singleAlertMessage()).contains("[SOXL] 전일종가 조회 실패(현재가로 대체)");
     }
 

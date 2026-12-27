@@ -57,11 +57,12 @@ class TradingPriceFetcher {
     record PriceContext(
             List<StrategyTicker> cycleTickers,
             Map<PriceKey, PriceSnapshot> startPriceSnapshots,
+            Set<StrategyTicker> substitutedPrevCloses, // 전일종가가 없어 현재가로 대체한 종목 — 두 값의 비율이 늘 1이라 이상을 가린다
             PrivacyTradeBase privacyBase
     ) {
         // 장전 점검(PrivacyBaseGuard) 결과로 기준표만 교체
         PriceContext withPrivacyBase(PrivacyTradeBase base) {
-            return new PriceContext(cycleTickers, startPriceSnapshots, base);
+            return new PriceContext(cycleTickers, startPriceSnapshots, substitutedPrevCloses, base);
         }
 
         // 기준표 종목의 전일종가 — 전일종가는 공용 시세라 어느 계좌의 스냅샷이든 같다(조회 실패 시엔 현재가 대체값). 없으면 null
@@ -72,6 +73,12 @@ class TradingPriceFetcher {
                     .filter(e -> e.getKey().ticker() == ticker)
                     .map(e -> e.getValue().prevClose())
                     .findFirst().orElse(null);
+        }
+
+        // 기준표 종목의 실제 전일종가 — 현재가로 대체한 값이면 null
+        @Nullable BigDecimal confirmedPrivacyPrevClose() {
+            if (privacyBase == null || privacyBase.trades().isEmpty()) return null;
+            return substitutedPrevCloses.contains(privacyBase.trades().getFirst().ticker()) ? null : privacyPrevClose();
         }
     }
 
@@ -110,7 +117,7 @@ class TradingPriceFetcher {
         if (!prevFailed.isEmpty()) parts.add(names(prevFailed) + " 전일종가 조회 실패(현재가로 대체)");
         publishAlert(parts);
 
-        return new PriceContext(cycleTickers, startPriceSnapshots, privacyBaseFor(contexts, kstTradeDate));
+        return new PriceContext(cycleTickers, startPriceSnapshots, Set.copyOf(prevFailed), privacyBaseFor(contexts, kstTradeDate));
     }
 
     // PRIVACY 전략이 있을 때만 기준 매매표 조회 — loadPriceContext와 리포트 재구성(reportRebuilt)이 공유

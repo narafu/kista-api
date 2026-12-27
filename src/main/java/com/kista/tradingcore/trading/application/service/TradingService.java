@@ -52,6 +52,7 @@ public class TradingService {
     private final TradingBatchRunStore batchRunStore;       // 재개 체크포인트 (단계 기록·리포트 마커 조회)
     private final TradingBatchRunState runState;            // 협조적 종료 — 배치 스레드·임계구역 등록
     private final TradingBalanceLoader balanceLoader;       // 리포트 재개 시 사전 잔고(최신 cycle_position) 재구성
+    private final SplitGuard splitGuard;                    // 주식분할 반영 전 전략·분할 전 기준표 차단
     private final PrivacyBaseGuard privacyBaseGuard;        // PRIVACY 기준표 장전 점검 — 이슈 시 신규 PRIVACY 주문 생성 차단
     private final CyclePositionStore cyclePositionStore;    // 리포트 직전 최신 포지션 재조회 — 계획~리포트 사이 append된 스냅샷 보존
     private final Clock clock;                              // 현재 시각 기준 — 테스트에서 Clock.fixed 주입
@@ -104,11 +105,13 @@ public class TradingService {
         // 지난 거래일 체결이 원장에 없는 전략(리포트 미완료)은 계획하지 않는다 — 리포트 대상 판정(awaitsReport)은 started 전체로 한다
         List<BatchContext> plannable = excludeUnreportedDays(started, today);
 
-        // 시작 시점 현재가 + 전일종가 + 기준 매매표(PRIVACY) 일괄 조회 (0회차 진입 방향 판단에 모두 필요)
-        TradingPriceFetcher.PriceContext priceCtx = screenPrivacyBase(priceFetcher.loadPriceContext(plannable, today), plannable, today, "마감 배치");
+        // 분할 검사 + 시작 시점 현재가·전일종가·기준 매매표(PRIVACY) 일괄 조회 (0회차 진입 방향 판단에 모두 필요)
+        // 전부 빠져도 아래 '계산 결과 0건' 경로로 마무리한다
+        Screened screened = screenSplits(plannable, today, "마감 배치");
+        TradingPriceFetcher.PriceContext priceCtx = screened.prices();
 
         // 슬롯별 후보 수집·예산 배정 — 누락된 AT_CLOSE 슬롯만 PLANNED로 저장
-        List<TradingCandidatePlanner.CycleState> states = candidatePlanner.planAll(plannable, priceCtx.startPriceSnapshots(), priceCtx.privacyBase(), today);
+        List<TradingCandidatePlanner.CycleState> states = candidatePlanner.planAll(screened.contexts(), priceCtx.startPriceSnapshots(), priceCtx.privacyBase(), today);
         if (states.isEmpty()) {
             log.warn("매매 배치 중단 — 전략 계산 결과 0건 (대상 {}건 전량 skip, 원인은 위 '주문 계획 오류'/'전략 계산 skip' 로그 참고)",
                     started.size());
@@ -125,6 +128,42 @@ public class TradingService {
             checkpoint(TradingBatchJob.CLOSE, today, TradingBatchPhase.PLACED);
             return null;
         });
+    }
+
+    // 분할 검사를 통과한 전략과 배치 시작 가격
+    private record Screened(List<BatchContext> contexts, TradingPriceFetcher.PriceContext prices) {}
+
+    // 주식분할 반영 전이거나 시세 기준이 의심되는 전략을 뺀다 — 여기서 빠지면 저장돼 있던 PLANNED도 접수하지 않는다(개장·마감 공용)
+    // 가격은 excludeBlocked가 조정이 늦은 시세의 보정을 맞춘 뒤에 읽는다
+    private Screened screenSplits(List<BatchContext> contexts, LocalDate tradeDate, String batchLabel) throws InterruptedException {
+        List<BatchContext> unblocked = splitGuard.excludeBlocked(contexts, tradeDate, batchLabel);
+        TradingPriceFetcher.PriceContext prices = priceFetcher.loadPriceContext(unblocked, tradeDate);
+        List<BatchContext> plannable = splitGuard.excludeAbnormalPrices(unblocked, prices, tradeDate);
+        alertRemainingOrders(contexts.stream().filter(ctx -> !plannable.contains(ctx)).toList(), tradeDate, batchLabel);
+        return new Screened(plannable, screenPrivacyBase(prices, plannable, tradeDate, batchLabel));
+    }
+
+    // 분할로 빠진 전략에 이미 낸 주문(개장 접수분 등)이 있으면 건수를 관리자에게 알린다 — 자동으로 취소하지 않는다. 조회·알림 실패가 배치를 막지 않는다
+    private void alertRemainingOrders(List<BatchContext> excluded, LocalDate tradeDate, String batchLabel) {
+        int sent = 0;
+        int unsent = 0; // 저장만 되고 접수하지 않은 주문
+        List<String> names = new ArrayList<>();
+        try {
+            for (BatchContext ctx : excluded) {
+                List<Order> remaining = orderStore.findPlannedOrPlacedByCycleAndDate(ctx.currentCycle().id(), tradeDate);
+                if (remaining.isEmpty()) continue;
+                int planned = (int) remaining.stream().filter(order -> order.status() == OrderStatus.PLANNED).count();
+                unsent += planned;
+                sent += remaining.size() - planned;
+                names.add(ctx.account().nickname() + " " + ctx.strategy().ticker());
+            }
+            if (names.isEmpty()) return;
+            eventPublisher.publishEvent(new TradingErrorEvent("[주식분할 차단 전략의 남은 주문] 거래일 " + tradeDate + " " + batchLabel
+                    + " — 증권사에 낸 주문 " + sent + "건, 미접수 " + unsent + "건. 자동으로 취소하지 않으니 확인하세요: " + names));
+        } catch (RuntimeException e) {
+            // 차단 사실은 SplitGuard가 이미 알렸다
+            log.error("분할 차단 전략의 남은 주문 확인 실패 — 거래일 {} {}", tradeDate, batchLabel, e);
+        }
     }
 
     // 지난 거래일 리포트가 끝나지 않은 전략은 그날 체결이 원장(cycle_position)에 없다. 낡은 원장으로 수량·예산을 잡지 않도록 계획에서 뺀다(fail-closed).
@@ -377,15 +416,20 @@ public class TradingService {
             return;
         }
 
-        // 가격 스냅샷 + PRIVACY 기준 매매표 일괄 조회 (개장 시점, 그 거래일 기준)
-        TradingPriceFetcher.PriceContext priceCtx = screenPrivacyBase(priceFetcher.loadPriceContext(started, tradeDate), started, tradeDate, "개장 배치");
+        // 분할 검사 + 가격 스냅샷·PRIVACY 기준 매매표 일괄 조회 (개장 시점, 그 거래일 기준)
+        Screened screened = screenSplits(started, tradeDate, "개장 배치");
+        if (screened.contexts().isEmpty()) {
+            checkpoint(TradingBatchJob.OPEN, tradeDate, TradingBatchPhase.DONE);
+            return;
+        }
+        TradingPriceFetcher.PriceContext priceCtx = screened.prices();
         privacyBaseGuard.warnLowSellPrices(priceCtx.privacyBase(), priceCtx.privacyPrevClose(), tradeDate); // 개장 배치에서만 확인한다(재실행하면 다시 알린다)
 
         // 개장 알림·계획·예산 배정·AT_OPEN 접수 — 임계구역
         runState.critical(() -> {
             checkpoint(TradingBatchJob.OPEN, tradeDate, TradingBatchPhase.PLACING);
             marketEventNotifier.notifyMarketOpen();
-            planAndPlaceAtOpen(started, tradeDate, priceCtx);
+            planAndPlaceAtOpen(screened.contexts(), tradeDate, priceCtx);
             log.info("개장 order 생성 + INFINITE 지정가 매도 선접수 완료");
             checkpoint(TradingBatchJob.OPEN, tradeDate, TradingBatchPhase.DONE);
             return null;
@@ -446,7 +490,9 @@ public class TradingService {
     // (마감 리포트 reportClose는 이미 접수된 주문의 기록이라 알림 없는 usable()로 같은 판단만 다시 한다)
     private TradingPriceFetcher.PriceContext screenPrivacyBase(TradingPriceFetcher.PriceContext priceCtx, List<BatchContext> contexts, LocalDate tradeDate, String batchLabel) {
         boolean required = contexts.stream().anyMatch(ctx -> ctx.strategy().requiresPrivacyBase());
-        return priceCtx.withPrivacyBase(privacyBaseGuard.screen(priceCtx.privacyBase(), required, tradeDate, batchLabel));
+        // 가격 조회 뒤 PRIVACY 전략이 모두 빠졌으면 기준표를 점검하지 않는다
+        PrivacyTradeBase base = privacyBaseGuard.screen(required ? priceCtx.privacyBase() : null, required, tradeDate, batchLabel);
+        return priceCtx.withPrivacyBase(splitGuard.screenPrivacyBase(base, tradeDate, priceCtx.confirmedPrivacyPrevClose())); // 분할 직후면 분할 뒤 값인지도 본다
     }
 
     // 시작예정일 미도래 사이클 제외 — tradeDate가 startDate 이후일 때만 집행 (tradeDate > startDate)

@@ -109,6 +109,18 @@ flows:
           월요일 새벽에 등록해도 월요일 04:30 배치(일요일 밤 미국장)에는 끼지 않는다.
         code: [TradingService#filterScheduledStart]
 
+      - id: split-guard
+        lane: worker
+        to: [broker, db, telegram]
+        title: 주식분할 차단
+        desc: >-
+          지난 거래일 미리포트 전략을 뺀 다음, 가격을 읽기 전에 최근 10개 세션의 분할 전후 종가 비율을 보고 원장에 분할이 반영되지 않은 전략(PENDING)과 시세 기준을 확인하지 못한 종목의 전략을 뺀다. 조정이 늦은 시세는 등록된 비율로 보정한다.
+          가격을 읽은 뒤에는 증권사 현재가 ÷ 전일 종가가 0.55 미만이거나 1.75를 넘는 종목을 비율 미정 분할로 등록하고 그 종목의 전략을 모두 뺀다(전일 종가를 현재가로 대체한 종목은 보지 않는다. 이번 세션의 분할을 관리자가 비율 미정으로 해제했으면 로그만 남기고 통과시킨다. 비율이 있는 채 해제했으면 막는다).
+          빠진 전략은 저장돼 있던 PLANNED 주문도 접수하지 않는다. 재기동 재개와 관리자 수동 실행도 같다.
+        code: [TradingService#screenSplits, SplitGuard#excludeBlocked, SplitGuard#excludeAbnormalPrices]
+        state: "stock_split → DETECTED · strategy_split_application → PENDING"
+        fail: 검사가 실패하면 통과시키지 않고 뺀다. 관리자에게 대상과 이미 낸 주문 수를, 사용자에게 전략마다 1건을 알린다(남은 주문은 자동으로 취소하지 않는다). 전부 빠져도 이미 접수된 주문이 있으면 마감 리포트가 이어받는다.
+
       - id: prices
         lane: worker
         to: [broker, db]
@@ -127,8 +139,8 @@ flows:
           가격·기준표를 읽은 직후, 주문을 계획하기 전에 오늘(KST) 거래일 기준표를 다시 점검한다. 경고·차단 이슈가 하나라도 있으면
           기준표를 쓰지 않고(기준표 미수신과 같은 경로) 관리자에게 알린다 — 저장 때 경고로 통과한 "보유 중인데 매도 없음"도 여기서 막혀
           신규 PRIVACY 주문이 생기지 않는다. 그날 이미 있는 PRIVACY 주문(재개 등)은 그대로 접수·체결 기록·리포트까지 간다.
-          접수 뒤 리포트만 재개하는 경로(재기동)에는 적용하지 않는다.
-        code: [TradingService#screenPrivacyBase, PrivacyBaseGuard#screen, PrivacyTradeValidationService#inspect]
+          접수 뒤 리포트만 재개하는 경로(재기동)에는 적용하지 않는다. 최근 10개 세션 안에 그 종목의 분할이 있으면 주문 가격과 평단이 분할 뒤 값인지도 보고, 어긋나거나 판정할 수 없으면(비율 미정, 전일 종가 없음) 같은 방식으로 막는다.
+        code: [TradingService#screenPrivacyBase, PrivacyBaseGuard#screen, PrivacyTradeValidationService#inspect, SplitGuard#screenPrivacyBase]
         cond: PRIVACY 전략이 있을 때
         fail: 기준표가 아예 없으면 관리자에게 알린다(주문 계산 단계가 PRIVACY 신규 주문을 skip한다). 기준표를 쓰지 못해 마감 주문이 빠진 사용자에게도 마감 배치에서 알린다.
 
@@ -327,6 +339,16 @@ flows:
         code: [TradingService#filterScheduledStart]
         fail: 모두 제외되면 DONE으로 끝낸다.
 
+      - id: split-guard
+        lane: worker
+        to: [broker, db, telegram]
+        title: 주식분할 차단
+        desc: >-
+          마감 배치와 같은 검사를 개장 계획 전에 한다 — 분할 반영 대기 전략과 시세 기준이 의심되는 종목의 전략을 빼고, 저장돼 있던 PLANNED 주문도 접수하지 않는다.
+        code: [TradingService#screenSplits, SplitGuard#excludeBlocked, SplitGuard#excludeAbnormalPrices]
+        state: "stock_split → DETECTED · strategy_split_application → PENDING"
+        fail: 마감 배치와 같다. 모두 빠지면 장 시작 알림 없이 DONE으로 끝낸다.
+
       - id: prices
         lane: worker
         to: [broker, db]
@@ -343,7 +365,7 @@ flows:
           PRIVACY 전략이 있으면 주문 계획 전에 다음 거래일 기준표를 다시 점검한다. 경고·차단 이슈가 하나라도 있으면 기준표를 쓰지 않고
           관리자에게 알린다(저장 때는 경고였던 "보유 중인데 매도 없음"도 여기서는 차단 사유다). PRIVACY 주문은 모두 장마감(AT_CLOSE)·LIMIT VWAP이라
           개장 배치에서는 조기 경보이고, 실제 차단은 같은 가드를 쓰는 마감 배치가 한다.
-        code: [TradingService#screenPrivacyBase, PrivacyBaseGuard#screen]
+        code: [TradingService#screenPrivacyBase, PrivacyBaseGuard#screen, SplitGuard#screenPrivacyBase]
         cond: PRIVACY 전략이 있을 때
         fail: 기준표가 아예 없으면 점검할 것이 없어 관리자에게만 알린다(마감 배치 전에 채울 시간을 번다).
 

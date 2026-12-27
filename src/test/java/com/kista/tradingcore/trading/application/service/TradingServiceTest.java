@@ -118,6 +118,8 @@ class TradingServiceTest {
     TradingService service;
     Function<TradingParallelRunner, TradingService> serviceWith; // 병렬 상한만 바꿔 같은 협력 객체로 서비스를 다시 만든다
     TradingReporter reporter; // 리포트 입력(기준표) 검증용 spy
+    TradingCandidatePlanner candidatePlanner; // 계획 대상 검증용 spy
+    @Mock SplitGuard splitGuard; // 주식분할 차단 — 기본은 아무것도 막지 않는다
     @Mock com.kista.tradingcore.broker.adapter.out.marketdata.MarketDataClient marketData; // 공용 시세 — 전일종가·확정종가
     AccountBudgetLock budgetLock = spy(new AccountBudgetLock()); // 배치 allocator 경로용 실제 락 + 구간 추적
 
@@ -280,7 +282,7 @@ class TradingServiceTest {
         // MarketEventNotifier — TradingUserProfilePort/ApplicationEventPublisher를 직접 주입해 생성
         MarketEventNotifier marketEventNotifier = new MarketEventNotifier(tradingUserProfilePort, eventPublisher);
         TradingBatchGuard batchGuard = new TradingBatchGuard(eventPublisher);
-        TradingCandidatePlanner candidatePlanner = spy(new TradingCandidatePlanner(
+        candidatePlanner = spy(new TradingCandidatePlanner(
                 orderStore, orderComputer, orderPlanner, priceCapper, cycleStrategies,
                 ledgerBudget, balanceLoader, eventPublisher, batchGuard, budgetLock, dcaInputCollector, dcaExecutionRecorder, new TradingParallelRunner(0), strategyCycleStore, strategyStore,
                 TransactionOperations.withoutTransaction()));
@@ -297,7 +299,10 @@ class TradingServiceTest {
                 marketEventNotifier,
                 parallelRunner,
                 batchGuard, candidatePlanner, batchRunStore, runState, balanceLoader,
-                new PrivacyBaseGuard(privacyValidation, eventPublisher), cyclePositionStore, FIXED);
+                splitGuard, new PrivacyBaseGuard(privacyValidation, eventPublisher), cyclePositionStore, FIXED);
+        lenient().when(splitGuard.excludeBlocked(any(), any(), any())).thenAnswer(inv -> inv.getArgument(0));
+        lenient().when(splitGuard.excludeAbnormalPrices(any(), any(), any())).thenAnswer(inv -> inv.getArgument(0));
+        lenient().when(splitGuard.screenPrivacyBase(any(), any(), any())).thenAnswer(inv -> inv.getArgument(0));
         service = serviceWith.apply(new TradingParallelRunner(0)); // 순차 모드 — 기존 테스트 결정성 보존
         // 기준표 장전 점검 기본값: 이슈 없음 — 가드 발동 시나리오만 개별 stub
         lenient().when(privacyValidation.inspect(any(PrivacyTradeBase.class)))
@@ -2034,6 +2039,197 @@ class TradingServiceTest {
         verify(brokerOrderPort, never()).place(any(), any());
         verify(batchRunStore).recordPhase(TradingBatchJob.CLOSE, TODAY, TradingBatchPhase.PLACED);
         verify(batchRunStore, never()).recordPhase(TradingBatchJob.CLOSE, TODAY, TradingBatchPhase.DONE);
+    }
+
+    // ── 주식분할 차단 ─────────────────────────────────
+
+    // 이 검사에서 막힌 전략 제외 — BLOCKED: 분할 반영 대기, PRICE: 증권사 현재가 이상
+    enum SplitStage { BLOCKED, PRICE }
+
+    private void givenSplitExcluded(SplitStage stage, BatchContext excluded) {
+        org.mockito.stubbing.Answer<List<BatchContext>> without = inv -> inv.<List<BatchContext>>getArgument(0).stream().filter(ctx -> !ctx.equals(excluded)).toList();
+        if (stage == SplitStage.BLOCKED) doAnswer(without).when(splitGuard).excludeBlocked(any(), any(), any());
+        else doAnswer(without).when(splitGuard).excludeAbnormalPrices(any(), any(), any());
+    }
+
+    @ParameterizedTest
+    @EnumSource(SplitStage.class)
+    void 분할_대기_전략은_개장_마감_모두_계획하지_않는다(SplitStage stage) throws InterruptedException {
+        BatchContext other = new BatchContext(TQQQ_STRATEGY, TQQQ_CYCLE, ACCOUNT, USER);
+        givenSplitExcluded(stage, CONTEXT);
+        givenMarketOpen();
+        lenient().when(cyclePositionStore.findLatestOneByStrategyId(any())).thenReturn(Optional.of(NORMAL_HISTORY));
+        stubStartSnapshots(ACCOUNT_REF, Map.of(StrategyTicker.SOXL, new PriceSnapshot(PRICE, PRICE), StrategyTicker.TQQQ, new PriceSnapshot(PRICE, PRICE)));
+
+        service.placeOpen(List.of(CONTEXT, other), OPEN_TRADE_DATE);
+        service.placeClose(List.of(CONTEXT, other), TODAY);
+
+        verify(splitGuard).excludeBlocked(List.of(CONTEXT, other), OPEN_TRADE_DATE, "개장 배치");
+        verify(splitGuard).excludeBlocked(List.of(CONTEXT, other), TODAY, "마감 배치");
+        verify(candidatePlanner).collectOpenCandidates(eq(List.of(other)), any(), any(), any());
+        verify(candidatePlanner).planAll(eq(List.of(other)), any(), any(), any());
+    }
+
+    @ParameterizedTest
+    @EnumSource(SplitStage.class)
+    void 분할_대기_전략의_저장된_PLANNED_주문도_접수하지_않는다(SplitStage stage) throws InterruptedException {
+        // 접수 전에 끊긴 배치를 재기동이나 관리자가 다시 실행한 경우 — 다른 전략의 주문은 나간다
+        BatchContext other = new BatchContext(TQQQ_STRATEGY, TQQQ_CYCLE, ACCOUNT, USER);
+        Order blocked = savedOrder(STRATEGY_CYCLE).timing(OrderTiming.AT_OPEN).price(PRICE).build().withLeg("TEST_BLOCKED");
+        Order allowed = savedOrder(TQQQ_CYCLE).ticker(StrategyTicker.TQQQ).timing(OrderTiming.AT_OPEN).price(PRICE).build().withLeg("TEST_ALLOWED");
+        for (Order order : List.of(blocked, allowed)) {
+            lenient().when(orderStore.findPlannedOrPlacedByCycleAndDate(eq(order.strategyCycleId()), any())).thenReturn(List.of(order));
+            lenient().when(orderStore.findPlannedByCycleAndDate(eq(order.strategyCycleId()), any())).thenReturn(List.of(order));
+            lenient().when(orderStore.findAtOpenPlannedByCycleAndDate(eq(order.strategyCycleId()), any())).thenReturn(List.of(order));
+        }
+        lenient().when(cyclePositionStore.findLatestOneByStrategyId(any())).thenReturn(Optional.of(NORMAL_HISTORY));
+        lenient().when(brokerOrderPort.place(any(), any())).thenReturn(brokerResult("ORD-SPLIT"));
+        stubStartSnapshots(ACCOUNT_REF, Map.of(StrategyTicker.SOXL, new PriceSnapshot(PRICE, PRICE), StrategyTicker.TQQQ, new PriceSnapshot(PRICE, PRICE)));
+        givenSplitExcluded(stage, CONTEXT);
+        givenMarketOpen();
+
+        service.placeOpen(List.of(CONTEXT, other), OPEN_TRADE_DATE);
+        service.placeClose(List.of(CONTEXT, other), TODAY);
+
+        verify(brokerOrderPort, times(2)).place(eq(instructionOf(allowed)), eq(ACCOUNT_REF));
+        verify(brokerOrderPort, never()).place(eq(instructionOf(blocked)), any());
+        verify(orderStore, never()).findSubmittingByCycleAndDate(eq(STRATEGY_CYCLE.id()), any()); // 결과 불명 주문의 재요청도 하지 않는다
+    }
+
+    @ParameterizedTest
+    @EnumSource(SplitStage.class)
+    void 전량_제외된_개장_배치는_알림_없이_DONE으로_끝난다(SplitStage stage) throws InterruptedException {
+        givenSplitExcluded(stage, CONTEXT);
+        givenStartPrice(StrategyTicker.SOXL, PRICE, PRICE);
+        givenMarketOpen();
+
+        service.placeOpen(List.of(CONTEXT), OPEN_TRADE_DATE);
+
+        verify(tradingUserProfilePort, never()).findAllActive(); // 장 시작 알림
+        verify(batchRunStore, never()).recordPhase(TradingBatchJob.OPEN, OPEN_TRADE_DATE, TradingBatchPhase.PLACING);
+        verify(batchRunStore).recordPhase(TradingBatchJob.OPEN, OPEN_TRADE_DATE, TradingBatchPhase.DONE);
+    }
+
+    @ParameterizedTest
+    @org.junit.jupiter.params.provider.CsvSource({"BLOCKED,true", "BLOCKED,false", "PRICE,true", "PRICE,false"})
+    void 전량_제외된_마감_배치는_정지_리포트_규칙대로_마무리한다(SplitStage stage, boolean withPaused) throws InterruptedException {
+        // 주문이 없으면 리포트하지 않는 종류로 확인한다
+        Strategy privacy = aStrategy().accountId(ACCOUNT.id()).type(StrategyType.PRIVACY).build();
+        BatchContext blocked = new BatchContext(privacy, cycleOf(privacy, "1000.00"), ACCOUNT, USER);
+        givenSplitExcluded(stage, blocked);
+        givenStartPrice(StrategyTicker.SOXL, PRICE, PRICE);
+        givenMarketOpen();
+
+        service.placeClose(withPaused ? List.of(blocked, new BatchContext(PAUSED, PAUSED_CYCLE, ACCOUNT, USER)) : List.of(blocked), TODAY);
+
+        verify(batchRunStore).recordPhase(TradingBatchJob.CLOSE, TODAY, withPaused ? TradingBatchPhase.PLACED : TradingBatchPhase.DONE);
+        verify(batchRunStore, never()).recordPhase(TradingBatchJob.CLOSE, TODAY, withPaused ? TradingBatchPhase.DONE : TradingBatchPhase.PLACED);
+        verify(eventPublisher, never()).publishEvent(argThat((Object ev) -> ev instanceof TradingErrorEvent)); // 남은 PRIVACY 전략이 없으면 기준표도 보지 않는다
+    }
+
+    @Test
+    void 분할로_빠진_전략의_개장_주문은_마감_리포트가_이어받는다() throws InterruptedException {
+        Strategy privacy = aStrategy().accountId(ACCOUNT.id()).type(StrategyType.PRIVACY).build();
+        BatchContext blocked = new BatchContext(privacy, cycleOf(privacy, "1000.00"), ACCOUNT, USER);
+        Order placed = savedOrder(blocked.currentCycle()).status(OrderStatus.PLACED).externalOrderId("ORD-OPEN").build().withLeg("TEST_OPEN");
+        lenient().when(orderStore.findCurrentLedgerOrders(privacy.id(), TODAY)).thenReturn(List.of(placed));
+        givenSplitExcluded(SplitStage.BLOCKED, blocked);
+        givenMarketOpen();
+
+        service.placeClose(List.of(blocked), TODAY);
+
+        verify(batchRunStore).recordPhase(TradingBatchJob.CLOSE, TODAY, TradingBatchPhase.PLACED);
+    }
+
+    @Test
+    void 분할_검사는_미리포트_제외_다음에_돈다() throws InterruptedException {
+        BatchContext behind = new BatchContext(TQQQ_STRATEGY, TQQQ_CYCLE, ACCOUNT, USER);
+        when(batchRunStore.findUnreportedBefore(any())).thenReturn(List.of(new UnreportedDay(TQQQ_STRATEGY.id(), TODAY.minusDays(1))));
+        givenStartPrice(StrategyTicker.SOXL, PRICE, PRICE);
+        givenLedger(STRATEGY, NORMAL_HISTORY);
+        givenMarketOpen();
+
+        service.placeOpen(List.of(CONTEXT, behind), OPEN_TRADE_DATE);
+        service.placeClose(List.of(CONTEXT, behind), TODAY);
+
+        InOrder order = inOrder(batchRunStore, splitGuard, tossPricePort, candidatePlanner);
+        for (boolean open : List.of(true, false)) {
+            LocalDate tradeDate = open ? OPEN_TRADE_DATE : TODAY;
+            order.verify(batchRunStore).findUnreportedBefore(tradeDate);
+            order.verify(splitGuard).excludeBlocked(eq(List.of(CONTEXT)), eq(tradeDate), any());
+            order.verify(tossPricePort).currentPrices(any(), any()); // 시세는 보정을 맞춘 뒤에 읽는다
+            order.verify(splitGuard).excludeAbnormalPrices(eq(List.of(CONTEXT)), any(), eq(tradeDate));
+            order.verify(splitGuard).screenPrivacyBase(any(), eq(tradeDate), any());
+            if (open) order.verify(candidatePlanner).collectOpenCandidates(any(), any(), any(), any());
+            else order.verify(candidatePlanner).planAll(any(), any(), any(), any());
+        }
+    }
+
+    @ParameterizedTest
+    @EnumSource(SplitStage.class)
+    void 마감_배치에서_발견하면_남은_개장_주문_수를_알린다(SplitStage stage) throws InterruptedException {
+        List<Order> open = List.of(savedOrder(STRATEGY_CYCLE).status(OrderStatus.PLACED).externalOrderId("ORD-1").build(),
+                savedOrder(STRATEGY_CYCLE).status(OrderStatus.SUBMITTING).build(), savedOrder(STRATEGY_CYCLE).build());
+        when(orderStore.findPlannedOrPlacedByCycleAndDate(STRATEGY_CYCLE.id(), TODAY)).thenReturn(open);
+        givenSplitExcluded(stage, CONTEXT);
+        givenStartPrice(StrategyTicker.SOXL, PRICE, PRICE);
+        givenMarketOpen();
+
+        service.placeClose(List.of(CONTEXT), TODAY);
+
+        verify(eventPublisher).publishEvent(argThat((Object ev) -> ev instanceof TradingErrorEvent t
+                && t.message().startsWith("[주식분할 차단 전략의 남은 주문]") && t.message().contains("마감 배치") && t.message().contains("증권사에 낸 주문 2건")
+                && t.message().contains("미접수 1건") && t.message().contains("SOXL")));
+    }
+
+    @Test
+    void 남은_주문_수를_읽지_못해도_배치는_끝난다() throws InterruptedException {
+        when(orderStore.findPlannedOrPlacedByCycleAndDate(STRATEGY_CYCLE.id(), TODAY)).thenThrow(new IllegalStateException("DB 오류"));
+        givenSplitExcluded(SplitStage.BLOCKED, CONTEXT);
+        givenMarketOpen();
+
+        service.placeClose(List.of(CONTEXT), TODAY);
+
+        verify(batchRunStore).recordPhase(TradingBatchJob.CLOSE, TODAY, TradingBatchPhase.PLACED);
+        verify(brokerOrderPort, never()).place(any(), any());
+    }
+
+    @Test
+    void 분할_전_기준표면_PRIVACY만_주문하지_않는다() throws InterruptedException {
+        Strategy privacy = aStrategy().accountId(ACCOUNT.id()).type(StrategyType.PRIVACY).build();
+        StrategyCycle cycle = cycleOf(privacy, "1000.00");
+        PrivacyTradeBase base = new PrivacyTradeBase(UUID.randomUUID(), new BigDecimal("20.00"), 10, BigDecimal.ZERO, new BigDecimal("1000.00"),
+                List.of(new PrivacyTradeBase.PrivacyTrade(TODAY, StrategyTicker.SOXL, OrderType.LIMIT, OrderDirection.SELL, 10, new BigDecimal("40.00"))));
+        when(privacyTradePort.findTodayTrade(any())).thenReturn(Optional.of(base));
+        doReturn(null).when(splitGuard).screenPrivacyBase(any(), any(), any());
+        givenStartPrice(StrategyTicker.SOXL, PRICE, new BigDecimal("19.00"));
+        lenient().when(cyclePositionStore.findLatestOneByStrategyId(any())).thenReturn(Optional.of(NORMAL_HISTORY));
+        givenMarketOpen();
+        List<BatchContext> contexts = List.of(CONTEXT, new BatchContext(privacy, cycle, ACCOUNT, USER));
+
+        service.placeOpen(contexts, OPEN_TRADE_DATE);
+        service.placeClose(contexts, TODAY);
+
+        verify(splitGuard).screenPrivacyBase(base, OPEN_TRADE_DATE, new BigDecimal("19.00"));
+        verify(splitGuard).screenPrivacyBase(base, TODAY, new BigDecimal("19.00"));
+        verify(privacyStrategy, never()).buildOrders(any(), any(), any());
+        verify(infiniteStrategy, times(2)).buildOrders(any(InfinitePosition.class), any(LocalDate.class));
+        verify(eventPublisher, times(1)).publishEvent(argThat((Object ev) -> ev instanceof TradingProblemEvent)); // 마감 배치의 PRIVACY 1건뿐
+    }
+
+    @Test
+    void 전일종가를_현재가로_대체했으면_기준표_검사에_넘기지_않는다() throws InterruptedException {
+        Strategy privacy = aStrategy().accountId(ACCOUNT.id()).type(StrategyType.PRIVACY).build();
+        PrivacyTradeBase base = new PrivacyTradeBase(UUID.randomUUID(), new BigDecimal("20.00"), 10, BigDecimal.ZERO, new BigDecimal("1000.00"),
+                List.of(new PrivacyTradeBase.PrivacyTrade(TODAY, StrategyTicker.SOXL, OrderType.LIMIT, OrderDirection.SELL, 10, new BigDecimal("25.00"))));
+        when(privacyTradePort.findTodayTrade(any())).thenReturn(Optional.of(base));
+        when(tossPricePort.currentPrices(eq(ACCOUNT_REF), anyCollection())).thenReturn(Map.of(StrategyTicker.SOXL, PRICE)); // 전일종가는 없음
+        lenient().when(cyclePositionStore.findLatestOneByStrategyId(any())).thenReturn(Optional.of(NORMAL_HISTORY));
+        givenMarketOpen();
+
+        service.placeClose(List.of(new BatchContext(privacy, cycleOf(privacy, "1000.00"), ACCOUNT, USER)), TODAY);
+
+        verify(splitGuard).screenPrivacyBase(base, TODAY, null);
     }
 
     // ── 사이클 재시작 정책 재등록 테스트 ─────────────────────────────────

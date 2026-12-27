@@ -1,13 +1,22 @@
 package com.kista.tradingcore.trading.application.service;
 
+import ch.qos.logback.classic.Level;
+import ch.qos.logback.classic.Logger;
+import ch.qos.logback.classic.spi.ILoggingEvent;
+import ch.qos.logback.core.read.ListAppender;
+import com.kista.shared.kernel.OrderDirection;
+import com.kista.shared.kernel.OrderType;
 import com.kista.shared.kernel.StrategyTicker;
 import com.kista.shared.platform.time.TimeZones;
 import com.kista.tradingcore.broker.adapter.out.marketdata.MarketDataClient;
 import com.kista.tradingcore.broker.adapter.out.marketdata.MarketDataClientFixture;
 import com.kista.tradingcore.broker.domain.model.DailyCandleQuery;
 import com.kista.tradingcore.broker.domain.model.MarketDataApiException;
+import com.kista.tradingcore.broker.domain.model.PriceSnapshot;
 import com.kista.tradingcore.broker.domain.model.SplitProbe;
 import com.kista.tradingcore.calendar.application.port.output.MarketCalendarPort;
+import com.kista.tradingcore.privacy.application.port.output.PrivacyTradePort;
+import com.kista.tradingcore.privacy.domain.model.PrivacyTradeBase;
 import com.kista.tradingcore.trading.adapter.out.persistence.StockSplitStore;
 import com.kista.tradingcore.trading.application.event.TradingErrorEvent;
 import com.kista.tradingcore.trading.application.event.TradingProblemEvent;
@@ -19,7 +28,12 @@ import com.kista.tradingcore.trading.domain.model.StockSplitSource;
 import com.kista.tradingcore.trading.domain.model.StockSplitStatus;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.parallel.Execution;
+import org.junit.jupiter.api.parallel.ExecutionMode;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
+import org.slf4j.LoggerFactory;
 import org.springframework.context.ApplicationEventPublisher;
 
 import java.math.BigDecimal;
@@ -48,6 +62,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.atLeastOnce;
+import static org.mockito.Mockito.clearInvocations;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.doThrow;
@@ -59,6 +74,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 
 // 분할일은 2026-11-16(월), 그 세션의 KST 거래일은 11-17. 기본 시각은 분할일 개장 전(뉴욕 08:30)이다
+@Execution(ExecutionMode.SAME_THREAD) // SplitGuard 로거에 붙인 appender에 다른 테스트의 로그가 섞이지 않게 한다
 class SplitGuardTest {
 
     private static final LocalDate EX_DATE = LocalDate.of(2026, 11, 16);
@@ -70,6 +86,7 @@ class SplitGuardTest {
     private final MarketDataClient marketData = mock(MarketDataClient.class);
     private final MarketCalendarPort calendar = SplitTimesTest.calendar(Set.of(), Map.of());
     private final ApplicationEventPublisher publisher = mock(ApplicationEventPublisher.class);
+    private final PrivacyTradePort privacyTradePort = mock(PrivacyTradePort.class);
     private final SplitGuard guard = guardAt(BEFORE_OPEN, marketData);
 
     private final BatchContext tqqq = context(TQQQ);
@@ -82,7 +99,7 @@ class SplitGuardTest {
     }
 
     private SplitGuard guardAt(Instant now, MarketDataClient client) {
-        return new SplitGuard(store, client, calendar, new SplitTimes(calendar), new TradingBatchGuard(publisher), publisher,
+        return new SplitGuard(store, client, calendar, new SplitTimes(calendar), privacyTradePort, new TradingBatchGuard(publisher), publisher,
                 Clock.fixed(now, TimeZones.KST));
     }
 
@@ -273,7 +290,7 @@ class SplitGuardTest {
 
         verify(store, never()).ensurePending(any(), any());
         verify(store, never()).save(any());
-        assertThat(adminAlerts()).filteredOn(m -> m.contains("TQQQ") && m.contains("날짜와 비율을 바로잡으면 풀립니다")).hasSize(2);
+        assertThat(adminAlerts()).filteredOn(m -> m.contains("TQQQ") && m.contains("실제 분할일 때만") && m.contains("반영까지")).hasSize(2);
         assertThat(userAlerts()).hasSize(2).allSatisfy(e -> assertThat(e.toString()).contains("주식분할 여부를 확인하지 못해"));
     }
 
@@ -538,6 +555,240 @@ class SplitGuardTest {
         assertThat(guard.recentSplit(TQQQ, LocalDate.of(2026, 11, 28))).contains(split); // 10번째 세션(11-27)
         assertThat(guard.recentSplit(TQQQ, LocalDate.of(2026, 12, 1))).isEmpty();        // 11번째 세션(11-30)
         assertThat(guard.recentSplit(SOXL, TRADE_DATE)).isEmpty();
+    }
+
+    // ── 증권사 현재가 검사 ──
+
+    // 전일 종가 100에 대한 계좌별 현재가
+    private static TradingPriceFetcher.PriceContext prices(Map<BatchContext, String> currents, StrategyTicker... substituted) {
+        Map<PriceKey, PriceSnapshot> snapshots = currents.entrySet().stream().collect(Collectors.toMap(e -> PriceKey.of(e.getKey()),
+                e -> new PriceSnapshot(new BigDecimal(e.getValue()), new BigDecimal("100"))));
+        return new TradingPriceFetcher.PriceContext(List.of(TQQQ, SOXL), snapshots, Set.of(substituted), null);
+    }
+
+    private List<BatchContext> excludeAbnormal(String tqqqCurrent) {
+        return guard.excludeAbnormalPrices(List.of(tqqq, soxl), prices(Map.of(tqqq, tqqqCurrent, soxl, "100")), TRADE_DATE);
+    }
+
+    // 삽입하면 다음 조회부터 그 분할이 보인다
+    private StockSplit registerOnInsert() {
+        StockSplit created = new StockSplit(UUID.randomUUID(), TQQQ, EX_DATE, null, StockSplitSource.BROKER_PRICE, null, StockSplitStatus.DETECTED);
+        doAnswer(_ -> {
+            register(created);
+            return true;
+        }).when(store).insertIfAbsent(any());
+        return created;
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"54", "54.99", "175.01", "176"})
+    void 증권사_현재가가_전일종가의_절반이면_비율_미정_분할을_만들고_뺀다(String current) {
+        StockSplit created = registerOnInsert();
+
+        assertThat(excludeAbnormal(current)).containsExactly(soxl);
+
+        verify(store).insertIfAbsent(new StockSplit(null, TQQQ, EX_DATE, null, StockSplitSource.BROKER_PRICE, null, StockSplitStatus.DETECTED));
+        verify(store).ensurePending(created, Instant.parse("2026-11-16T05:00:00Z"));
+        verify(marketData).overrideUnadjusted(TQQQ, null, null); // 조정 전 전일 종가가 캐시에 남지 않게
+        assertThat(adminAlerts()).anyMatch(m -> m.contains("[주식분할 감지]") && m.contains("TQQQ"));
+        assertThat(userAlerts()).singleElement().satisfies(e -> assertThat(e.userId()).isEqualTo(tqqq.userProfile().userId()));
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"55", "56", "100", "174", "175"})
+    void 현재가가_기준_안이면_통과한다(String current) {
+        assertThat(excludeAbnormal(current)).containsExactly(tqqq, soxl);
+
+        verifyNoInteractions(store, publisher);
+    }
+
+    @Test
+    void 한_계좌의_현재가만_이상해도_그_종목_전략을_모두_뺀다() {
+        registerOnInsert();
+        BatchContext normal = context(TQQQ);
+        BatchContext unread = context(TQQQ); // 현재가를 못 읽은 계좌
+
+        assertThat(guard.excludeAbnormalPrices(List.of(normal, tqqq, unread, soxl), prices(Map.of(normal, "100", tqqq, "50", soxl, "100")), TRADE_DATE))
+                .containsExactly(soxl);
+
+        verify(store, times(1)).insertIfAbsent(any());
+        assertThat(userAlerts()).hasSize(3);
+    }
+
+    @Test
+    void 현재가가_없거나_전일종가를_현재가로_대체한_종목은_판정하지_않는다() {
+        assertThat(guard.excludeAbnormalPrices(List.of(tqqq, soxl), prices(Map.of(tqqq, "50"), TQQQ), TRADE_DATE)).containsExactly(tqqq, soxl);
+
+        verifyNoInteractions(store, publisher);
+    }
+
+    @Test
+    void 환산한_전략도_현재가_기준이_다르면_기록을_바꾸지_않고_뺀다() {
+        register(split(TQQQ, EX_DATE, StockSplitStatus.DETECTED)); // 이미 있으므로 insertIfAbsent는 false
+
+        assertThat(excludeAbnormal("200")).containsExactly(soxl);
+
+        verify(store, never()).save(any());
+        assertThat(adminAlerts()).anyMatch(m -> m.contains("이미 등록된 분할") && m.contains("TQQQ"));
+        assertThat(userAlerts()).hasSize(1);
+    }
+
+    @Test
+    void 걸어_둔_비율_보정은_현재가_이상으로_풀지_않는다() {
+        register(split(TQQQ, EX_DATE, StockSplitStatus.DETECTED));
+        exclude(); // 조정이 늦어 보정을 건다
+
+        excludeAbnormal("200");
+
+        verify(marketData, never()).overrideUnadjusted(TQQQ, null, null);
+    }
+
+    @Test
+    void 개장에_감지한_급락을_해제하면_마감은_통과한다() {
+        observe(Map.of(TQQQ, "1", SOXL, "1")); // 공용 시세에는 분할이 없다
+        StockSplit created = registerOnInsert();
+        assertThat(excludeAbnormal("54")).containsExactly(soxl);
+        assertThat(adminAlerts()).anyMatch(m -> m.contains("[주식분할 감지]") && m.contains("실제 가격 변동이면") && m.contains("해제"));
+        assertThat(exclude()).containsExactly(soxl); // 해제 전에는 다음 배치도 막힌다
+
+        register(new StockSplit(created.id(), TQQQ, EX_DATE, null, StockSplitSource.BROKER_PRICE, null, StockSplitStatus.DISMISSED));
+        clearInvocations(store, publisher);
+
+        assertThat(exclude()).containsExactly(tqqq, soxl);
+        Logger logger = (Logger) LoggerFactory.getLogger(SplitGuard.class);
+        ListAppender<ILoggingEvent> logs = attach(logger);
+        try {
+            assertThat(excludeAbnormal("54")).containsExactly(tqqq, soxl);
+            assertThat(logs.list).singleElement().satisfies(e -> {
+                assertThat(e.getLevel()).isEqualTo(Level.WARN);
+                assertThat(e.getFormattedMessage()).contains("TQQQ", "0.54", "해제한 분할", TRADE_DATE.toString());
+            });
+        } finally {
+            logger.detachAppender(logs);
+        }
+        verify(store, never()).insertIfAbsent(any());
+        verify(store, never()).ensurePending(any(), any());
+        verifyNoInteractions(publisher);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"33", "50", "200"}) // 50은 비율과 정확히 맞는다 — 실제 분할을 잘못 해제한 경우다
+    void 비율이_있는_분할을_해제했으면_현재가_이상을_뺀다(String current) {
+        register(split(TQQQ, EX_DATE, StockSplitStatus.DISMISSED));
+
+        assertThat(excludeAbnormal(current)).containsExactly(soxl);
+
+        verify(store, never()).ensurePending(any(), any());
+        verify(store, never()).save(any());
+        assertThat(adminAlerts()).anyMatch(m -> m.contains("[주식분할 비율 확인]") && m.contains("TQQQ") && m.contains("실제 분할일 때만") && m.contains("반영까지"));
+    }
+
+    @Test
+    void 다른_날_해제한_분할은_오늘의_현재가_이상을_통과시키지_않는다() {
+        register(split(TQQQ, LocalDate.of(2026, 11, 13), null, StockSplitStatus.DISMISSED));
+
+        assertThat(excludeAbnormal("54")).containsExactly(soxl);
+    }
+
+    @Test
+    void 해제_여부를_읽지_못하면_뺀다() {
+        doThrow(new IllegalStateException("DB 오류")).when(store).findByTickersSince(any(), any());
+
+        assertThat(excludeAbnormal("54")).containsExactly(soxl);
+    }
+
+    @Test
+    void 현재가_이상을_기록하지_못해도_뺀다() {
+        doThrow(new IllegalStateException("DB 오류")).when(store).insertIfAbsent(any());
+
+        assertThat(excludeAbnormal("50")).containsExactly(soxl);
+        assertThat(userAlerts()).hasSize(1);
+    }
+
+    private static ListAppender<ILoggingEvent> attach(Logger logger) {
+        ListAppender<ILoggingEvent> logs = new ListAppender<>();
+        logs.start();
+        logger.addAppender(logs);
+        return logs;
+    }
+
+    @Test
+    void 기준에_가까운_비율은_통과시키고_로그를_남긴다() {
+        Logger logger = (Logger) LoggerFactory.getLogger(SplitGuard.class);
+        ListAppender<ILoggingEvent> logs = attach(logger);
+        try {
+            for (String current : List.of("55", "65", "150", "175")) {
+                logs.list.clear();
+                assertThat(excludeAbnormal(current)).containsExactly(tqqq, soxl);
+                assertThat(logs.list).singleElement().satisfies(e -> {
+                    assertThat(e.getLevel()).isEqualTo(Level.WARN);
+                    assertThat(e.getFormattedMessage()).contains("TQQQ", new BigDecimal(current).movePointLeft(2).toPlainString(), TRADE_DATE.toString());
+                });
+            }
+            logs.list.clear();
+            excludeAbnormal("66");
+            excludeAbnormal("149");
+            assertThat(logs.list).isEmpty();
+        } finally {
+            logger.detachAppender(logs);
+        }
+    }
+
+    // ── PRIVACY 기준표 ──
+
+    private static PrivacyTradeBase privacyBase(String avgPrice, String... prices) {
+        return new PrivacyTradeBase(UUID.randomUUID(), new BigDecimal(avgPrice), 10, BigDecimal.ZERO, new BigDecimal("10000"),
+                List.of(prices).stream().map(p -> new PrivacyTradeBase.PrivacyTrade(TRADE_DATE, SOXL, OrderType.LIMIT, OrderDirection.BUY, 1, new BigDecimal(p))).toList());
+    }
+
+    private PrivacyTradeBase screen(PrivacyTradeBase base, String prevClose) {
+        return guard.screenPrivacyBase(base, TRADE_DATE, prevClose == null ? null : new BigDecimal(prevClose));
+    }
+
+    @Test
+    void 최근_분할이_없으면_기준표를_그대로_쓴다() {
+        register(split(SOXL, EX_DATE, StockSplitStatus.DISMISSED), split(TQQQ, EX_DATE, StockSplitStatus.DETECTED), split(SOXL, LocalDate.of(2026, 11, 2), StockSplitStatus.DETECTED));
+        PrivacyTradeBase base = privacyBase("100", "96", "104");
+
+        assertThat(screen(base, null)).isSameAs(base);
+        assertThat(screen(null, null)).isNull();
+        verifyNoInteractions(publisher, privacyTradePort);
+    }
+
+    @Test
+    void 분할_전_기준표면_쓰지_않고_관리자에게_알린다() {
+        register(split(SOXL, EX_DATE, StockSplitStatus.DETECTED));
+
+        assertThat(screen(privacyBase("49", "96", "104"), "50")).isNull();
+
+        assertThat(adminAlerts()).singleElement().satisfies(m -> assertThat(m).contains("SOXL", "기준표", "맞는 표일 수도", TRADE_DATE.toString()));
+        assertThat(userAlerts()).isEmpty();
+    }
+
+    @Test
+    void 분할_첫_거래일_전의_마지막_기준표와_평단을_비교한다() {
+        register(split(SOXL, EX_DATE, StockSplitStatus.DETECTED));
+        doReturn(Map.of(LocalDate.of(2026, 11, 13), privacyBase("50", "50"), LocalDate.of(2026, 11, 14), privacyBase("100", "96")))
+                .when(privacyTradePort).findTradesBetween(TRADE_DATE.minusDays(30), TRADE_DATE.minusDays(1));
+        PrivacyTradeBase converted = privacyBase("49", "48", "52");
+
+        assertThat(screen(converted, "50")).isSameAs(converted);
+        verifyNoInteractions(publisher);
+        assertThat(screen(privacyBase("98", "48", "52"), "50")).isNull();
+        assertThat(adminAlerts()).hasSize(1);
+    }
+
+    @Test
+    void 판정할_수_없으면_기준표를_쓰지_않는다() {
+        PrivacyTradeBase base = privacyBase("49", "48", "52");
+        register(split(SOXL, EX_DATE, StockSplitStatus.DETECTED));
+        assertThat(screen(base, null)).isNull(); // 전일 종가 없음
+        register(split(SOXL, EX_DATE, null, StockSplitStatus.DETECTED));
+        assertThat(screen(base, "50")).isNull(); // 비율 미정
+        doThrow(new IllegalStateException("DB 오류")).when(store).findByTickersSince(any(), any());
+        assertThat(screen(base, "50")).isNull(); // 조회 실패
+
+        assertThat(adminAlerts()).hasSize(3);
     }
 
     // ── 재시작 ──

@@ -15,6 +15,7 @@ import com.kista.tradingcore.broker.domain.model.CancelOutcome;
 import com.kista.tradingcore.broker.domain.model.Execution;
 import com.kista.tradingcore.broker.domain.model.OrderInstruction;
 import com.kista.tradingcore.broker.domain.model.OrderResult;
+import com.kista.tradingcore.broker.domain.model.SplitProbe;
 import com.kista.tradingcore.calendar.application.port.output.MarketCalendarPort;
 import com.kista.tradingcore.calendar.domain.model.MarketSessionTimes;
 import com.kista.tradingcore.support.MockTradingBatchScheduler;
@@ -53,6 +54,7 @@ import java.util.Collection;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.TreeMap;
 import java.util.UUID;
 import java.util.concurrent.ScheduledFuture;
 import java.util.function.Function;
@@ -122,6 +124,11 @@ class TradingBatchRestartIT {
         when(marketData.closesOn(anyCollection(), any())).thenAnswer(inv -> each(inv.getArgument(0), _ -> PREV_CLOSE));
         when(marketData.latestCloses(anyCollection())).thenAnswer(inv -> each(inv.getArgument(0), _ -> PREV_CLOSE));
         when(marketData.requireConfirmedClose(any(), any())).thenReturn(CLOSE);
+        // 분할 검사 — 어제 세션의 원주가와 조정가가 같다(분할 없음)
+        when(marketData.probeSplits(anyCollection(), any())).thenAnswer(inv -> {
+            TreeMap<LocalDate, BigDecimal> closes = new TreeMap<>(Map.of(inv.<LocalDate>getArgument(1).minusDays(1), PREV_CLOSE));
+            return inv.<Collection<StrategyTicker>>getArgument(0).stream().collect(Collectors.toMap(t -> t, _ -> new SplitProbe(closes, closes)));
+        });
         when(marketData.confirmedBars(anyCollection(), any())).thenAnswer(inv ->
                 each(inv.getArgument(0), _ -> new BrokerCandle(today, CLOSE, CLOSE, CLOSE, CLOSE, 1000)));
 
@@ -259,7 +266,8 @@ class TradingBatchRestartIT {
     }
 
     private void sessionOn(LocalDate tradeDate, Instant closeAt) {
-        doAnswer(inv -> tradeDate.equals(inv.getArgument(0))
+        // 지난 날은 모두 개장일이다 — 분할 검사가 최근 세션을 센다
+        doAnswer(inv -> tradeDate.equals(inv.getArgument(0)) || inv.<LocalDate>getArgument(0).isBefore(today)
                 ? Optional.of(new MarketSessionTimes(closeAt.minus(Duration.ofMinutes(390)), closeAt))
                 : Optional.empty()).when(calendar).findSession(any());
     }

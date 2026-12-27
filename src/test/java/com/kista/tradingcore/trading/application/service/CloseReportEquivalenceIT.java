@@ -19,6 +19,7 @@ import com.kista.tradingcore.broker.domain.model.DailyCandleQuery;
 import com.kista.tradingcore.broker.domain.model.Execution;
 import com.kista.tradingcore.broker.domain.model.OrderInstruction;
 import com.kista.tradingcore.broker.domain.model.OrderResult;
+import com.kista.tradingcore.broker.domain.model.SplitProbe;
 import com.kista.tradingcore.calendar.application.port.output.MarketCalendarPort;
 import com.kista.tradingcore.calendar.domain.model.MarketSessionTimes;
 import com.kista.tradingcore.privacy.application.port.output.PrivacyTradePort;
@@ -73,6 +74,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
+import java.util.TreeMap;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CopyOnWriteArrayList;
@@ -83,6 +85,7 @@ import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.Function;
 import java.util.function.Supplier;
+import java.util.stream.Collectors;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -181,6 +184,11 @@ class CloseReportEquivalenceIT {
         when(marketData.closesOn(anyCollection(), any())).thenAnswer(inv -> priceMap(inv.getArgument(0), PREV_CLOSE));
         when(marketData.latestCloses(anyCollection())).thenAnswer(inv -> priceMap(inv.getArgument(0), PREV_CLOSE));
         when(marketData.requireConfirmedClose(any(), any())).thenReturn(CLOSE);
+        // 분할 검사 — 어제 세션의 원주가와 조정가가 같다(분할 없음)
+        when(marketData.probeSplits(anyCollection(), any())).thenAnswer(inv -> {
+            TreeMap<LocalDate, BigDecimal> closes = new TreeMap<>(Map.of(inv.<LocalDate>getArgument(1).minusDays(1), PREV_CLOSE));
+            return inv.<Collection<StrategyTicker>>getArgument(0).stream().collect(Collectors.toMap(t -> t, _ -> new SplitProbe(closes, closes)));
+        });
         // DCA 규칙 지표용 일봉 — 직전 US 세션(오늘 - 2일)으로 끝나는 연속 봉
         when(marketData.dailyCandles(any(), any())).thenAnswer(inv -> {
             DailyCandleQuery query = inv.getArgument(1);

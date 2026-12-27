@@ -3,9 +3,12 @@ package com.kista.tradingcore.trading.application.service;
 import com.kista.shared.kernel.StrategyTicker;
 import com.kista.shared.platform.time.TimeZones;
 import com.kista.tradingcore.broker.adapter.out.marketdata.MarketDataClient;
+import com.kista.tradingcore.broker.domain.model.PriceSnapshot;
 import com.kista.tradingcore.broker.domain.model.SplitProbe;
 import com.kista.tradingcore.calendar.application.port.output.MarketCalendarPort;
 import com.kista.tradingcore.calendar.application.service.SessionTradeDates;
+import com.kista.tradingcore.privacy.application.port.output.PrivacyTradePort;
+import com.kista.tradingcore.privacy.domain.model.PrivacyTradeBase;
 import com.kista.tradingcore.trading.adapter.out.persistence.StockSplitStore;
 import com.kista.tradingcore.trading.application.event.TradingErrorEvent;
 import com.kista.tradingcore.trading.application.service.support.TradingBatchGuard;
@@ -20,6 +23,7 @@ import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Component;
 
 import java.math.BigDecimal;
+import java.math.RoundingMode;
 import java.time.Clock;
 import java.time.LocalDate;
 import java.time.ZonedDateTime;
@@ -43,10 +47,20 @@ public class SplitGuard {
     private static final String PENDING_MESSAGE = "주식분할 반영 전이라 주문을 내지 않았습니다.";
     private static final String UNVERIFIED_MESSAGE = "주식분할 여부를 확인하지 못해 주문을 내지 않았습니다. 관리자가 확인 중입니다.";
 
+    // 증권사 현재가 ÷ 전일 종가가 이 범위를 벗어나면 분할로 본다. 과거 비분할 일의 범위는 0.609~1.589였다
+    private static final BigDecimal ABNORMAL_BELOW = new BigDecimal("0.55");
+    private static final BigDecimal ABNORMAL_ABOVE = new BigDecimal("1.75");
+    // 막지는 않지만 위 기준을 조정할 근거로 로그에 남기는 구간의 안쪽 경계
+    private static final BigDecimal NEAR_BELOW = new BigDecimal("0.65");
+    private static final BigDecimal NEAR_ABOVE = new BigDecimal("1.50");
+    private static final int BASE_LOOKBACK_DAYS = 30; // 분할 전 마지막 PRIVACY 기준표를 찾는 달력일 범위
+    private static final int PRICE_RATIO_SCALE = 4; // 알림·로그에 적는 비율의 소수 자릿수
+
     private final StockSplitStore splitStore;             // 분할과 전략별 반영 기록
     private final MarketDataClient marketData;            // 분할 조정 검사용 종가와 비율 보정
     private final MarketCalendarPort calendar;            // KST 거래일 ↔ 미국 세션일
     private final SplitTimes times;                       // 분할 발효 시각
+    private final PrivacyTradePort privacyTradePort;      // 분할 전 마지막 PRIVACY 기준표
     private final TradingBatchGuard batchGuard;           // 사용자 알림
     private final ApplicationEventPublisher eventPublisher; // 관리자 알림
     private final Clock clock;                            // 발효 판정 기준 시각
@@ -101,6 +115,96 @@ public class SplitGuard {
         excluded.forEach(ctx -> batchGuard.notifySkipped(ctx,
                 pending.contains(ctx.strategy().id()) ? PENDING_MESSAGE : UNVERIFIED_MESSAGE));
         return split.get(false);
+    }
+
+    // 증권사 현재가가 전일 종가와 크게 다르면 비율 미정 분할로 등록하고 그 종목의 전략을 모두 뺀다 — 공시와 공용 시세가 함께 틀린 경우를 잡는다
+    // 현재가가 없거나 전일 종가를 현재가로 대체한 종목은 판정하지 않는다(기존 처리에 맡긴다)
+    List<BatchContext> excludeAbnormalPrices(List<BatchContext> contexts, TradingPriceFetcher.PriceContext prices, LocalDate tradeDate) {
+        Set<StrategyTicker> blocked = EnumSet.noneOf(StrategyTicker.class);
+        for (BatchContext ctx : contexts) {
+            StrategyTicker ticker = ctx.strategy().ticker();
+            PriceSnapshot price = prices.startPriceSnapshots().get(PriceKey.of(ctx));
+            if (price == null || blocked.contains(ticker) || prices.substitutedPrevCloses().contains(ticker)) continue;
+            try {
+                if (isOutside(price, ABNORMAL_BELOW, ABNORMAL_ABOVE)) {
+                    if (isDismissed(ticker, tradeDate)) {
+                        log.warn("[accountId={}] {} 현재가 ÷ 전일 종가 {} — 비율 미정으로 해제한 분할이라 통과시킵니다(거래일 {})",
+                                ctx.account().id(), ticker, priceRatio(price), tradeDate);
+                        continue;
+                    }
+                    blocked.add(ticker); // 기록에 실패해도 막는다
+                    registerAbnormalPrice(ticker, price, tradeDate);
+                } else if (!isInside(price, NEAR_BELOW, NEAR_ABOVE)) {
+                    log.warn("[accountId={}] {} 현재가 ÷ 전일 종가 {} — 분할 기준에 가깝습니다(거래일 {})",
+                            ctx.account().id(), ticker, priceRatio(price), tradeDate);
+                }
+            } catch (RuntimeException e) {
+                blocked.add(ticker);
+                alertFailure(ticker + " 현재가 검사 실패", tradeDate, e);
+            }
+        }
+        return exclude(contexts, blocked, Set.of(), tradeDate, "현재가 검사");
+    }
+
+    // 이번 세션의 분할을 관리자가 비율 미정으로 해제했는지 — 실제 가격 변동으로 확인한 것이다. 비율이 있으면 실제 분할을 잘못 해제했을 수 있어 해당하지 않는다
+    private boolean isDismissed(StrategyTicker ticker, LocalDate tradeDate) {
+        LocalDate session = calendar.usSessionDateOf(tradeDate);
+        return splitStore.findByTickersSince(List.of(ticker), session).stream()
+                .anyMatch(split -> split.status() == StockSplitStatus.DISMISSED && split.ratio() == null && split.exDate().equals(session));
+    }
+
+    private void registerAbnormalPrice(StrategyTicker ticker, PriceSnapshot price, LocalDate tradeDate) {
+        // 조정 전 전일 종가가 캐시에 남지 않게 비운다. 이번 배치가 걸어 둔 보정은 근거가 있으므로 풀지 않는다
+        if (!overridden.containsKey(ticker)) clearOverride(ticker);
+        registerDetected(ticker, calendar.usSessionDateOf(tradeDate), StockSplitSource.BROKER_PRICE,
+                "현재가÷전일 종가 " + priceRatio(price), tradeDate);
+    }
+
+    // 현재가 ÷ 전일 종가가 below 미만이거나 above 초과 — 나누지 않고 곱해 비교한다
+    private static boolean isOutside(PriceSnapshot price, BigDecimal below, BigDecimal above) {
+        return price.current().compareTo(price.prevClose().multiply(below)) < 0 || price.current().compareTo(price.prevClose().multiply(above)) > 0;
+    }
+
+    // 현재가 ÷ 전일 종가가 below 초과, above 미만
+    private static boolean isInside(PriceSnapshot price, BigDecimal below, BigDecimal above) {
+        return price.current().compareTo(price.prevClose().multiply(below)) > 0 && price.current().compareTo(price.prevClose().multiply(above)) < 0;
+    }
+
+    private static String priceRatio(PriceSnapshot price) {
+        return price.current().divide(price.prevClose(), PRICE_RATIO_SCALE, RoundingMode.HALF_UP).toPlainString();
+    }
+
+    // 최근 분할이 있으면 기준표가 분할 뒤 값인지 본다. 어긋나거나 판정할 수 없으면 null — 신규 PRIVACY 주문만 막힌다
+    // prevClose: 기준표 종목의 실제 전일 종가(현재가로 대체한 값이면 null)
+    @Nullable PrivacyTradeBase screenPrivacyBase(@Nullable PrivacyTradeBase base, LocalDate tradeDate, @Nullable BigDecimal prevClose) {
+        if (base == null || base.trades().isEmpty()) return base; // 주문이 없는 표로는 신규 주문이 생기지 않는다
+        StrategyTicker ticker = base.trades().getFirst().ticker();
+        try {
+            StockSplit split = recentSplit(ticker, tradeDate).orElse(null);
+            if (split == null) return base;
+            String reason;
+            if (split.ratio() == null) {
+                reason = "분할 비율이 정해지지 않아 기준표가 분할 뒤 값인지 확인할 수 없습니다. 비율을 확정하세요";
+            } else if (prevClose == null) {
+                reason = "전일 종가가 없어 기준표가 분할 뒤 값인지 확인할 수 없습니다";
+            } else if (PrivacySplitBasisCheck.matches(base, lastBaseBefore(split), prevClose, split.ratio())) {
+                return base;
+            } else {
+                reason = "기준표가 분할 전 값일 수 있습니다. 맞는 표일 수도 있으니 주문 가격·평단·보유를 확인하고, 분할 전 값일 때만 고치세요";
+            }
+            log.warn("[주식분할] {} PRIVACY 기준표 차단 — 거래일 {}: {}", ticker, tradeDate, reason);
+            alertAdmin("[PRIVACY 기준표 분할 확인] 거래일 " + tradeDate + " " + ticker + " 분할일 " + split.exDate() + " — " + reason + ". 신규 PRIVACY 주문을 만들지 않습니다");
+        } catch (RuntimeException e) {
+            alertFailure(ticker + " PRIVACY 기준표 검사 실패", tradeDate, e);
+        }
+        return null;
+    }
+
+    // 분할 첫 거래일 전 BASE_LOOKBACK_DAYS일 안의 마지막 기준표 — 없으면 null
+    private @Nullable PrivacyTradeBase lastBaseBefore(StockSplit split) {
+        LocalDate firstTradeDate = times.firstTradeDate(split.exDate());
+        return privacyTradePort.findTradesBetween(firstTradeDate.minusDays(BASE_LOOKBACK_DAYS), firstTradeDate.minusDays(1)).entrySet().stream()
+                .max(Map.Entry.comparingByKey()).map(Map.Entry::getValue).orElse(null);
     }
 
     // 판정과 보정만 하고 제외하지 않는다. 실패는 알리고 넘어간다
@@ -200,7 +304,8 @@ public class SplitGuard {
                     case SplitPriceCheck.Unknown unknown -> {
                         clearOverride(ticker); // 이상이 보인 캐시와 반쪽 보정을 버린다
                         blocked.add(ticker);
-                        registerUnknown(ticker, unknown, tradeDate);
+                        registerDetected(ticker, unknown.exDate(), StockSplitSource.PRICE_CHECK,
+                                "원주가÷조정가 " + unknown.observedRatio().toPlainString(), tradeDate);
                     }
                     case SplitPriceCheck.NoData _ -> {
                         unread.add(ticker);
@@ -223,23 +328,25 @@ public class SplitGuard {
         return blocked;
     }
 
-    // 설명되지 않는 비율을 분할로 등록하고 대기 기록을 만든다. 비율은 관측값에 센트 반올림이 섞여 미정으로 두고 관리자가 확정한다
-    private void registerUnknown(StrategyTicker ticker, SplitPriceCheck.Unknown unknown, LocalDate tradeDate) {
-        splitStore.insertIfAbsent(new StockSplit(null, ticker, unknown.exDate(), null,
-                StockSplitSource.PRICE_CHECK, null, StockSplitStatus.DETECTED));
+    // 분할로 등록하고 대기 기록을 만든다. 비율은 관측값에 센트 반올림이나 장중 등락이 섞여 미정으로 두고 관리자가 확정한다
+    private void registerDetected(StrategyTicker ticker, LocalDate exDate, StockSplitSource source, String observed, LocalDate tradeDate) {
+        boolean created = splitStore.insertIfAbsent(new StockSplit(null, ticker, exDate, null, source, null, StockSplitStatus.DETECTED));
         // 이미 있던 행(동시 배치·등록·해제)일 수 있어 저장된 값을 다시 읽는다
-        StockSplit stored = splitStore.findByTickersSince(List.of(ticker), unknown.exDate()).stream()
-                .filter(split -> split.exDate().equals(unknown.exDate())).findFirst()
+        StockSplit stored = splitStore.findByTickersSince(List.of(ticker), exDate).stream()
+                .filter(split -> split.exDate().equals(exDate)).findFirst()
                 .orElseThrow(() -> new IllegalStateException("등록한 주식분할을 다시 읽지 못했습니다."));
-        String detail = "거래일 " + tradeDate + " " + ticker + " 분할일 " + unknown.exDate()
-                + ", 관측 비율(원주가÷조정가) " + unknown.observedRatio().toPlainString();
+        String detail = "거래일 " + tradeDate + " " + ticker + " 분할일 " + exDate + ", 관측 비율(" + observed + ")";
         if (stored.status() == StockSplitStatus.DISMISSED) {
-            // 해제한 분할의 비율로 설명되지 않는다 — 해제 기록은 그대로 두고 배치마다 막는다
-            alertAdmin("[주식분할 비율 확인] " + detail + " — 해제한 분할과 비율이 달라 이 종목의 주문을 막습니다. 그 분할의 날짜와 비율을 바로잡으면 풀립니다");
+            // 해제한 분할로 설명되지 않는다 — 해제 기록은 그대로 두고 배치마다 막는다
+            alertAdmin("[주식분할 비율 확인] " + detail + " — 해제한 분할로 설명되지 않아 이 종목의 주문을 막습니다. 실제 분할일 때만 그 분할의 날짜와 비율을 바로잡으세요. 전략마다 분할 반영까지 마쳐야 주문이 다시 나갑니다");
             return;
         }
         ensurePending(stored);
-        alertAdmin("[주식분할 감지] " + detail + " — 등록된 분할로 설명되지 않아 이 종목의 주문을 막습니다. 날짜와 비율을 확인하세요");
+        // 현재가만 보고 감지한 것은 급등락일 수 있다
+        String realMove = source == StockSplitSource.BROKER_PRICE && stored.ratio() == null ? ". 실제 가격 변동이면 이 분할을 해제하세요" : "";
+        alertAdmin("[주식분할 감지] " + detail + (created
+                ? " — 등록된 분할로 설명되지 않아 이 종목의 주문을 막습니다. 날짜와 비율을 확인하세요"
+                : " — 이미 등록된 분할과 시세의 기준이 달라 이 종목의 주문을 막습니다. 등록한 비율과 시세를 확인하세요") + realMove);
     }
 
     private void clearOverride(StrategyTicker ticker) {
