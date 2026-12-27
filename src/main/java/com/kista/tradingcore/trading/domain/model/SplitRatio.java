@@ -11,7 +11,14 @@ public record SplitRatio(
     // 나눗셈 중간 자릿수
     private static final int DIVIDE_SCALE = 10;
 
+    // DB 컬럼 numeric(12,4)의 소수 자릿수
+    private static final int MAX_SCALE = 4;
+
     public SplitRatio {
+        // 조용한 반올림으로 다시 읽을 수 없는 비율이 저장되지 않게 거절한다
+        if (from.stripTrailingZeros().scale() > MAX_SCALE || to.stripTrailingZeros().scale() > MAX_SCALE) {
+            throw new IllegalArgumentException("분할 비율은 소수 넷째 자리까지만 입력할 수 있습니다.");
+        }
         if (from.signum() <= 0 || to.signum() <= 0 || from.compareTo(to) == 0) {
             throw new IllegalArgumentException("분할 비율은 서로 다른 양수여야 합니다.");
         }

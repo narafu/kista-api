@@ -105,6 +105,14 @@ class SplitConversionTest {
     }
 
     @Test
+    void 비율은_소수_넷째_자리까지다() {
+        assertThatIllegalArgumentException().isThrownBy(() -> ratio("1", "1.00004"));
+        assertThatIllegalArgumentException().isThrownBy(() -> ratio("1.00004", "2"));
+        assertValue(ratio("1", "1.2345").to(), "1.2345");
+        assertValue(ratio("1", "1.50000").to(), "1.5");
+    }
+
+    @Test
     void 비율은_양수이고_서로_달라야_한다() {
         assertThatIllegalArgumentException().isThrownBy(() -> ratio("0", "1"));
         assertThatIllegalArgumentException().isThrownBy(() -> ratio("1", "-2"));
