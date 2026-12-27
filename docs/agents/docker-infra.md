@@ -192,7 +192,7 @@ admin "$API/api/admin/stock-splits"
 admin -X PATCH "$API/api/admin/stock-splits/$SPLIT" -d '{"exDate":"<분할일>","fromQuantity":1,"toQuantity":2}'
 admin -X POST "$API/api/admin/stock-splits" -d '{"ticker":"<종목>","exDate":"<분할일>","fromQuantity":1,"toQuantity":2}'
 ```
-- 분할이 아니면 해제한다. 현재가만 보고 감지한 급등락은 **비율을 확정하지 말고 그대로** 해제한다. 비율이 있는 채 해제하면 실제 분할을 잘못 해제했을 수 있어, 현재가가 분할처럼 움직인 동안 계속 막는다.
+- 분할이 아니면 해제한다. 현재가만 보고 감지한 급등락은 **비율을 확정하지 말고 그대로** 해제한다. **실제 분할은 해제하지 않는다.** 해제하면 대부분 막히지 않아 환산하지 않은 원장으로 주문이 나갈 수 있다. 비율이 있는 채 해제한 분할은 분할일 당일 현재가가 전일 종가의 0.55배 미만이거나 1.75배를 넘을 때만 막히고, 전일 종가가 이미 분할 뒤 값으로 조정됐으면 2:1도 통과한다. 잘못 해제했으면 그 종목의 전략을 먼저 일시정지하고, 위 PATCH로 날짜와 비율을 다시 확정한 뒤 2단계부터 한다. 이미 나간 주문이 있으면 증권사 보유와 원장을 비교한다.
 ```bash
 admin -X PATCH "$API/api/admin/stock-splits/$SPLIT/dismiss"   # status가 DISMISSED, pendingCount는 0
 ```
