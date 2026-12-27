@@ -69,7 +69,9 @@ final class CapitalLedgerTimeline {
 
     // 개장 시가 기준 장부 실현손익 — 개장 프리미엄 D(= 개장 평가 − 개장 장부가, 승계 보유분의 시가−평단 차)를 매도 비율만큼 줄이며 스냅샷을 재생한다.
     // 실현 = 마지막 장부가 + 남은 D + 주식 인출로 빠진 D − 개장 평가 − 전체 원금 증감 (주식 인출은 평단 원가로 원금을 줄이므로 손익이 생기지 않는다)
-    static BigDecimal openBasisRealized(BigDecimal openAmount, List<CyclePosition> rawRows, List<CycleCapitalEvent> cycleEvents) {
+    // 분할 환산 행(conversionPositionIds)은 수량 기준만 바뀐 것이라 줄어든 보유를 매도로 세지 않는다
+    static BigDecimal openBasisRealized(BigDecimal openAmount, List<CyclePosition> rawRows, List<CycleCapitalEvent> cycleEvents,
+                                        Set<UUID> conversionPositionIds) {
         CyclePosition firstRaw = rawRows.getFirst();
         BigDecimal firstRowPrincipal = cycleEvents.stream()
                 .filter(e -> e.cyclePositionId().equals(firstRaw.id()))
@@ -85,6 +87,7 @@ final class CapitalLedgerTimeline {
         BigDecimal withdrawnPremium = BigDecimal.ZERO;
         BigDecimal prevHoldings = timeline.getFirst().holdings();
         // ponytail: 스냅샷 순증감만 본다 — 같은 날 매수·매도가 함께 체결되면 순증감으로 근사. 개선 = orders의 일별 SELL 체결 재생
+        // ponytail: 분할로 사라진 끝수(1주 미만)의 프리미엄은 남은 보유에 붙는다 — 그 주식을 팔 때 맞춰진다. 개선 = 분할 비율로 끝수 몫을 떼어 낸다
         for (CyclePosition p : timeline.subList(1, timeline.size())) {
             BigDecimal holdings = p.holdings();
             boolean shareWithdrawal = shareWithdrawalSteps.contains(stepKey(p.id(), p.createdAt()))
@@ -95,7 +98,7 @@ final class CapitalLedgerTimeline {
                 premium = kept;
             } else if (holdings.signum() == 0 || prevHoldings.signum() == 0) {
                 premium = BigDecimal.ZERO; // 전량 매도·무보유에서 재진입 — 승계 프리미엄 소멸
-            } else if (holdings.compareTo(prevHoldings) < 0) {
+            } else if (holdings.compareTo(prevHoldings) < 0 && !conversionPositionIds.contains(p.id())) {
                 premium = premium.multiply(holdings).divide(prevHoldings, 10, RoundingMode.HALF_UP); // 평균원가법 — 매도분만큼 프리미엄 실현
             }
             prevHoldings = holdings;

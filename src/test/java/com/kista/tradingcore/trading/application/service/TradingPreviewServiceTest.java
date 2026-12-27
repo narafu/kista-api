@@ -1074,6 +1074,15 @@ class TradingPreviewServiceTest {
     }
 
     @Test
+    void 정지한_전략도_분할_대기면_SPLIT_PENDING이다() {
+        givenSplitPending();
+        Strategy paused = aStrategy().id(STRATEGY.id()).accountId(ACCOUNT.id()).status(StrategyStatus.PAUSED).build();
+        when(strategyStore.findByIdOrThrow(STRATEGY.id())).thenReturn(paused);
+
+        assertThat(service.preview(STRATEGY.id(), ACCOUNT.userId()).skipReason()).isEqualTo(SkipReason.SPLIT_PENDING);
+    }
+
+    @Test
     void 종료된_사이클은_분할_대기여도_CYCLE_ENDED다() {
         givenSplitPending();
         givenCycle(aStrategyCycle().strategyId(STRATEGY.id())

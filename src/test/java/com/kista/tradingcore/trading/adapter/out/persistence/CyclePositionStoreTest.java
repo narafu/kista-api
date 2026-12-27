@@ -588,5 +588,7 @@ class CyclePositionStoreTest extends DataJpaTestBase {
             assertThat(history).extracting(CyclePositionHistoryEntry::id, CyclePositionHistoryEntry::splitConversion)
                     .containsExactly(tuple(cashInLieu, false), tuple(conversion, true), tuple(before, false));
         }
+        assertThat(cyclePositionStore.findSplitConversionIds(Set.of(cycleId))).containsExactly(conversion);
+        assertThat(cyclePositionStore.findSplitConversionIds(Set.of(UUID.randomUUID()))).isEmpty();
     }
 }

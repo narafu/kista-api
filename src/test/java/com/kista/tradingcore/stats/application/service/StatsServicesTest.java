@@ -1154,6 +1154,30 @@ class StatsServicesTest {
         assertThat(privacy.unrealizedPnl()).isEqualByComparingTo("20.00");
     }
 
+    // 병합 환산 행은 매도가 아니다 — 개장 100주(평단 10, 종가 12)를 50주로 환산하고 끝수 대금 15를 받았다
+    @Test
+    void summary_분할_환산은_실현이_아니고_끝수_대금은_실현이다() {
+        stubUserWith(VR_STRATEGY);
+        StrategyCycle active = cycleWithOpen(VR_STRATEGY.id(), "1200", "1200", null);
+        when(strategyCyclePort.findByStrategyIds(any())).thenReturn(List.of(active));
+        CyclePosition converted = pos(active.id(), "0", "24", "20", 50, "2026-01-02T03:00:00Z");
+        stubPositions(
+                pos(active.id(), "0", "12", "10", 100, "2026-01-01T03:00:00Z"),
+                converted,
+                pos(active.id(), "15", "24", "20", 50, "2026-01-03T03:00:00Z"));
+        when(cyclePositionPort.findSplitConversionIds(Set.of(active.id()))).thenReturn(Set.of(converted.id()));
+
+        StatsSummary summary = statsService.getSummary(USER_ID, Currency.USD);
+        List<EquityPoint> points = statsService.getEquityCurve(USER_ID, Currency.USD, null, null, null).points();
+
+        assertThat(summary.totalRealizedPnl()).isEqualByComparingTo("15.00");
+        assertThat(summary.totalUnrealizedPnl()).isEqualByComparingTo("0.00");
+        assertThat(summary.activePrincipal()).isEqualByComparingTo("1200.00");
+        // 곡선은 환산일에 그대로고 끝수 대금만큼만 오른다(원금 불변)
+        assertThat(points).extracting(p -> p.totalAsset().intValueExact()).containsExactly(1200, 1200, 1215);
+        assertThat(points).extracting(p -> p.principal().intValueExact()).containsOnly(1200);
+    }
+
     @Test
     void summary_activeRealized_keepsWinRateAvgReturnAndCyclePerformanceDefinitions() {
         stubUserWithStrategy();

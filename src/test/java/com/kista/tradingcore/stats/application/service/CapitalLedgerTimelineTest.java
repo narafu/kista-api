@@ -8,6 +8,7 @@ import java.math.BigDecimal;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.util.List;
+import java.util.Set;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -108,7 +109,7 @@ class CapitalLedgerTimelineTest {
     void openBasisRealized_vrRollover_onlySoldPart() {
         var first = pos(UUID.randomUUID(), "2026-06-10T00:00:00Z", 5000, 50, 100L);
         var last = pos(UUID.randomUUID(), "2026-06-20T00:00:00Z", 6200, 40, 100L);
-        assertThat(CapitalLedgerTimeline.openBasisRealized(bd(10000), List.of(first, last), List.of())).isEqualByComparingTo("200");
+        assertThat(CapitalLedgerTimeline.openBasisRealized(bd(10000), List.of(first, last), List.of(), Set.of())).isEqualByComparingTo("200");
     }
 
     @Test
@@ -118,7 +119,7 @@ class CapitalLedgerTimelineTest {
         var soldOut = pos(UUID.randomUUID(), "2026-06-11T00:00:00Z", 800, 0, null);
         var rebought = pos(UUID.randomUUID(), "2026-06-12T00:00:00Z", 590, 3, 70L);
         // 실현 = 10 × (70 − 62) = 80, 재매수분 원가는 체결가 그대로
-        assertThat(CapitalLedgerTimeline.openBasisRealized(bd(720), List.of(open, soldOut, rebought), List.of())).isEqualByComparingTo("80");
+        assertThat(CapitalLedgerTimeline.openBasisRealized(bd(720), List.of(open, soldOut, rebought), List.of(), Set.of())).isEqualByComparingTo("80");
     }
 
     @Test
@@ -126,7 +127,7 @@ class CapitalLedgerTimelineTest {
         // 보유 0 개장인데 개장 평가(1,000)와 첫 행 예수금(900)이 어긋난 경우 — 차이는 승계 보유분 프리미엄이 아니므로 매수 후 이어지지 않는다
         var open = pos(UUID.randomUUID(), "2026-06-10T00:00:00Z", 900, 0, null);
         var bought = pos(UUID.randomUUID(), "2026-06-11T00:00:00Z", 600, 3, 100L);
-        assertThat(CapitalLedgerTimeline.openBasisRealized(bd(1000), List.of(open, bought), List.of())).isEqualByComparingTo("-100");
+        assertThat(CapitalLedgerTimeline.openBasisRealized(bd(1000), List.of(open, bought), List.of(), Set.of())).isEqualByComparingTo("-100");
     }
 
     @Test
@@ -136,7 +137,7 @@ class CapitalLedgerTimelineTest {
         var last = pos(UUID.randomUUID(), "2026-06-20T00:00:00Z", 12600, 30, 100L);
         var events = List.of(ev(f, "2026-06-10T01:00:00Z", 5000, 0, 5000));
         // 개장 평가 10,000(원본 행 장부 10,000) — 이력 5,000 제외
-        assertThat(CapitalLedgerTimeline.openBasisRealized(bd(10000), List.of(first, last), events)).isEqualByComparingTo("600");
+        assertThat(CapitalLedgerTimeline.openBasisRealized(bd(10000), List.of(first, last), events, Set.of())).isEqualByComparingTo("600");
     }
 
     @Test
@@ -145,7 +146,7 @@ class CapitalLedgerTimelineTest {
         UUID r = UUID.randomUUID();
         var row = pos(r, "2026-06-10T00:00:00Z", 100, 6, 50L);
         var events = List.of(ev(r, "2026-06-11T01:00:00Z", 0, -4, -200));
-        assertThat(CapitalLedgerTimeline.openBasisRealized(bd(720), List.of(row), events)).isEqualByComparingTo("0");
+        assertThat(CapitalLedgerTimeline.openBasisRealized(bd(720), List.of(row), events, Set.of())).isEqualByComparingTo("0");
     }
 
     @Test
@@ -153,7 +154,7 @@ class CapitalLedgerTimelineTest {
         UUID r = UUID.randomUUID();
         var row = pos(r, "2026-06-10T00:00:00Z", 100, 0, null);
         var events = List.of(ev(r, "2026-06-11T01:00:00Z", 0, -10, -500));
-        assertThat(CapitalLedgerTimeline.openBasisRealized(bd(720), List.of(row), events)).isEqualByComparingTo("0");
+        assertThat(CapitalLedgerTimeline.openBasisRealized(bd(720), List.of(row), events, Set.of())).isEqualByComparingTo("0");
     }
 
     @Test
@@ -164,6 +165,55 @@ class CapitalLedgerTimelineTest {
         var sold = pos(UUID.randomUUID(), "2026-06-12T00:00:00Z", 310, 3, 50L);
         var events = List.of(ev(r, "2026-06-11T01:00:00Z", 0, -4, -200));
         // 실현 = 3 × (70 − 62) = 24
-        assertThat(CapitalLedgerTimeline.openBasisRealized(bd(720), List.of(open, sold), events)).isEqualByComparingTo("24");
+        assertThat(CapitalLedgerTimeline.openBasisRealized(bd(720), List.of(open, sold), events, Set.of())).isEqualByComparingTo("24");
+    }
+
+    // ── 주식분할 환산 ─────────────────────────────
+
+    // 개장: 100주, 평단 10, 종가 12 → 평가 1,200, D = 200
+    private static final CyclePosition BEFORE_MERGE = pos(UUID.randomUUID(), "2026-06-10T00:00:00Z", 0, 100, 10L);
+
+    private static BigDecimal realizedAfterMerge(UUID conversionId, List<CyclePosition> rows, List<CycleCapitalEvent> events) {
+        return CapitalLedgerTimeline.openBasisRealized(bd(1200), rows, events, Set.of(conversionId));
+    }
+
+    @Test
+    void 병합_환산은_실현손익을_만들지_않는다() {
+        var converted = pos(UUID.randomUUID(), "2026-06-11T00:00:00Z", 0, 50, 20L);
+        assertThat(realizedAfterMerge(converted.id(), List.of(BEFORE_MERGE, converted), List.of())).isEqualByComparingTo("0");
+    }
+
+    @Test
+    void 환산_뒤_절반을_팔면_프리미엄_절반만_실현한다() {
+        var converted = pos(UUID.randomUUID(), "2026-06-11T00:00:00Z", 0, 50, 20L);
+        var sold = pos(UUID.randomUUID(), "2026-06-12T00:00:00Z", 700, 25, 20L);
+        // 개장 시가 12는 환산 뒤 24 → 실현 = 25 × (28 − 24)
+        assertThat(realizedAfterMerge(converted.id(), List.of(BEFORE_MERGE, converted, sold), List.of())).isEqualByComparingTo("100");
+    }
+
+    @Test
+    void 환산_뒤_주식_인출도_이중_계산하지_않는다() {
+        // 환산 행에 인출 이력이 붙는다 — 50주 중 20주를 평단 원가(400)로 인출, 매매 없음
+        UUID id = UUID.randomUUID();
+        var converted = pos(id, "2026-06-11T00:00:00Z", 0, 30, 20L);
+        var withdrawal = List.of(ev(id, "2026-06-11T05:00:00Z", 0, -20, -400));
+        assertThat(realizedAfterMerge(id, List.of(BEFORE_MERGE, converted), withdrawal)).isEqualByComparingTo("0");
+        // 이어서 15주를 28에 매도 → 실현 = 15 × (28 − 24)
+        var sold = pos(UUID.randomUUID(), "2026-06-12T00:00:00Z", 420, 15, 20L);
+        assertThat(realizedAfterMerge(id, List.of(BEFORE_MERGE, converted, sold), withdrawal)).isEqualByComparingTo("60");
+    }
+
+    @Test
+    void 끝수_대금은_원금이_아니라_실현손익이다() {
+        var converted = pos(UUID.randomUUID(), "2026-06-11T00:00:00Z", 0, 50, 20L);
+        var cashInLieu = pos(UUID.randomUUID(), "2026-06-12T00:00:00Z", 15, 50, 20L);
+        assertThat(realizedAfterMerge(converted.id(), List.of(BEFORE_MERGE, converted, cashInLieu), List.of())).isEqualByComparingTo("15");
+    }
+
+    @Test
+    void 병합으로_보유가_0이_되면_프리미엄도_남지_않는다() {
+        // 100주가 1주 미만이 돼 개장 평가와 같은 1,200을 현금으로 받았다 — 손익 0
+        var converted = pos(UUID.randomUUID(), "2026-06-11T00:00:00Z", 1200, 0, null);
+        assertThat(realizedAfterMerge(converted.id(), List.of(BEFORE_MERGE, converted), List.of())).isEqualByComparingTo("0");
     }
 }

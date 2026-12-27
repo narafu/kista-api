@@ -122,7 +122,7 @@ public class CyclePositionStore implements CyclePositionPort {
         Strategy strategy = strategyStore.findById(strategyId).orElse(null);
         List<CyclePositionEntity> entities = positionRepo.findByStrategyIdWithCursor(strategyId, q.from(), q.toExclusive(),
                 q.afterCreatedAt(), q.afterId(), PageRequest.of(0, q.limit()));
-        Set<UUID> conversionIds = conversionPositionIds(cycleIdsOf(entities));
+        Set<UUID> conversionIds = findSplitConversionIds(cycleIdsOf(entities));
         return entities.stream().map(e -> toEntry(e, strategy, conversionIds)).toList();
     }
 
@@ -159,7 +159,7 @@ public class CyclePositionStore implements CyclePositionPort {
     // 포지션 목록 → 히스토리 entry 목록 (전략 맵 1회 구성 후 일괄 변환)
     private List<CyclePositionHistoryEntry> toEntries(List<CyclePositionEntity> entities) {
         Map<UUID, Strategy> strategyMap = buildStrategyMapFromPositions(entities);
-        Set<UUID> conversionIds = conversionPositionIds(cycleIdsOf(entities));
+        Set<UUID> conversionIds = findSplitConversionIds(cycleIdsOf(entities));
         return entities.stream().map(e -> toEntry(e, strategyMap.get(e.getStrategyCycleId()), conversionIds)).toList();
     }
 
@@ -170,7 +170,8 @@ public class CyclePositionStore implements CyclePositionPort {
     }
 
     // 분할 반영이 추가한 포지션 행 id — 끝수 대금 행은 적용 기록이 가리키지 않아 빠진다
-    private Set<UUID> conversionPositionIds(Set<UUID> cycleIds) {
+    @Override
+    public Set<UUID> findSplitConversionIds(Set<UUID> cycleIds) {
         if (cycleIds.isEmpty()) return Set.of();
         return Set.copyOf(splitApplicationRepo.findConversionPositionIds(cycleIds));
     }

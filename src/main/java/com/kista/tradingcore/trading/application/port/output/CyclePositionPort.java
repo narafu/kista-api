@@ -21,6 +21,9 @@ public interface CyclePositionPort {
     // 사이클 ID 목록 스코프 범위 조회 (통계 equity curve type 필터용 — 이미 알고 있는 cycleIds로 DB 조회 자체를 좁힘) — created_at 오름차순
     List<CyclePosition> findByCycleIdsAndRange(Set<UUID> cycleIds, Instant from, Instant to);
 
+    // 여러 사이클의 분할 환산 행 id — 끝수 대금만 더한 행은 들어가지 않는다 (통계가 보유 변화를 매도로 세지 않는 데 쓴다)
+    Set<UUID> findSplitConversionIds(Set<UUID> cycleIds);
+
     // 개별 전략 스코프 월별 수익률 계산용 — created_at 오름차순
     List<CyclePosition> findByStrategyAndRange(UUID strategyId, Instant from, Instant to);
 

@@ -500,6 +500,18 @@ class InvestmentIndexCalculatorTest {
         assertThat(pointOn(result, FEBRUARY_1).periodReturn()).isEqualByComparingTo("0.1");
     }
 
+    @Test
+    void 환산한_날의_수익률은_0이다() {
+        StrategyCycle cycle = activeCycle(UUID.randomUUID(), "1200", JANUARY_1);
+
+        List<InvestmentPoint> result = calculate(List.of(cycle),
+                List.of(position(cycle, JANUARY_31, "0", "12", "10", 100),
+                        position(cycle, FEBRUARY_1, "0", "6", "5", 200)),
+                JANUARY_31, FEBRUARY_1);
+
+        assertThat(pointOn(result, FEBRUARY_1).periodReturn()).isEqualByComparingTo("0");
+    }
+
     private static CycleCapitalEvent event(StrategyCycle cycle, CyclePosition row, String deposit, String holdings, LocalDate date) {
         return new CycleCapitalEvent(UUID.randomUUID(), cycle.id(), row.id(), CycleCapitalEvent.Kind.INJECT,
                 new BigDecimal(deposit), new BigDecimal(holdings), new BigDecimal(deposit),

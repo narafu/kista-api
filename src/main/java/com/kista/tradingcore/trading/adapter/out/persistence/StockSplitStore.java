@@ -157,11 +157,6 @@ public class StockSplitStore {
         return applicationRepo.recordCashInLieu(applicationId, amount) == 1;
     }
 
-    public Set<UUID> findConversionPositionIds(Collection<UUID> cycleIds) {
-        if (cycleIds.isEmpty()) return Set.of();
-        return Set.copyOf(applicationRepo.findConversionPositionIds(cycleIds));
-    }
-
     private StockSplitEntity toEntity(StockSplit s) {
         StockSplitEntity e = PersistenceSupport.findOrCreate(s.id(), splitRepo, StockSplitEntity::new);
         e.setId(s.id()); // null이면 @UuidGenerator가 UUID v7 생성

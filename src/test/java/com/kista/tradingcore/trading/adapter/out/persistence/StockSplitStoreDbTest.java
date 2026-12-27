@@ -196,8 +196,6 @@ class StockSplitStoreDbTest extends DataJpaTestBase {
 
         assertThat(store.findApplication(split.id(), c.strategyId())).contains(applied);
         assertThat(store.findAppliedByStrategyId(c.strategyId())).containsExactly(java.util.Map.entry(split, applied));
-        assertThat(store.findConversionPositionIds(List.of(c.cycleId()))).containsExactly(c.positionId());
-        assertThat(store.findConversionPositionIds(List.of(UUID.randomUUID()))).isEmpty();
         assertThat(store.findPendingStrategyIds(List.of(c.strategyId()))).isEmpty();
         // 반영 완료는 PENDING 삭제 대상이 아니다
         store.deletePending(split.id());
