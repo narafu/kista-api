@@ -3,6 +3,7 @@ package com.kista.api;
 import com.kista.api.market.adapter.in.schedule.FearGreedScheduler;
 import com.kista.tradingcore.account.adapter.in.schedule.ApiKeyExpiryScheduler;
 import com.kista.tradingcore.calendar.adapter.in.schedule.MarketCalendarRefreshScheduler;
+import com.kista.tradingcore.trading.adapter.in.schedule.StockSplitScheduler;
 import com.kista.tradingcore.trading.adapter.in.schedule.TradingBatchScheduler;
 import com.kista.api.benchmark.adapter.in.schedule.KbLandHousingBenchmarkScheduler;
 import com.kista.api.benchmark.adapter.in.schedule.KbLandPriceIndexScheduler;
@@ -42,7 +43,7 @@ class SchedulerDisabledContextTest {
     @Test
     void 스케쥴러_비활성_시_모든_스케쥴러_빈이_미등록된다() throws ClassNotFoundException {
         Class<?>[] schedulers = {
-                TradingBatchScheduler.class,
+                TradingBatchScheduler.class, StockSplitScheduler.class,
                 FearGreedScheduler.class, MarketCalendarRefreshScheduler.class,
                 KbLandHousingBenchmarkScheduler.class, KbLandPriceIndexScheduler.class,
                 MarketIndexPriceSyncScheduler.class, RefreshTokenCleanupScheduler.class,

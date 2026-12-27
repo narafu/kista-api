@@ -436,7 +436,16 @@ public class SplitGuard {
 
     // 대상은 분할일 뉴욕 0시 전에 만든 전략이다
     void ensurePending(StockSplit split) {
-        splitStore.ensurePending(split, split.exDate().atStartOfDay(TimeZones.NY).toInstant());
+        splitStore.ensurePending(split, createdBefore(split));
+    }
+
+    // 아직 반영하지 않은 대상 전략 수
+    int countUnapplied(StockSplit split) {
+        return splitStore.countUnapplied(split, createdBefore(split));
+    }
+
+    private static Instant createdBefore(StockSplit split) {
+        return split.exDate().atStartOfDay(TimeZones.NY).toInstant();
     }
 
     private static boolean isRecent(StockSplit split, LocalDate lookbackStart, LocalDate session) {

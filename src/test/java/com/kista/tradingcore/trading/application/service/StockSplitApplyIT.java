@@ -5,6 +5,7 @@ import com.kista.shared.platform.crypto.AesCryptoService;
 import com.kista.shared.platform.time.TimeZones;
 import com.kista.tradingcore.account.application.port.output.AccountPort;
 import com.kista.tradingcore.broker.adapter.out.marketdata.MarketDataClient;
+import com.kista.tradingcore.broker.domain.model.CorporateSplit;
 import com.kista.tradingcore.broker.domain.model.SplitProbe;
 import com.kista.tradingcore.calendar.application.port.output.MarketCalendarPort;
 import com.kista.tradingcore.matching.domain.model.AccountBalance;
@@ -92,6 +93,7 @@ class StockSplitApplyIT {
     private static final Path UNDO_SQL = Path.of("src/test/resources/sql/stock-split-undo.sql");
 
     @Autowired StockSplitService service;
+    @Autowired StockSplitDetector detector;
     @Autowired CapitalLedgerService capitalLedgerService;
     @Autowired VrCycleRolloverService vrCycleRolloverService;
     @Autowired CyclePositionPersistor positionPersistor;
@@ -275,6 +277,60 @@ class StockSplitApplyIT {
         }
         assertThat(positions()).isEqualTo(1);
         assertThat(application()).containsEntry("status", "PENDING");
+    }
+
+    // 공시 점검이 옛 행을 읽은 뒤 관리자가 먼저 확정하거나 반영한 경우 — 잠금을 기다린 뒤 다시 읽어 덮어쓰지 않는다
+    @ParameterizedTest
+    @ValueSource(strings = {"확정", "반영"})
+    void 공시_점검은_먼저_커밋된_확정과_반영을_덮어쓰지_않는다(String admin) throws Exception {
+        jdbc.update("UPDATE trading_ref.stock_split SET source = 'CORPORATE_ACTION', external_id = 'ca-1' WHERE id = ?", splitId);
+        LocalDate announced = exDate.minusDays(1); // 등록 값과 날짜도 비율도 다르다
+        when(marketData.corporateSplits(anyCollection(), any(), any()))
+                .thenReturn(List.of(new CorporateSplit("ca-1", StrategyTicker.TQQQ, announced, BigDecimal.ONE, new BigDecimal("3"))));
+        service.applications(splitId);
+        LocalDate today = LocalDate.now(TimeZones.KST);
+        try (ExecutorService pool = Executors.newFixedThreadPool(2)) {
+            Future<?> detecting = transactionTemplate.execute(_ -> {
+                if (admin.equals("확정")) service.confirm(ADMIN, splitId, new ConfirmSplitCommand(exDate, ONE_TO_TWO));
+                else apply(null, null);
+                Future<?> f = pool.submit(() -> detector.detect(today));
+                try {
+                    awaitRowWaiters(pool, 1);
+                } catch (Exception e) {
+                    throw new IllegalStateException(e);
+                }
+                return f;
+            });
+            assertThat(outcome(detecting)).isNull();
+        }
+        assertThat(jdbc.queryForMap("SELECT ex_date, trim_scale(to_quantity)::text AS ratio_to, source FROM trading_ref.stock_split WHERE ticker = 'TQQQ'"))
+                .containsEntry("ex_date", java.sql.Date.valueOf(exDate)).containsEntry("ratio_to", "2")
+                .containsEntry("source", admin.equals("확정") ? "ADMIN" : "CORPORATE_ACTION");
+        assertThat(application()).containsEntry("status", admin.equals("확정") ? "PENDING" : "APPLIED");
+    }
+
+    // 발효해 막고 있는 가격 감지 분할을 미래 공시로 옮기면 대기 기록이 사라진다
+    @Test
+    void 발효한_가격_감지_분할은_미래_공시가_나와도_대기_기록이_남는다() {
+        jdbc.update("UPDATE trading_ref.stock_split SET source = 'PRICE_CHECK', from_quantity = NULL, to_quantity = NULL, ex_date = ? WHERE id = ?",
+                weekday(LocalDate.now(TimeZones.NY).minusDays(2)), splitId);
+        service.applications(splitId);
+        when(marketData.corporateSplits(anyCollection(), any(), any())).thenReturn(List.of(new CorporateSplit("ca-1", StrategyTicker.TQQQ,
+                weekday(LocalDate.now(TimeZones.NY).plusDays(5)), BigDecimal.ONE, BigDecimal.TWO)));
+
+        detector.detect(LocalDate.now(TimeZones.KST));
+
+        assertThat(jdbc.queryForList("SELECT source FROM trading_ref.stock_split WHERE ticker = 'TQQQ'", String.class)).containsExactly("PRICE_CHECK");
+        assertThat(application()).containsEntry("status", "PENDING");
+    }
+
+    // 주말이면 앞 금요일
+    private static LocalDate weekday(LocalDate date) {
+        return switch (date.getDayOfWeek()) {
+            case SATURDAY -> date.minusDays(1);
+            case SUNDAY -> date.minusDays(2);
+            default -> date;
+        };
     }
 
     // 원장 편집은 사이클을 쥔 채 대기 기록을 INSERT해 분할 행에 FK 공유 잠금을 건다 — 분할을 쥐고 사이클을 기다리는 반영과 교착하면 안 된다

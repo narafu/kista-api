@@ -136,6 +136,23 @@ class StockSplitStoreDbTest extends DataJpaTestBase {
     }
 
     @Test
+    void countUnapplied는_대기_기록이_없어도_대상을_세고_반영한_전략과_대상이_아닌_전략을_뺀다() {
+        Chain c = seed();
+        seed("SOXL", "PAUSED", EX_DATE.minusDays(30), CREATED_BEFORE.minusSeconds(60), false, false);
+        seed("SOXL", "ARCHIVED", EX_DATE.minusDays(30), CREATED_BEFORE.minusSeconds(60), false, false);
+        seed("SOXL", "ACTIVE", EX_DATE.minusDays(30), CREATED_BEFORE.minusSeconds(60), true, false);
+        seed("SOXL", "ACTIVE", EX_DATE.minusDays(30), CREATED_BEFORE.minusSeconds(60), false, true);
+        seed("SOXL", "ACTIVE", EX_DATE.minusDays(30), CREATED_BEFORE, false, false);
+        seed("TQQQ", "ACTIVE", EX_DATE.minusDays(30), CREATED_BEFORE.minusSeconds(60), false, false);
+        assertThat(store.countUnapplied(split, CREATED_BEFORE)).isEqualTo(2);
+
+        store.ensurePending(split, CREATED_BEFORE);
+        assertThat(store.countUnapplied(split, CREATED_BEFORE)).isEqualTo(2);
+        store.markApplied(applied(c));
+        assertThat(store.countUnapplied(split, CREATED_BEFORE)).isEqualTo(1);
+    }
+
+    @Test
     void 분할일이_기준일_뒤인_대기는_기준일을_주면_빠진다() {
         Chain c = seed();
         store.ensurePending(split, CREATED_BEFORE);

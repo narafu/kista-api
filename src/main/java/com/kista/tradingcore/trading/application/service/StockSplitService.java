@@ -177,6 +177,23 @@ public class StockSplitService {
                 .orElse(null);
     }
 
+    // 분할 대상 전략마다 증권사와 원장의 보유수량을 이어서 읽어 로그로 남긴다 — 한 계좌의 실패는 다음 계좌를 막지 않는다. 증권사 조회가 있어 트랜잭션 밖에서 부른다
+    void logBrokerHoldings(StockSplit split) {
+        List<UUID> strategyIds = splitStore.findApplications(split.id()).stream().map(SplitApplication::strategyId).toList();
+        for (Strategy strategy : strategyStore.findAllByIds(strategyIds).values()) {
+            if (strategy.isArchived()) continue;
+            try {
+                TradingAccount account = accountPort.findById(strategy.accountId()).map(TradingAccount::from).orElse(null);
+                BigDecimal broker = account == null ? null : brokerQuantity(account, split.ticker(), new HashMap<>());
+                if (broker == null) continue; // 모의계좌이거나, 조회에 실패해 이미 로그를 남겼다
+                BigDecimal ledger = cyclePositionStore.findLatestOneByStrategyId(strategy.id()).map(CyclePosition::holdings).orElse(null);
+                log.info("[strategyId={}] 분할 보유수량 확인 — 증권사 {}, 원장 {}, 분할일 {}", strategy.id(), broker, ledger, split.exDate());
+            } catch (RuntimeException e) {
+                log.warn("[strategyId={}] 분할 보유수량 확인 실패: {}", strategy.id(), e.getMessage());
+            }
+        }
+    }
+
     // 전략 하나의 원장을 환산 — 목록과 같은 판정(evaluate)을 잠근 뒤에 다시 한다. HTTP를 부르지 않는다
     public SplitApplicationView apply(UUID adminId, UUID splitId, ApplySplitCommand command) {
         validateValues(command);

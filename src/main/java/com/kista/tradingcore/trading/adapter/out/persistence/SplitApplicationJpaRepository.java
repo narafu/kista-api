@@ -39,6 +39,18 @@ interface SplitApplicationJpaRepository extends JpaRepository<SplitApplicationEn
             """, nativeQuery = true)
     int insertPending(@Param("splitId") UUID splitId, @Param("ticker") String ticker, @Param("createdBefore") Instant createdBefore);
 
+    // insertPending과 같은 대상 중 아직 반영(APPLIED)하지 않은 전략 수 — 대기 기록이 생기기 전에도 센다
+    @Query(value = """
+            SELECT count(*)
+            FROM trading.strategy s
+            JOIN trading.accounts a ON a.id = s.account_id
+            WHERE s.ticker = :ticker AND s.status <> 'ARCHIVED' AND s.created_at < :createdBefore
+              AND s.deleted_at IS NULL AND a.deleted_at IS NULL
+              AND NOT EXISTS (SELECT 1 FROM trading.strategy_split_application p
+                              WHERE p.strategy_id = s.id AND p.stock_split_id = :splitId AND p.status = 'APPLIED')
+            """, nativeQuery = true)
+    int countUnapplied(@Param("splitId") UUID splitId, @Param("ticker") String ticker, @Param("createdBefore") Instant createdBefore);
+
     // 해제(DISMISSED)한 분할의 PENDING은 차단 대상이 아니다
     @Query(value = """
             SELECT DISTINCT a.strategy_id FROM trading.strategy_split_application a

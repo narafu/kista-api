@@ -1,5 +1,8 @@
 package com.kista.tradingcore.trading.application.service;
 
+import ch.qos.logback.classic.Logger;
+import ch.qos.logback.classic.spi.ILoggingEvent;
+import ch.qos.logback.core.read.ListAppender;
 import com.kista.shared.kernel.Broker;
 import com.kista.shared.kernel.StrategyType;
 import com.kista.shared.platform.time.TimeZones;
@@ -42,12 +45,15 @@ import com.kista.tradingcore.trading.domain.model.TradingBatchPhase;
 import com.kista.tradingcore.trading.domain.model.UnreportedDay;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.parallel.Execution;
+import org.junit.jupiter.api.parallel.ExecutionMode;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
 import org.mockito.InOrder;
+import org.slf4j.LoggerFactory;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.transaction.support.TransactionOperations;
 
@@ -88,6 +94,7 @@ import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 // 분할일은 2026-11-16(월), 그 세션의 KST 거래일은 11-17, 직전 거래일은 11-14(금요일 세션). 기본 시각은 발효 뒤 분할일 개장 전이다
+@Execution(ExecutionMode.SAME_THREAD) // 로거에 붙인 appender에 다른 테스트의 로그가 섞이지 않게 한다
 class StockSplitServiceTest {
 
     private static final LocalDate EX_DATE = LocalDate.of(2026, 11, 16);
@@ -892,5 +899,60 @@ class StockSplitServiceTest {
         }).when(splitStore).insertIfAbsent(any());
         service.register(ADMIN, new RegisterSplitCommand(TQQQ, EX_DATE, ONE_TO_TWO));
         assertThat(marketData.closesBefore(List.of(TQQQ), EX_DATE).get(TQQQ)).isEqualByComparingTo("50");
+    }
+
+    // ── 보유수량 관찰 로그 ──
+
+    private List<String> observed() {
+        Logger logger = (Logger) LoggerFactory.getLogger(StockSplitService.class);
+        ListAppender<ILoggingEvent> appender = new ListAppender<>();
+        appender.start();
+        logger.addAppender(appender);
+        try {
+            service().logBrokerHoldings(split);
+        } finally {
+            logger.detachAppender(appender);
+        }
+        return appender.list.stream().map(ILoggingEvent::getFormattedMessage).filter(m -> m.contains("보유수량")).toList();
+    }
+
+    @Test
+    void 증권사와_원장의_보유수량을_이어서_읽어_남긴다() {
+        when(portfolioPort.getPresentBalance(account.toBrokerRef())).thenReturn(balance());
+        when(positionStore.findLatestOneByStrategyId(strategy.id())).thenAnswer(_ -> Optional.of(positions.getLast()));
+
+        List<String> logs = observed();
+
+        assertThat(logs).singleElement().asString()
+                .matches("\\[strategyId=" + strategy.id() + "] 분할 보유수량 확인 — 증권사 \\d+, 원장 117, 분할일 2026-11-16")
+                .doesNotContain(account.accountNo());
+        var order = inOrder(portfolioPort, positionStore);
+        order.verify(portfolioPort).getPresentBalance(any());
+        order.verify(positionStore).findLatestOneByStrategyId(strategy.id());
+    }
+
+    @Test
+    void 모의계좌와_보관한_전략의_보유수량은_묻지_않는다() {
+        when(accountPort.findById(account.id())).thenReturn(Optional.of(anAccount().id(account.id()).broker(Broker.MOCK).build()));
+        assertThat(observed()).isEmpty();
+
+        when(accountPort.findById(account.id())).thenReturn(Optional.of(account));
+        strategy(StrategyType.PRIVACY, StrategyStatus.ARCHIVED);
+        assertThat(observed()).isEmpty();
+
+        verifyNoInteractions(portfolioPort);
+    }
+
+    @Test
+    void 한_계좌의_실패가_다음_계좌의_보유수량_확인을_막지_않는다() {
+        Strategy broken = aStrategy().accountId(UUID.randomUUID()).ticker(TQQQ).build();
+        Map<UUID, Strategy> both = new java.util.LinkedHashMap<>();
+        both.put(broken.id(), broken);
+        both.put(strategy.id(), strategy);
+        when(strategyStore.findAllByIds(anyCollection())).thenReturn(both);
+        when(accountPort.findById(broken.accountId())).thenThrow(new IllegalStateException("계좌 조회 실패"));
+        when(portfolioPort.getPresentBalance(account.toBrokerRef())).thenReturn(balance());
+
+        assertThat(observed()).hasSize(2).last().asString().contains(strategy.id().toString(), "증권사");
     }
 }

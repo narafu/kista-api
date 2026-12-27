@@ -34,6 +34,11 @@ public record SplitRatio(
         return quantity.multiply(to).divide(from, DIVIDE_SCALE, RoundingMode.DOWN);
     }
 
+    // 표기가 달라도 같은 비율인지(2:3 = 1:1.5)
+    public boolean isSameAs(SplitRatio other) {
+        return from.multiply(other.to).compareTo(other.from.multiply(to)) == 0;
+    }
+
     // 병합 여부
     public boolean isReverse() {
         return to.compareTo(from) < 0;

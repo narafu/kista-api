@@ -92,6 +92,11 @@ public class StockSplitStore {
         return applicationRepo.insertPending(split.id(), split.ticker().name(), createdBefore);
     }
 
+    // 반영해야 하는데 아직 반영하지 않은 전략 수 — 발효 전이면 앞으로 대상이 될 전략 수다
+    public int countUnapplied(StockSplit split, Instant createdBefore) {
+        return applicationRepo.countUnapplied(split.id(), split.ticker().name(), createdBefore);
+    }
+
     public Set<UUID> findPendingStrategyIds(Collection<UUID> strategyIds) {
         return findPendingStrategyIds(strategyIds, null);
     }
