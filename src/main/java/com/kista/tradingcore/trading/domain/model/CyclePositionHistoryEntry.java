@@ -18,7 +18,8 @@ public record CyclePositionHistoryEntry(
         BigDecimal closingPrice,   // 종가 (null 가능)
         BigDecimal avgPrice,       // 평균 매입 단가 (holdings=0이면 null)
         BigDecimal holdings,             // 보유 수량
-        Instant createdAt          // 기록 시각
+        Instant createdAt,         // 기록 시각
+        boolean splitConversion    // 주식분할 반영이 추가한 환산 행
 ) {
     public CyclePositionHistoryEntry {
         holdings = Quantities.normalize(holdings); // numeric(20,8) 꼬리 0 제거

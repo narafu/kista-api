@@ -40,7 +40,8 @@ public record NextOrdersPreview(
         SCHEDULED_START_NOT_REACHED("시작예정일 미도래"), // 사이클 시작예정일 미도래
         CYCLE_ENDED("사이클 종료"),               // 최신 사이클이 종료됨 (청산 후 재등록 미완료) — 재등록/수동 개입 필요
         PRIVACY_BASE_BLOCKED("기준매매표 점검 이슈로 차단"),      // PRIVACY 기준매매표 점검 이슈로 오늘 신규 주문 차단
-        MARKET_CLOSED("휴장일");              // 다음 거래일부터 탐색 범위 안에 개장일이 없음(캘린더 미적재) — 계획 계산 없이 skip
+        MARKET_CLOSED("휴장일"),              // 다음 거래일부터 탐색 범위 안에 개장일이 없음(캘린더 미적재) — 계획 계산 없이 skip
+        SPLIT_PENDING("주식분할 반영 대기");   // 주식분할을 원장에 아직 반영하지 않음 — 옛 수량·평단이라 계획 계산 없이 skip
 
         private final String label; // 한국어 표시 이름 (메타 번들)
     }

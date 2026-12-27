@@ -25,6 +25,7 @@ import com.kista.tradingcore.account.application.port.output.AccountPort;
 import com.kista.tradingcore.broker.application.port.output.MarginPort;
 import com.kista.shared.kernel.Broker;
 import com.kista.tradingcore.trading.adapter.out.persistence.OrderStore;
+import com.kista.tradingcore.trading.adapter.out.persistence.StockSplitStore;
 import com.kista.tradingcore.trading.adapter.out.persistence.StrategyCycleStore;
 import com.kista.tradingcore.trading.adapter.out.persistence.StrategyStore;
 import com.kista.tradingcore.matching.domain.strategy.CycleOrderStrategy;
@@ -47,6 +48,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.NoSuchElementException;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 
 import com.kista.tradingcore.broker.application.port.output.SellableQuantityPort;
@@ -80,6 +82,7 @@ class TradingPreviewServiceTest {
     @Mock StrategyCycleStore strategyCycleStore;
     @Mock OrderStore orderStore;
     @Mock CyclePositionStore cyclePositionStore;
+    @Mock StockSplitStore splitStore;
     @Mock StrategyOrderPlanBuilder planBuilder;
     @Mock StrategyLedgerBudget ledgerBudget;
     @Mock TradingPriceFetcher priceFetcher;
@@ -111,7 +114,7 @@ class TradingPreviewServiceTest {
     @BeforeEach
     void setUp() {
         // 브로커 조회는 경고 전용 포트(MarginPort·SellableQuantityPort)뿐이다 — 매매 판정에는 쓰지 않는다
-        service = new TradingPreviewService(accountPort, strategyStore, strategyCycleStore, orderStore, cyclePositionStore, planBuilder,
+        service = new TradingPreviewService(accountPort, strategyStore, strategyCycleStore, orderStore, cyclePositionStore, splitStore, planBuilder,
                 STRATEGIES, ledgerBudget, priceFetcher, marginPort, sellableQuantityPort, marketCalendarPort, FIXED);
         lenient().when(marketCalendarPort.isMarketOpen(any())).thenReturn(true); // 기본은 개장일
         lenient().when(priceFetcher.fetchPrevCloses(any())).thenReturn(Map.of());
@@ -678,7 +681,7 @@ class TradingPreviewServiceTest {
                 new AccountBalance(0, null, BigDecimal.ZERO), null));
         StrategyOrderPlanBuilder realBuilder = new StrategyOrderPlanBuilder(balanceLoader, null, null,
                 TestCycleOrderComputers.create(strategies, null, null, null, orderStore, mock(com.kista.tradingcore.broker.adapter.out.marketdata.MarketDataClient.class), mock(com.kista.tradingcore.calendar.application.port.output.MarketCalendarPort.class)), null, orderStore, collector);
-        TradingPreviewService wired = new TradingPreviewService(accountPort, strategyStore, strategyCycleStore, orderStore, cyclePositionStore, realBuilder, strategies,
+        TradingPreviewService wired = new TradingPreviewService(accountPort, strategyStore, strategyCycleStore, orderStore, cyclePositionStore, splitStore, realBuilder, strategies,
                 ledgerBudget, priceFetcher, marginPort, sellableQuantityPort, marketCalendarPort, FIXED);
 
         NextOrdersPreview result = wired.preview(STOCK_DCA.id(), ACCOUNT.userId());
@@ -1045,5 +1048,45 @@ class TradingPreviewServiceTest {
                 .thenReturn(List.of(Order.fromPlanned(sellAt(OrderTiming.AT_OPEN, 3), null, null)));
 
         assertThat(service.preview(STRATEGY.id(), ACCOUNT.userId()).droppedSellQuantity()).isZero();
+    }
+
+    private void givenSplitPending() {
+        when(splitStore.findPendingStrategyIds(List.of(STRATEGY.id()))).thenReturn(Set.of(STRATEGY.id()));
+    }
+
+    // 최신 사이클을 바꿔 끼운다
+    private void givenCycle(StrategyCycle cycle) {
+        when(strategyCycleStore.findLatestByStrategyIds(List.of(STRATEGY.id()))).thenReturn(Map.of(STRATEGY.id(), cycle));
+    }
+
+    @Test
+    void 분할_대기면_SPLIT_PENDING이고_계획을_계산하지_않는다() {
+        givenSplitPending();
+
+        NextOrdersPreview result = service.preview(STRATEGY.id(), ACCOUNT.userId());
+
+        assertThat(result.skipReason()).isEqualTo(SkipReason.SPLIT_PENDING);
+        assertThat(result.orders()).isEmpty();
+        assertThat(result.ledgerCheck()).isNull();
+        verifyNoInteractions(planBuilder);
+        verify(splitStore).findPendingStrategyIds(List.of(STRATEGY.id()));
+        verifyNoMoreInteractions(splitStore); // 읽기 전용 — PENDING을 만들지 않는다
+    }
+
+    @Test
+    void 종료된_사이클은_분할_대기여도_CYCLE_ENDED다() {
+        givenSplitPending();
+        givenCycle(aStrategyCycle().strategyId(STRATEGY.id())
+                .startDate(LocalDate.now(FIXED).minusDays(7)).endDate(LocalDate.now(FIXED).minusDays(1)).build());
+
+        assertThat(service.preview(STRATEGY.id(), ACCOUNT.userId()).skipReason()).isEqualTo(SkipReason.CYCLE_ENDED);
+    }
+
+    @Test
+    void 시작전이면_SCHEDULED_START_NOT_REACHED다() {
+        givenSplitPending();
+        givenCycle(aStrategyCycle().strategyId(STRATEGY.id()).startDate(LocalDate.now(FIXED).plusDays(30)).build());
+
+        assertThat(service.preview(STRATEGY.id(), ACCOUNT.userId()).skipReason()).isEqualTo(SkipReason.SCHEDULED_START_NOT_REACHED);
     }
 }

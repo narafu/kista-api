@@ -11,6 +11,7 @@ import com.kista.tradingcore.trading.domain.model.StrategyCycle;
 import com.kista.tradingcore.trading.domain.model.StrategyVersion;
 import com.kista.shared.support.DataJpaTestBase;
 import jakarta.persistence.EntityManager;
+import static org.assertj.core.api.Assertions.tuple;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.parallel.Execution;
@@ -562,5 +563,30 @@ class CyclePositionStoreTest extends DataJpaTestBase {
 
         assertThat(pageAll(q -> cyclePositionStore.findByAccountIdWithCursor(accountId, q), base, base.plusSeconds(60), 1))
                 .containsExactly(inRange);
+    }
+
+    // 반영 완료(APPLIED) 기록이 가리키는 행만 환산 행이다 — 같은 사이클의 매매·끝수 대금 행은 아니다
+    @Test
+    void 이력에서_환산_행만_splitConversion이_true다() {
+        UUID cycleId = insertChain(accountId, "INFINITE", "SOXL", false);
+        UUID strategyId = jdbcTemplate.queryForObject("SELECT strategy_id FROM trading.strategy_cycle WHERE id = ?", UUID.class, cycleId);
+        Instant base = Instant.now().minus(1, ChronoUnit.HOURS);
+        UUID before = insertPosition(cycleId, BigDecimal.TEN, base);
+        UUID conversion = insertPosition(cycleId, BigDecimal.TEN, base.plusSeconds(1));
+        UUID cashInLieu = insertPosition(cycleId, BigDecimal.TEN, base.plusSeconds(2));
+        UUID splitId = UUID.randomUUID();
+        jdbcTemplate.update("INSERT INTO trading_ref.stock_split (id, ticker, ex_date, from_quantity, to_quantity, source, status) VALUES (?, 'SOXL', DATE '2031-03-10', 1, 2, 'ADMIN', 'DETECTED')", splitId);
+        jdbcTemplate.update("""
+                INSERT INTO trading.strategy_split_application (id, strategy_id, stock_split_id, strategy_cycle_id, cycle_position_id, status,
+                    before_holdings, applied_holdings, applied_by, applied_at)
+                VALUES (?, ?, ?, ?, ?, 'APPLIED', 10, 20, ?, now())""",
+                UUID.randomUUID(), strategyId, splitId, cycleId, conversion, UUID.randomUUID());
+        CycleHistoryQuery query = CycleHistoryQuery.of(Instant.EPOCH, Instant.now().plusSeconds(60), null, 10);
+
+        for (List<CyclePositionHistoryEntry> history : List.of(cyclePositionStore.findByStrategyIdWithCursor(strategyId, query),
+                cyclePositionStore.findByAccountIdWithCursor(accountId, query))) {
+            assertThat(history).extracting(CyclePositionHistoryEntry::id, CyclePositionHistoryEntry::splitConversion)
+                    .containsExactly(tuple(cashInLieu, false), tuple(conversion, true), tuple(before, false));
+        }
     }
 }

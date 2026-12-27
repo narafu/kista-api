@@ -26,7 +26,9 @@ public record CycleHistoryView(
         @Schema(description = "평균 매입 단가 (보유수량 0이면 null)")
         @Nullable BigDecimal avgPrice,     // 평균 매입 단가 (보유수량 0이면 null)
         @Schema(description = "통합주문가능금액")
-        BigDecimal deposit    // 통합주문가능금액
+        BigDecimal deposit,   // 통합주문가능금액
+        @Schema(description = "주식분할 반영이 추가한 환산 행이면 true — 매매가 아니라 보유 수량·평단을 분할 비율로 바꾼 기록이다(끝수 대금 행은 false)")
+        boolean splitConversion  // 분할 환산 행 여부
 ) {
     // 예수금만 계좌 통화 자릿수로 반올림한다(가격·수량은 그대로)
     public static CycleHistoryView of(CyclePositionHistoryEntry e, Currency currency) {
@@ -37,7 +39,8 @@ public record CycleHistoryView(
                 e.holdings(),
                 e.closingPrice(),
                 e.avgPrice(),
-                currency.round(e.deposit())
+                currency.round(e.deposit()),
+                e.splitConversion()
         );
     }
 }

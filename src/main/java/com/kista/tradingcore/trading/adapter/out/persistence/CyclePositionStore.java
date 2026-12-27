@@ -31,6 +31,7 @@ public class CyclePositionStore implements CyclePositionPort {
     private final CyclePositionJpaRepository positionRepo;
     private final StrategyCycleJpaRepository cycleRepo; // strategy_cycle 조인: 현재 사이클 조회
     private final StrategyStore strategyStore;          // ticker 조회: strategy_cycle → strategy
+    private final SplitApplicationJpaRepository splitApplicationRepo; // 이력의 분할 환산 행 판별
 
     public CyclePosition save(CyclePosition position) {
         return toDomain(positionRepo.save(toEntity(position)));
@@ -119,9 +120,10 @@ public class CyclePositionStore implements CyclePositionPort {
 
     public List<CyclePositionHistoryEntry> findByStrategyIdWithCursor(UUID strategyId, CycleHistoryQuery q) {
         Strategy strategy = strategyStore.findById(strategyId).orElse(null);
-        return positionRepo.findByStrategyIdWithCursor(strategyId, q.from(), q.toExclusive(),
-                        q.afterCreatedAt(), q.afterId(), PageRequest.of(0, q.limit()))
-                .stream().map(e -> toEntry(e, strategy)).toList();
+        List<CyclePositionEntity> entities = positionRepo.findByStrategyIdWithCursor(strategyId, q.from(), q.toExclusive(),
+                q.afterCreatedAt(), q.afterId(), PageRequest.of(0, q.limit()));
+        Set<UUID> conversionIds = conversionPositionIds(cycleIdsOf(entities));
+        return entities.stream().map(e -> toEntry(e, strategy, conversionIds)).toList();
     }
 
     // 특정 포지션 행의 잔고(보유·평단·예수금) in-place 갱신 — 투자금 추가용(행·detail 유지)
@@ -136,9 +138,7 @@ public class CyclePositionStore implements CyclePositionPort {
 
     // cycle_position 목록에서 strategy_cycle → strategy 경유 ticker 맵 구성
     private Map<UUID, Strategy> buildStrategyMapFromPositions(List<CyclePositionEntity> entities) {
-        Set<UUID> cycleIds = entities.stream()
-                .map(CyclePositionEntity::getStrategyCycleId)
-                .collect(Collectors.toSet());
+        Set<UUID> cycleIds = cycleIdsOf(entities);
         if (cycleIds.isEmpty()) return Map.of();
         // strategy_cycle 1회 조회 후 재사용 (이전: findAllById 3회 호출)
         List<StrategyCycleEntity> cycles = cycleRepo.findAllById(cycleIds);
@@ -159,16 +159,29 @@ public class CyclePositionStore implements CyclePositionPort {
     // 포지션 목록 → 히스토리 entry 목록 (전략 맵 1회 구성 후 일괄 변환)
     private List<CyclePositionHistoryEntry> toEntries(List<CyclePositionEntity> entities) {
         Map<UUID, Strategy> strategyMap = buildStrategyMapFromPositions(entities);
-        return entities.stream().map(e -> toEntry(e, strategyMap.get(e.getStrategyCycleId()))).toList();
+        Set<UUID> conversionIds = conversionPositionIds(cycleIdsOf(entities));
+        return entities.stream().map(e -> toEntry(e, strategyMap.get(e.getStrategyCycleId()), conversionIds)).toList();
+    }
+
+    private static Set<UUID> cycleIdsOf(List<CyclePositionEntity> entities) {
+        return entities.stream()
+                .map(CyclePositionEntity::getStrategyCycleId)
+                .collect(Collectors.toSet());
+    }
+
+    // 분할 반영이 추가한 포지션 행 id — 끝수 대금 행은 적용 기록이 가리키지 않아 빠진다
+    private Set<UUID> conversionPositionIds(Set<UUID> cycleIds) {
+        if (cycleIds.isEmpty()) return Set.of();
+        return Set.copyOf(splitApplicationRepo.findConversionPositionIds(cycleIds));
     }
 
     // strategy가 없으면(삭제 등) accountId·ticker·type null
-    private CyclePositionHistoryEntry toEntry(CyclePositionEntity e, Strategy strategy) {
+    private CyclePositionHistoryEntry toEntry(CyclePositionEntity e, Strategy strategy, Set<UUID> conversionIds) {
         return new CyclePositionHistoryEntry(
                 e.getId(), strategy != null ? strategy.accountId() : null,
                 strategy != null ? strategy.ticker() : null, strategy != null ? strategy.type() : null,
                 e.getDeposit(), e.getClosingPrice(), e.getAvgPrice(),
-                e.getHoldings(), e.getCreatedAt()
+                e.getHoldings(), e.getCreatedAt(), conversionIds.contains(e.getId())
         );
     }
 

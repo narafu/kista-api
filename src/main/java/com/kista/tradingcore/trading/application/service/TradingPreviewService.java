@@ -7,6 +7,7 @@ import com.kista.shared.kernel.Broker;
 import com.kista.tradingcore.broker.application.port.output.MarginPort;
 import com.kista.tradingcore.broker.application.port.output.SellableQuantityPort;
 import com.kista.tradingcore.broker.domain.model.SellableQuantity;
+import com.kista.tradingcore.trading.adapter.out.persistence.StockSplitStore;
 import com.kista.tradingcore.trading.domain.model.AccountCashCheckPreview;
 import com.kista.tradingcore.trading.domain.model.AccountHoldingsCheckPreview;
 import com.kista.tradingcore.trading.domain.model.TradingAccount;
@@ -45,6 +46,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.NoSuchElementException;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 import com.kista.shared.kernel.StrategyTicker;
 
@@ -58,6 +60,7 @@ public class TradingPreviewService {
     private final StrategyCycleStore strategyCycleStore;
     private final OrderStore orderStore;
     private final CyclePositionStore cyclePositionStore; // 원장 잔여 계산용 최신 포지션 일괄 조회
+    private final StockSplitStore splitStore; // 분할 반영 대기 전략 조회(읽기 전용)
     private final StrategyOrderPlanBuilder planBuilder;
     private final CycleOrderStrategies cycleOrderStrategies; // 기존 주문과 구성이 다른지 판정 — 배치와 같은 기준
     private final StrategyLedgerBudget ledgerBudget; // 배치와 같은 전략 원장 상한 판정
@@ -131,6 +134,8 @@ public class TradingPreviewService {
         Map<UUID, List<Order>> ordersByCycleId = orderStore.findPlannedOrPlacedByCycleIdsAndDate(cycleIds, today);
         // 원장 잔여 계산용 최신 포지션도 1회 배치 조회 (전략마다 findLatestOne 하던 것을 축소)
         Map<UUID, CyclePosition> latestPositions = cyclePositionStore.findLatestByCycleIds(cycleIds);
+        // 분할 반영 대기 전략도 1회 배치 조회 — 읽기만 한다(PENDING 생성은 배치·원장 편집 경로 몫)
+        Set<UUID> splitPendingIds = splitStore.findPendingStrategyIds(strategyIds);
         Map<UUID, List<Order>> todayOrdersByStrategyId = new LinkedHashMap<>();
         cyclesByStrategyId.forEach((strategyId, cycle) -> todayOrdersByStrategyId.put(strategyId,
                 ordersByCycleId.getOrDefault(cycle.id(), List.of())));
@@ -168,6 +173,12 @@ public class TradingPreviewService {
                 // 종료·시작예정일 미도래 판정 뒤, 계산 skip(NO_PRIVACY_BASE 등)보다 앞에서 걸러 plan 계산 자체를 생략한다
                 planResultsByStrategyId.put(strategy.id(),
                         new StrategyOrderPlanBuilder.PlanResult(null, NextOrdersPreview.SkipReason.MARKET_CLOSED));
+                continue;
+            }
+            if (splitPendingIds.contains(strategy.id())) {
+                // 원장이 분할 전 수량·평단이라 계획을 계산하지 않는다
+                planResultsByStrategyId.put(strategy.id(),
+                        new StrategyOrderPlanBuilder.PlanResult(null, NextOrdersPreview.SkipReason.SPLIT_PENDING));
                 continue;
             }
             try {

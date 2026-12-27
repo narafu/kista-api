@@ -163,4 +163,14 @@ class PreOpenShortageWarningServiceTest {
         verify(eventPublisher).publishEvent(any(PreOpenShortageWarningEvent.class));
         verifyNoMoreInteractions(eventPublisher);
     }
+
+    @Test
+    @DisplayName("분할 반영 대기 전략은 계좌 단위 점검값이 붙어도 부족 경고를 만들지 않는다")
+    void 분할_대기_전략은_부족_경고를_만들지_않는다() {
+        Strategy strategy = aStrategy().build();
+        NextOrdersPreview pending = new NextOrdersPreview(TRADE_DATE, null, List.of(), NextOrdersPreview.SkipReason.SPLIT_PENDING,
+                List.of(), BigDecimal.ZERO, null, 0, CASH_SHORT, HOLDINGS_SHORT, false);
+
+        assertThat(PreOpenShortageWarningService.shortageLines(List.of(strategy), Map.of(strategy.id(), pending), TRADE_DATE)).isEmpty();
+    }
 }

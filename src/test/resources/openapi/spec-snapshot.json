@@ -2136,6 +2136,10 @@
             "description" : "보유 수량",
             "type" : "number"
           },
+          "splitConversion" : {
+            "description" : "주식분할 반영이 추가한 환산 행이면 true — 매매가 아니라 보유 수량·평단을 분할 비율로 바꾼 기록이다(끝수 대금 행은 false)",
+            "type" : "boolean"
+          },
           "strategyType" : {
             "description" : "전략 유형 (전략 삭제 등으로 알 수 없으면 null) — DCA도 원장 예수금 기준이다(원장 전환 전 행과 전환 전 등록 후 투자금 추가가 없는 사이클은 deposit 0)",
             "example" : "INFINITE",
@@ -2147,7 +2151,7 @@
             "type" : [ "string", "null" ]
           }
         },
-        "required" : [ "createdAt", "deposit", "holdings" ],
+        "required" : [ "createdAt", "deposit", "holdings", "splitConversion" ],
         "type" : "object"
       },
       "CyclePerformanceResponse" : {
@@ -4759,8 +4763,8 @@
             } ]
           },
           "skipReason" : {
-            "description" : "주문 생성 skip 사유 (정상이면 null, MARKET_CLOSED=다음 거래일부터 개장일을 찾지 못함 — 시장 캘린더 미적재)",
-            "enum" : [ "NO_CYCLE_HISTORY", "NO_PRIVACY_BASE", "SCHEDULED_START_NOT_REACHED", "CYCLE_ENDED", "PRIVACY_BASE_BLOCKED", "MARKET_CLOSED", null ],
+            "description" : "주문 생성 skip 사유 (정상이면 null, MARKET_CLOSED=다음 거래일부터 개장일을 찾지 못함 — 시장 캘린더 미적재, SPLIT_PENDING=주식분할을 원장에 아직 반영하지 않음)",
+            "enum" : [ "NO_CYCLE_HISTORY", "NO_PRIVACY_BASE", "SCHEDULED_START_NOT_REACHED", "CYCLE_ENDED", "PRIVACY_BASE_BLOCKED", "MARKET_CLOSED", "SPLIT_PENDING", null ],
             "example" : "NO_PRIVACY_BASE",
             "type" : [ "string", "null" ]
           },
