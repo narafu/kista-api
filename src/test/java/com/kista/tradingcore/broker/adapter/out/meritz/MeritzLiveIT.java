@@ -90,8 +90,8 @@ class MeritzLiveIT {
         assertThat(present).isNotNull();
         assertThat(executions).isNotEmpty(); // 실계좌에 체결 이력이 있다 — 비면 조회 결함
 
-        System.out.printf("[MeritzLive] price=%s sellable=%d buyable=%s executions30d=%d%n",
-                price, sellable.quantity(), buyable, executions.size());
+        System.out.printf("[MeritzLive] price=%s sellable=%d buyable=%s deposit=%s executions30d=%d%n",
+                price, sellable.quantity(), buyable, present.depositActual(), executions.size());
     }
 
     // 계좌 증권사 현재가 단건 조회

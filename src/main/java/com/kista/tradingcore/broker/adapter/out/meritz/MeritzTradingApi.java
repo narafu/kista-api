@@ -52,8 +52,15 @@ class MeritzTradingApi implements PortfolioPort, MarginPort, SellableQuantityPor
     @JsonIgnoreProperties(ignoreUnknown = true)
     record CurrencyRow(
             @JsonProperty("crcd") String currency,
-            @JsonProperty("frcr_amt") String deposit,             // 외화 예수금
-            @JsonProperty("vltn_exrt") String rate) {}            // 평가환율
+            @JsonProperty("frcr_amt") String deposit,             // 외화예수금 — 결제일(D) 기준, 결제 전 매수·매도 정산금 미반영
+            @JsonProperty("estm_frcr_amt") String estimatedDeposit, // 외화추정예수금 — 결제 예정 정산금 반영(메리츠 앱 출금가능금액과 같은 기준)
+            @JsonProperty("vltn_exrt") String rate) {             // 평가환율
+
+        // 보유 현황 예수금은 추정예수금 — 매수 직후 결제 전 대금이 남아 있는 것처럼 보이지 않게 한다. 응답에 없으면 외화예수금
+        String estimatedOrSettled() {
+            return estimatedDeposit != null && !estimatedDeposit.isBlank() ? estimatedDeposit : deposit;
+        }
+    }
 
     @JsonIgnoreProperties(ignoreUnknown = true)
     record EstimateRow(
@@ -113,7 +120,7 @@ class MeritzTradingApi implements PortfolioPort, MarginPort, SellableQuantityPor
                 .stream().filter(c -> "USD".equals(c.currency())).findFirst().orElse(null);
         EstimateRow krw = estimateRow(account, "KRW");
         return PresentBalanceResult.aggregateToss(holdings,
-                orZero(usd == null ? null : usd.deposit()),
+                orZero(usd == null ? null : usd.estimatedOrSettled()),
                 orZero(krw == null ? null : krw.deposit()),
                 orZero(usd == null ? null : usd.rate()));
     }

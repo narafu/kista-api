@@ -13,7 +13,7 @@ public record PresentBalanceResult(
         BigDecimal totalAsset,      // output3: tot_asst_amt (총자산 — KRW)
         BigDecimal totalEvalProfit,    // output3: tot_evlu_pfls_amt (총평가손익 — KRW)
         BigDecimal totalReturnRate,    // output3: evlu_erng_rt1 (총수익률 %)
-        BigDecimal depositActual,   // USD 예수금 (TOSS: 실 USD 예수금)
+        BigDecimal depositActual,   // USD 예수금 + KRW 예수금 환산 (Meritz: 외화추정예수금, Toss: 현금 매수가능금액)
         BigDecimal exchangeRateKrwPerUsd  // 환율 (1 USD = ? KRW, TOSS: 실값)
 ) {
     @NamedInterface("api")

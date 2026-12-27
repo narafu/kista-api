@@ -40,7 +40,9 @@ class MeritzTradingApiTest {
     private static final String ESTIMATE = "{\"rsp_cd\":\"5766\",\"data\":["
             + "{\"crcd\":\"USD\",\"exrt\":\"1325.5000\",\"stnd_deps_camt\":\"6813.2200\",\"oder_crnc_oder_able_camt\":\"3445.0100\"},"
             + "{\"crcd\":\"KRW\",\"exrt\":\"1.0000\",\"stnd_deps_camt\":\"19609.0000\",\"oder_crnc_oder_able_camt\":\"14.0500\"}]}";
-    private static final String CURRENCIES = "{\"rsp_cd\":\"5766\",\"data\":[{\"crcd\":\"USD\",\"frcr_amt\":\"6813.220\",\"vltn_exrt\":\"1325.5000\"}]}";
+    // 결제 전 매수 813.22 — 외화예수금 6813.22, 추정예수금 6000 (임의 값)
+    private static final String CURRENCIES = "{\"rsp_cd\":\"5766\",\"data\":[{\"crcd\":\"USD\",\"frcr_amt\":\"6813.220\",\"estm_frcr_amt\":\"6000.000\",\"vltn_exrt\":\"1325.5000\"}]}";
+    private static final String CURRENCIES_WITHOUT_ESTIMATE = "{\"rsp_cd\":\"5766\",\"data\":[{\"crcd\":\"USD\",\"frcr_amt\":\"6813.220\",\"vltn_exrt\":\"1325.5000\"}]}";
 
     @Mock MeritzAuthApi authApi;
 
@@ -154,7 +156,40 @@ class MeritzTradingApiTest {
             assertThat(i.evalAmountUsd()).isEqualByComparingTo("34068.90");
         });
         assertThat(r.exchangeRateKrwPerUsd()).isEqualByComparingTo("1325.5");
-        // USD 예수금 + KRW 예수금(19609/1325.5=14.79) 환산
+        // USD 추정예수금 + KRW 예수금(19609/1325.5=14.79) 환산 — 결제 전 매수 대금을 뺀 금액
+        assertThat(r.depositActual()).isEqualByComparingTo("6014.79");
+        // 총자산(KRW)도 추정예수금 기준 — (34068.90 + 6000) × 1325.5 + 19609
+        assertThat(r.totalAsset()).isEqualByComparingTo("53130936");
+    }
+
+    @Test
+    void present_balance_falls_back_to_settled_deposit_when_estimate_missing() {
+        expect("/accounts/v1/me/overseas/holdings", HOLDINGS);
+        expect("/accounts/v1/me/overseas/currencies", CURRENCIES_WITHOUT_ESTIMATE);
+        expect("/trading/v1/overseas/orders/estimate", ESTIMATE);
+
+        PresentBalanceResult r = api.getPresentBalance(ACCOUNT);
+
+        // 추정예수금이 없으면 외화예수금 6813.22 + KRW 14.79
         assertThat(r.depositActual()).isEqualByComparingTo("6828.01");
+    }
+
+    @Test
+    void present_balance_falls_back_to_settled_deposit_when_estimate_blank() {
+        expect("/accounts/v1/me/overseas/holdings", HOLDINGS);
+        expect("/accounts/v1/me/overseas/currencies", CURRENCIES.replace("6000.000", " "));
+        expect("/trading/v1/overseas/orders/estimate", ESTIMATE);
+
+        assertThat(api.getPresentBalance(ACCOUNT).depositActual()).isEqualByComparingTo("6828.01");
+    }
+
+    @Test
+    void present_balance_keeps_zero_estimate() {
+        expect("/accounts/v1/me/overseas/holdings", HOLDINGS);
+        expect("/accounts/v1/me/overseas/currencies", CURRENCIES.replace("6000.000", "0"));
+        expect("/trading/v1/overseas/orders/estimate", ESTIMATE);
+
+        // 예수금을 모두 매수에 쓴 경우 — 외화예수금으로 되돌리지 않고 KRW 환산분 14.79만 남긴다
+        assertThat(api.getPresentBalance(ACCOUNT).depositActual()).isEqualByComparingTo("14.79");
     }
 }
