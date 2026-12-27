@@ -49,6 +49,7 @@ class SchedulerDisabledContextTest {
                 Class.forName(FINANCE_SCHEDULER_FQCN), AdminSchedulerController.class,
                 ApiKeyExpiryScheduler.class,
                 Class.forName(TRADING_RESUBMIT_SCHEDULER_FQCN),
+                Class.forName("com.kista.tradingcore.trading.adapter.in.event.SplitPriceRestoreListener"), // 기동 시 시세 보정 복구
         };
         for (Class<?> type : schedulers) {
             assertThat(context.getBeanNamesForType(type))
