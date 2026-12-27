@@ -15,6 +15,7 @@ import com.kista.tradingcore.matching.domain.strategy.PlanInput;
 import com.kista.tradingcore.matching.domain.strategy.ReverseInfiniteStrategy;
 import com.kista.tradingcore.trading.adapter.out.persistence.CyclePositionStore;
 import com.kista.tradingcore.trading.adapter.out.persistence.OrderStore;
+import com.kista.tradingcore.trading.adapter.out.persistence.StockSplitStore;
 import com.kista.tradingcore.trading.adapter.out.persistence.StrategyStore;
 import com.kista.tradingcore.trading.application.service.kind.CapitalAdjustment;
 import com.kista.tradingcore.trading.application.service.kind.CreationDraft;
@@ -29,6 +30,7 @@ import com.kista.tradingcore.trading.domain.model.CyclePositionInfiniteDetail;
 import com.kista.tradingcore.trading.domain.model.FieldRejectedException;
 import com.kista.tradingcore.trading.domain.model.KindDetail;
 import com.kista.tradingcore.trading.domain.model.Order;
+import com.kista.tradingcore.trading.domain.model.SplitRatio;
 import com.kista.tradingcore.trading.domain.model.Strategy;
 import com.kista.tradingcore.trading.domain.model.StrategyCreationSettings;
 import com.kista.tradingcore.trading.domain.model.StrategyCycle;
@@ -40,11 +42,14 @@ import org.springframework.stereotype.Component;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.time.LocalDate;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
+import java.util.function.Function;
 import java.util.stream.Collectors;
 
 // INFINITE 종류 핸들러
@@ -60,6 +65,7 @@ public class InfiniteKind implements StrategyKind {
     private final StrategyStore strategyStore;
     private final OrderStore orderStore;                 // 같은 거래일에 저장된 리버스 LOC 매도가
     private final MarketDataClient alpaca;               // 별지점용 직전 5거래일 종가(공용 시세 일봉)
+    private final StockSplitStore splitStore;            // 원장 대체 경로 — 환산 전 행의 종가를 나눌 비율
     private final MarketCalendarPort marketCalendarPort; // KST 거래일 → 미국 세션일
 
     @Override
@@ -105,7 +111,7 @@ public class InfiniteKind implements StrategyKind {
         cyclePositionStore.saveInfiniteDetail(new CyclePositionInfiniteDetail(saved.initialPosition().id(), false));
     }
 
-    // 별지점 계산 — 직전 5거래일 종가 평균(공용 시세 일봉 RAW). 조회 실패·5개 미만이면 원장 행 평균으로 대체하고 warn
+    // 별지점 계산 — 직전 5거래일 종가 평균(공용 시세 분할 조정 일봉 — 분할 전 종가도 지금 주가 기준이다). 조회 실패·5개 미만이면 원장 행 평균으로 대체하고 warn
     // 미리보기 경로는 readOnly 트랜잭션 안에서 부른다 — 전일종가 조회와 같은 기존 구조, 어댑터 캐시(CANDLES_TTL)로 반복 호출을 줄인다
     private BigDecimal computeStarPointPrice(Strategy strategy, UUID cycleId, LocalDate tradeDate) {
         // 같은 거래일에 이미 저장된 리버스 LOC 매도가 있으면 그 가격이 그날의 별지점이다 — 누락된 매수 leg만 뒤에 계산될 때 출처(일봉/원장 대체)가 달라 매수가가 매도가 위로 가는 것을 막는다
@@ -116,7 +122,7 @@ public class InfiniteKind implements StrategyKind {
         if (storedSellPrice.isPresent()) return storedSellPrice.get();
         LocalDate usSessionDate = marketCalendarPort.usSessionDateOf(tradeDate); // KST 거래일 → 미국 세션일
         Optional<List<BrokerCandle>> fetched = BrokerCallGuard.tryGet("strategyId=" + strategy.id(), () -> alpaca.dailyCandles(
-                strategy.ticker().name(), DailyCandleQuery.lastBefore(usSessionDate, STAR_POINT_WINDOW, DailyCandleQuery.Adjustment.RAW)));
+                strategy.ticker().name(), DailyCandleQuery.lastBefore(usSessionDate, STAR_POINT_WINDOW, DailyCandleQuery.Adjustment.SPLIT)));
         List<BrokerCandle> candles = fetched.orElse(List.of());
         if (candles.size() >= STAR_POINT_WINDOW) {
             return average(candles.stream().map(BrokerCandle::close).toList());
@@ -125,19 +131,44 @@ public class InfiniteKind implements StrategyKind {
         if (fetched.isPresent()) {
             log.warn("[strategyId={}] 별지점 일봉 {}개(필요 {}개) — 원장 행 평균으로 대체합니다", strategy.id(), candles.size(), STAR_POINT_WINDOW);
         }
-        return starPointFromLedger(cycleId);
+        return starPointFromLedger(strategy.id(), cycleId);
     }
 
     // 대체 경로: INFINITE 상세가 있는 최신 STAR_POINT_WINDOW(5)건(리포트·개장 행)의 종가 평균
     // 수동 체결 보정 행은 체결가가 closingPrice에 들어가므로 상세 유무로 제외한다
     // 포지션이 없으면(첫날) null 반환 — 호출측에서 첫날 분기 처리
-    private BigDecimal starPointFromLedger(UUID cycleId) {
-        List<CyclePosition> recentPositions = cyclePositionStore.findLatestWithInfiniteDetailByCycleId(cycleId, STAR_POINT_WINDOW);
+    private BigDecimal starPointFromLedger(UUID strategyId, UUID cycleId) {
+        Map<CyclePosition, SplitRatio> conversions = loadConversions(strategyId);
+        Set<UUID> conversionIds = conversions.keySet().stream().map(CyclePosition::id).collect(Collectors.toSet());
+        // 환산 행에 상세가 붙었으면(투자금 조정) 직전 리포트 행과 같은 날의 종가가 두 번 들어간다 — 그만큼 더 읽고 뺀다
+        List<CyclePosition> recentPositions = cyclePositionStore.findLatestWithInfiniteDetailByCycleId(cycleId, STAR_POINT_WINDOW + conversions.size()).stream()
+                .filter(p -> !conversionIds.contains(p.id())).limit(STAR_POINT_WINDOW).toList();
         List<BigDecimal> closingPrices = recentPositions.stream()
-                .map(CyclePosition::closingPrice)
-                .filter(p -> p != null && p.compareTo(BigDecimal.ZERO) > 0)
+                .filter(p -> p.closingPrice() != null && p.closingPrice().compareTo(BigDecimal.ZERO) > 0)
+                .map(p -> convertedClose(p, conversions))
                 .toList();
         return closingPrices.isEmpty() ? null : average(closingPrices);
+    }
+
+    // 주식분할 환산 행별 비율 — 앞뒤는 행의 생성 시각으로 가린다. 반영 시각(appliedAt)은 앱 시계라 원장 행의 DB 시각과 비교하지 않는다
+    // 보유 0·종가 없음으로 반영했으면 환산 행이 없다. 그때 최신 행은 종가 없는 개장 행이라 나눌 앞선 종가도 없다
+    private Map<CyclePosition, SplitRatio> loadConversions(UUID strategyId) {
+        Map<UUID, SplitRatio> ratios = new HashMap<>();
+        splitStore.findAppliedByStrategyId(strategyId).forEach((split, application) -> {
+            if (application.cyclePositionId() != null) ratios.put(application.cyclePositionId(), split.ratio());
+        });
+        if (ratios.isEmpty()) return Map.of();
+        return cyclePositionStore.findByIds(List.copyOf(ratios.keySet())).stream()
+                .collect(Collectors.toMap(Function.identity(), p -> ratios.get(p.id())));
+    }
+
+    // 환산 행보다 먼저 만든 행의 종가를 그 분할 비율로 나눈다 — 환산이 여러 번이면 이어서
+    private static BigDecimal convertedClose(CyclePosition position, Map<CyclePosition, SplitRatio> conversions) {
+        BigDecimal close = position.closingPrice();
+        for (Map.Entry<CyclePosition, SplitRatio> conversion : conversions.entrySet()) {
+            if (position.createdAt().isBefore(conversion.getKey().createdAt())) close = conversion.getValue().divide(close);
+        }
+        return close;
     }
 
     private static BigDecimal average(List<BigDecimal> prices) {

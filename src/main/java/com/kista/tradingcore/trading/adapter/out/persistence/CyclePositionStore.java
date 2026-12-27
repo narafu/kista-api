@@ -66,6 +66,11 @@ public class CyclePositionStore implements CyclePositionPort {
                 .toList();
     }
 
+    // 포지션 행 여러 건 — 없는 id는 빠진다
+    public List<CyclePosition> findByIds(Collection<UUID> positionIds) {
+        return positionRepo.findAllById(positionIds).stream().map(this::toDomain).toList();
+    }
+
     // 사이클 ID 기준 개장 포지션 1건 — 생성일이 가장 오래된 활성 포지션
     public Optional<CyclePosition> findFirstOne(UUID cycleId) {
         return positionRepo.findTop1ByStrategyCycleIdOrderByCreatedAtAsc(cycleId)

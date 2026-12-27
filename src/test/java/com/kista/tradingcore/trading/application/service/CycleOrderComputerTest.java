@@ -4,6 +4,7 @@ import com.kista.tradingcore.trading.adapter.out.persistence.CyclePositionStore;
 import com.kista.tradingcore.trading.adapter.out.persistence.StrategyStore;
 import com.kista.tradingcore.trading.adapter.out.persistence.StrategyCycleStore;
 import com.kista.tradingcore.trading.adapter.out.persistence.OrderStore;
+import com.kista.tradingcore.trading.adapter.out.persistence.StockSplitStore;
 import com.kista.tradingcore.trading.application.service.kind.PlanRequest;
 import com.kista.tradingcore.trading.domain.model.Order;
 import com.kista.shared.kernel.OrderDirection;
@@ -20,8 +21,10 @@ import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
 import java.math.BigDecimal;
+import java.time.Instant;
 import java.time.LocalDate;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -43,6 +46,7 @@ class CycleOrderComputerTest {
     @Mock StrategyStore strategyStore;
     @Mock StrategyCycleStore strategyCycleStore;
     @Mock OrderStore orderStore;
+    @Mock StockSplitStore splitStore; // 반영이 끝난 주식분할 — 기본은 없음
     @Mock com.kista.tradingcore.broker.adapter.out.marketdata.MarketDataClient alpaca;
     @Mock com.kista.tradingcore.calendar.application.port.output.MarketCalendarPort marketCalendarPort;
     @Mock InfiniteStrategy infiniteStrategy;
@@ -554,7 +558,7 @@ class CycleOrderComputerTest {
         CycleOrderComputer reverseComputer = TestCycleOrderComputers.create(
                 new CycleOrderStrategies(List.of(new InfiniteCycleOrderStrategy(infiniteStrategy, reverseStrategy))),
                 cyclePositionStore, strategyStore,
-                strategyCycleStore, orderStore, alpaca, marketCalendarPort);
+                strategyCycleStore, orderStore, alpaca, marketCalendarPort, splitStore);
         reverseComputer.compute(BALANCE, null,
                 new PlanRequest(INFINITE_STRATEGY, INFINITE_CYCLE, STAR_TRADE_DATE, new BigDecimal("20.00"), CURRENT_PRICE, null, null));
         var captor = org.mockito.ArgumentCaptor.forClass(ReverseModePosition.class);
@@ -568,12 +572,12 @@ class CycleOrderComputerTest {
     }
 
     @Test
-    @DisplayName("리버스 2일차 — 별지점은 직전 5거래일 일봉 종가 평균이고 원장 행 평균이 아니다")
+    @DisplayName("리버스 2일차 — 별지점은 직전 5거래일 분할 조정 일봉 종가 평균이고 원장 행 평균이 아니다")
     void starPoint_usesAlpacaDailyCloses() {
         // 세션일은 usSessionDateOf 결과여야 한다(거래일-1 직접 계산이 아님) — 일부러 다른 날짜를 돌려준다
         when(marketCalendarPort.usSessionDateOf(STAR_TRADE_DATE)).thenReturn(STAR_TRADE_DATE.minusDays(3));
         var query = com.kista.tradingcore.broker.domain.model.DailyCandleQuery.lastBefore(
-                STAR_TRADE_DATE.minusDays(3), 5, com.kista.tradingcore.broker.domain.model.DailyCandleQuery.Adjustment.RAW);
+                STAR_TRADE_DATE.minusDays(3), 5, com.kista.tradingcore.broker.domain.model.DailyCandleQuery.Adjustment.SPLIT);
         when(alpaca.dailyCandles("SOXL", query)).thenReturn(candles("20.00", "21.00", "22.00", "23.00", "24.00"));
 
         assertThat(starPointOfReverseDay2(true)).isEqualTo(new BigDecimal("22.00"));
@@ -594,6 +598,74 @@ class CycleOrderComputerTest {
         when(alpaca.dailyCandles(any(), any())).thenReturn(candles("20.00", "21.00", "22.00", "23.00"));
 
         assertThat(starPointOfReverseDay2(true)).isEqualTo(new BigDecimal("10.00"));
+    }
+
+    // ── 주식분할을 걸치는 원장 대체 ──
+
+    // 반영이 끝난 분할과 그 환산 행 — positionId가 null이면 보유 0·종가 없음이라 행을 만들지 않은 반영이다
+    private static Map.Entry<StockSplit, SplitApplication> applied(LocalDate exDate, int from, int to, UUID positionId) {
+        StockSplit split = new StockSplit(UUID.randomUUID(), com.kista.shared.kernel.StrategyTicker.SOXL, exDate,
+                new SplitRatio(BigDecimal.valueOf(from), BigDecimal.valueOf(to)), StockSplitSource.ADMIN, null, StockSplitStatus.DETECTED);
+        // 앱 시계(appliedAt)는 DB 시각과 비교하면 안 된다 — 일부러 먼 과거로 둔다
+        return Map.entry(split, new SplitApplication(UUID.randomUUID(), INFINITE_STRATEGY.id(), split.id(), INFINITE_CYCLE.id(), positionId, null,
+                SplitApplicationStatus.APPLIED, null, null, null, Instant.EPOCH));
+    }
+
+    private static CyclePosition ledgerRow(String close, String createdAt) {
+        return aCyclePosition().strategyCycleId(INFINITE_CYCLE.id()).deposit(BigDecimal.ONE).closingPrice(new BigDecimal(close))
+                .holdings(BigDecimal.TEN).createdAt(Instant.parse(createdAt)).build();
+    }
+
+    private void givenLedgerFallback(CyclePosition... rows) {
+        when(alpaca.dailyCandles(any(), any())).thenThrow(new IllegalStateException("alpaca down"));
+        when(cyclePositionStore.findLatestWithInfiniteDetailByCycleId(eq(INFINITE_CYCLE.id()), anyInt()))
+                .thenAnswer(inv -> List.of(rows).subList(0, Math.min(rows.length, inv.<Integer>getArgument(1))));
+    }
+
+    @Test
+    void 별지점_원장_대체는_환산_전_행을_비율로_나눈다() {
+        CyclePosition conversion = ledgerRow("50.00", "2026-07-08T12:00:00Z");
+        givenLedgerFallback(ledgerRow("50.00", "2026-07-08T21:00:00Z"), ledgerRow("100.00", "2026-07-07T21:00:00Z"),
+                ledgerRow("100.00", "2026-07-06T21:00:00Z"), ledgerRow("100.00", "2026-07-03T21:00:00Z"), ledgerRow("100.00", "2026-07-02T21:00:00Z"));
+        when(splitStore.findAppliedByStrategyId(INFINITE_STRATEGY.id())).thenReturn(Map.ofEntries(applied(LocalDate.of(2026, 7, 8), 1, 2, conversion.id())));
+        when(cyclePositionStore.findByIds(List.of(conversion.id()))).thenReturn(List.of(conversion));
+
+        assertThat(starPointOfReverseDay2(List.of())).isEqualTo(new BigDecimal("50.00"));
+    }
+
+    // 투자금 조정이 환산 행에 상세를 붙이면 환산 행도 읽힌다 — 직전 리포트 행과 같은 날의 종가라 빼고 그만큼 앞의 행을 더 읽는다
+    @Test
+    void 별지점_원장_대체는_환산_행을_세지_않는다() {
+        CyclePosition conversion = ledgerRow("50.00", "2026-07-08T12:00:00Z");
+        givenLedgerFallback(conversion, ledgerRow("100.00", "2026-07-07T21:00:00Z"), ledgerRow("110.00", "2026-07-06T21:00:00Z"),
+                ledgerRow("120.00", "2026-07-03T21:00:00Z"), ledgerRow("130.00", "2026-07-02T21:00:00Z"), ledgerRow("140.00", "2026-07-01T21:00:00Z"),
+                ledgerRow("900.00", "2026-06-30T21:00:00Z")); // 여섯 번째 앞 거래일은 창 밖
+        when(splitStore.findAppliedByStrategyId(INFINITE_STRATEGY.id())).thenReturn(Map.ofEntries(applied(LocalDate.of(2026, 7, 8), 1, 2, conversion.id())));
+        when(cyclePositionStore.findByIds(List.of(conversion.id()))).thenReturn(List.of(conversion));
+
+        assertThat(starPointOfReverseDay2(List.of())).isEqualTo(new BigDecimal("60.00"));
+    }
+
+    @Test
+    void 별지점_원장_대체는_환산이_여러_번이면_이어서_나눈다() {
+        // 1:2 뒤 5:1 병합 — 첫 행은 100 ÷ 2 × 5 = 250, 둘째 행은 50 × 5 = 250, 셋째 행은 그대로
+        CyclePosition first = ledgerRow("50.00", "2026-07-06T12:00:00Z");
+        CyclePosition second = ledgerRow("250.00", "2026-07-08T12:00:00Z");
+        givenLedgerFallback(ledgerRow("251.00", "2026-07-08T21:00:00Z"), ledgerRow("50.00", "2026-07-07T21:00:00Z"), ledgerRow("100.00", "2026-07-03T21:00:00Z"));
+        when(splitStore.findAppliedByStrategyId(INFINITE_STRATEGY.id())).thenReturn(Map.ofEntries(
+                applied(LocalDate.of(2026, 7, 6), 1, 2, first.id()), applied(LocalDate.of(2026, 7, 8), 5, 1, second.id())));
+        when(cyclePositionStore.findByIds(any())).thenReturn(List.of(first, second));
+
+        assertThat(starPointOfReverseDay2(List.of())).isEqualTo(new BigDecimal("250.33"));
+    }
+
+    // 보유 0·종가 없음으로 반영한 분할은 환산 행이 없다 — 그 뒤 행만 있으므로 나눌 것도 없다
+    @Test
+    void 환산_행이_없는_반영은_원장_종가를_바꾸지_않는다() {
+        givenLedgerFallback(ledgerRow("50.00", "2026-07-08T21:00:00Z"));
+        when(splitStore.findAppliedByStrategyId(INFINITE_STRATEGY.id())).thenReturn(Map.ofEntries(applied(LocalDate.of(2026, 7, 8), 1, 2, null)));
+
+        assertThat(starPointOfReverseDay2(List.of())).isEqualTo(new BigDecimal("50.00"));
     }
 
     @Test

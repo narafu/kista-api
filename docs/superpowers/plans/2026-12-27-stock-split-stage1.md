@@ -137,7 +137,6 @@
   - `List<CorporateSplit> MarketDataClient.corporateSplits(Collection<StrategyTicker> tickers, LocalDate from, LocalDate to)`: `next_page_token`을 끝까지 따라간다
   - `Map<StrategyTicker, SplitProbe> MarketDataClient.probeSplits(Collection<StrategyTicker> tickers, LocalDate usSessionDate)`: `usSessionDate` 이전 확정 10개 세션. 캐시를 읽지도 쓰지도 않는다
   - `void MarketDataClient.overrideUnadjusted(StrategyTicker ticker, @Nullable LocalDate exDate, @Nullable BigDecimal priceDivisor)`: null이면 해제. 호출마다 그 종목의 캐시를 비운다
-  - `BigDecimal MarketDataClient.requireSplitAdjustedClose(StrategyTicker ticker, LocalDate usSessionDate)`
 
 - [ ] **Step 1: 공시 응답 형식 확인.** Alpaca 공식 문서에서 `forward_splits`·`reverse_splits`의 필드 이름(`old_rate`, `new_rate`, `ex_date`, `id`)을 확인하고 테스트의 고정 응답을 그 형식으로 만든다.
 - [ ] **Step 2: 실패하는 테스트 작성**
@@ -145,7 +144,6 @@
   - `probe는_캐시를_쓰지_않는다`: 두 번 부르면 HTTP도 두 번
   - `보정을_등록하면_분할일_이전_SPLIT_ALL_봉만_나눈다`: 100.00인 봉에 `overrideUnadjusted(TQQQ, D, 2)`를 걸면 `closesBefore(D)`와 `dailyCandles(SPLIT·ALL)`는 50.00이고 시·고·저가도 나뉜다. RAW와 D 이후 봉은 그대로다
   - `보정_등록과_해제는_이미_캐시된_값을_버린다`: `closesBefore`와 `dailyCandles`를 먼저 부른 뒤 보정하면 다음 호출이 새 값이다
-  - `requireSplitAdjustedClose는_값이_없으면_예외`
   - `DcaPlanInputCollectorTest`: `일봉을_자체_캐시하지_않는다`: 같은 세션에서 `collect`를 두 번 부르면 `dailyCandles`도 두 번 부른다. 자체 캐시를 고정하던 기존 테스트는 지운다
 - [ ] **Step 3: 실패 확인.** `./gradlew test --tests '*MarketDataClientTest' --tests '*DcaPlanInputCollectorTest'`
 - [ ] **Step 4: 구현.** 보정은 `fetchBars`의 결과에 한 번만 적용한다. `probeSplits`는 보정 전 값을 읽어야 하므로 내부 조회를 `fetchRawBars`(HTTP)와 `fetchBars`(보정 적용)로 나눈다. 캐시 비움은 `cache.invalidateIf`로 하고 `CacheKey`의 종목으로 고른다.
@@ -164,9 +162,9 @@
   - `SplitTimes`(`@Component`): `Instant effectiveAt(LocalDate exDate)`(직전 거래 세션 마감), `Instant settledAt(LocalDate exDate)`(분할일 세션 마감), `LocalDate firstTradeDate(LocalDate exDate)`(KST 거래일)
   - `SplitGuard`(`@Component`, package-private):
     - `List<BatchContext> excludeBlocked(List<BatchContext> contexts, LocalDate tradeDate, String batchLabel)`
-    - `void refreshPrices(Collection<StrategyTicker> tickers, LocalDate tradeDate)`: 판정과 보정만 하고 제외하지 않는다
+    - `void refreshPrices(Collection<StrategyTicker> tickers)`: 판정과 보정만 하고 제외하지 않는다. 언제나 지금 세션 기준이라 날짜를 받지 않는다
     - `void restoreOnStartup()`: `ApplicationReadyEvent`에서 최근 10개 세션 안의 분할 종목에 `refreshPrices`를 부른다. 보정은 메모리에만 있어 재시작하면 사라진다. worker role에서만 돈다
-    - `Set<UUID> pendingIds(Collection<UUID> strategyIds)`: 발효한 분할의 `ensurePending`을 먼저 부른다
+    - `Set<UUID> pendingIds(StrategyTicker ticker, Collection<UUID> strategyIds)`: 발효한 분할의 `ensurePending`을 먼저 부른다
     - `Optional<StockSplit> recentSplit(StrategyTicker ticker, LocalDate tradeDate)`: 최근 10개 세션 안, `DISMISSED` 제외
 
 - [ ] **Step 1: `SplitPriceCheckTest` 작성.** RAW 종가는 100, SPLIT 종가는 표의 비율로 만든다.
@@ -239,14 +237,14 @@
 - Test: `TradingServiceTest`, `VrCycleRolloverServiceTest`, `CycleOrderComputerTest`, `CloseReportEquivalenceIT`
 
 **Interfaces:**
-- Consumes: `SplitGuard.pendingIds`·`refreshPrices`, `SplitTimes.firstTradeDate`, `MarketDataClient.requireSplitAdjustedClose`, `StockSplitStore.findAppliedByStrategyId`
+- Consumes: `SplitGuard.pendingIds`·`refreshPrices`, `SplitTimes.firstTradeDate`, `StockSplitStore.findAppliedByStrategyId`
 
 - [ ] **Step 1: 실패하는 테스트 작성**
   - `분할_대기_VR은_주문이_없으면_리포트를_건너뛴다`: 원장 행이 생기지 않고 단계는 DONE
   - `분할_대기_전략에_접수_주문이_있으면_리포트를_미루고_PLACED로_남긴다`: 관리자 알림 문구는 "분할 반영 대기"이고 "확정 종가 없음"이 아니다
   - `분할_전날_거래일_리포트는_미루지_않는다`
   - `환산_뒤_재시도하면_분할일_체결이_환산된_원장에_더해진다`: 100주·평단 100을 200주·50으로 환산한 뒤 10주를 52에 매수 → 210주, 평단 50.10
-  - `평가일이_지난_VR_갱신은_분할조정_종가를_쓴다`: 평가일 RAW 100, 환산 보유 200주, 조정 종가 50 → 평가금 10,000. 오늘 평가면 `requireConfirmedClose`를 부른다
+  - `VR_갱신은_평가일_원주가를_그_뒤에_반영한_분할_비율로_나눈다`: 평가일 RAW 100, 1→2 반영, 환산 보유 200주 → 평가금 10,000. 오늘 평가도 같은 식이다
   - `별지점_일봉은_SPLIT으로_조회한다`
   - `별지점_원장_대체는_환산_전_행을_비율로_나눈다`: 환산 전 4행 종가 100, 환산 뒤 1행 50, 비율 2 → 50.00
   - `환산_행이_있어도_리버스_첫날_판정이_바뀌지_않는다`: 상세 [일반, 리버스] 뒤에 상세 없는 환산 행 → 첫날 true

@@ -79,14 +79,14 @@ BUY 가격이 cap(currentPrice × 1.05, PriceCapPolicy)을 넘으면 cap 기준�
 
 ### 1-7. 리버스모드 별지점
 ```
-starPointPrice = 직전 5거래일 종가 평균 — 공용 시세 일봉(`MarketDataClient.dailyCandles`, `lastBefore(거래일−1, 5, RAW)`)  (scale=2, HALF_UP)
-대체 경로: 조회 실패·5개 미만이면 현재 사이클에서 INFINITE 상세(`reverse_mode`)가 있는 최신 cycle_position 5건(STAR_POINT_WINDOW — 마감 리포트·등록 개장 행. 수동 체결 보정 행은 체결가가 종가 자리에 들어가므로 제외)의 closingPrice 평균(null·0 이하 제외, 남는 값이 없으면 null) + warn
+starPointPrice = 직전 5거래일 종가 평균 — 공용 시세 일봉(`MarketDataClient.dailyCandles`, `lastBefore(거래일−1, 5, SPLIT)`)  (scale=2, HALF_UP)
+대체 경로: 조회 실패·5개 미만이면 현재 사이클에서 INFINITE 상세(`reverse_mode`)가 있는 최신 cycle_position 5건(STAR_POINT_WINDOW — 마감 리포트·등록 개장 행. 수동 체결 보정 행은 체결가가 종가 자리에 들어가므로 제외)의 closingPrice 평균(null·0 이하 제외, 남는 값이 없으면 null) + warn. 주식분할 환산 행 자체는 5건에 세지 않고, 환산 행보다 먼저 만든 행은 그 분할 비율로 나눈 뒤 평균한다(여러 번이면 이어서)
 LOC 매도 가격 = starPointPrice, 쿼터매수 LOC 가격 = starPointPrice − 0.01(TICK_SIZE)
 ```
 - 원문과 일치(2026-11-15 원장 행 5건에서 변경), 대체 경로만 원장 행이다. 미리보기 경로도 같은 조회를 쓴다. 같은 거래일에 저장된 리버스 LOC 매도가 있으면 그 가격을 별지점으로 재사용한다(누락 매수 leg와 값이 어긋나지 않게). 일봉 조회는 확정 봉만 쓴다(마감+16분 전이면 진행 중인 오늘 봉 제외).
 - 쿼터매수는 접수 전 가격 캡 대상이다: 주문가 = min(starPointPrice − 0.01, 현재가 × 1.05), 수량 = floor(round2(deposit/4) ÷ 주문가) — 상세 `workflow-capper.md`.
 - 리버스모드 첫날은 별지점 없이 MOC 매도만 낸다 — 별지점은 2일차부터 계산(`InfiniteKind.computeStarPointPrice`).
-- 백테스트(`InfiniteBacktestKind.STAR_POINT_WINDOW` = `SeedMarketInputs.CLOSES_BEFORE_START`)도 같은 5개 윈도우 — 두 값은 함께 바꾼다. 운영처럼 사이클 경계에서 비우지 않고, 시작 전 확정 종가 5개(분할 수정)로 미리 채운다(2026-12-20, 백테스트 검토 A9). 운영은 RAW 일봉이라 분할일 전후 5거래일만 값이 다를 수 있다.
+- 백테스트(`InfiniteBacktestKind.STAR_POINT_WINDOW` = `SeedMarketInputs.CLOSES_BEFORE_START`)도 같은 5개 윈도우 — 두 값은 함께 바꾼다. 운영처럼 사이클 경계에서 비우지 않고, 시작 전 확정 종가 5개(분할 수정)로 미리 채운다(2026-12-20, 백테스트 검토 A9). 운영도 분할 조정(SPLIT) 일봉이라 분할을 걸쳐도 기준이 같다.
 - 최신 N건 조회는 Pageable이 건수를 정하는 파생 쿼리로 한다. `findTopN…` 같은 숫자 없는 `Top`/`First`는 PartTree가 1건으로 고정해 별지점이 종가 1개로 계산된 적이 있다(`RepositoryLimitingQueryTest`가 재발 차단).
 
 ## 2. VR (밸류 리밸런싱)
@@ -117,6 +117,7 @@ V' = V + pool/G + recurringAmount + (평가금 − V) / (2√G)  (scale=2 HALF_U
 - rollover 시점: due일 = `cycle.startDate() + intervalWeeks`, 롤오버일 = due일 이전(당일 포함) 마지막 거래일(`SessionTradeDates.lastOpenOnOrBefore`, 캘린더 미적재로 못 찾으면 due일). `today ≥ 롤오버일`이면 롤오버하고, 평가 종가·옛 사이클 종료일·새 사이클 시작일은 모두 롤오버일
   - due일이 비거래일(KST 일·월 = 미국 토·일, 미국 휴장)이면 다음 거래일까지 기다리지 않고 직전 거래일 마감 리포트에서 미리 롤오버한다 — 늦게 돌면 평가일(직전 거래일) 종가에 실행일까지의 체결 잔고가 섞인다. 일·월 시작 전략은 첫 롤오버부터 토요일 사이클이 되고(토요일 등록과 같은 매매 세션), 휴장 due일이면 사이클 요일이 직전 거래일로 당겨진다
   - 장기 정지나 보류로 롤오버일이 여러 번 지났으면 가장 최근에 지난 롤오버일 하나로 한 번에 넘긴다(`VrRolloverSchedule`) — 평가는 그날 종가, 적립·인출은 1회만, 램프 주수는 지난 주기만큼 일정대로 더한다. 첫 주기는 사이클 버전, 그 뒤는 활성 버전 주기로 직전 롤오버일부터 이어 센다(쉬지 않고 돌렸을 때와 같은 날짜). 예정값 조회와 백테스트도 같은 규칙
+  - 평가 종가 = 평가 세션(롤오버일의 미국 세션)의 확정 원주가 ÷ 분할일이 그 세션보다 뒤이고 이 전략에 반영(`APPLIED`)한 주식분할의 비율(여러 번이면 이어서). 분할 전 원주가에 환산된 보유 수량을 곱하면 평가금이 비율만큼 부풀기 때문이다. 반영한 분할이 없으면 원주가 그대로다. 주식분할 반영을 기다리는 전략은 롤오버를 미루고, 환산 뒤 마감 리포트가 같은 평가일로 따라잡는다
   - 종가 누락으로 롤오버가 밀리면 다음 매매일에 재시도하되 평가일은 롤오버일로 고정한다. 보류 해제, 정지 후 재개, 배치 실패로 롤오버일보다 늦게 실행될 때도 같다. 늦게 실행되면 롤오버일 종가에 실행일 보유량을 곱하는 근사가 남는다(→ `decisions.md` "밀린 VR 롤오버의 평가는 근사를 유지한다")
   - 백테스트(`VrBacktestKind.rolloverIfDue`)도 같은 규칙: 오늘 캔들이 due일 이후이거나 다음 캔들이 due일을 넘으면 오늘 롤오버
 - 롤오버 판정 규칙의 위치: 보류 두 가지, V′, 적립·인출 반영 예수금, 새 G·poolLimitRate는 `VrRollover.decide`(matching 도메인) 한 곳에서 정하고 운영(`VrCycleRolloverService`, 잠금·조회·저장·알림)과 백테스트(`VrBacktestKind`, 상태 갱신·경고)가 함께 쓴다. 순서: 예수금 + 적립액 < 0 → 보류(`NEGATIVE_DEPOSIT`) → V′ 계산 → V′ ≤ 0 → 보류(`NON_POSITIVE_VALUE`) → 진행. 롤오버일 판정과 밀린 주기 처리는 각자 둔다(`VrRolloverSchedule`, 백테스트 `rolloverReached`)

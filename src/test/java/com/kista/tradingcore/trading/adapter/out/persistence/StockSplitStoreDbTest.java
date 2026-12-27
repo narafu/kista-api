@@ -136,6 +136,28 @@ class StockSplitStoreDbTest extends DataJpaTestBase {
     }
 
     @Test
+    void 분할일이_기준일_뒤인_대기는_기준일을_주면_빠진다() {
+        Chain c = seed();
+        store.ensurePending(split, CREATED_BEFORE);
+
+        assertThat(store.findPendingStrategyIds(List.of(c.strategyId()), EX_DATE.minusDays(1))).isEmpty();
+        assertThat(store.findPendingStrategyIds(List.of(c.strategyId()), EX_DATE)).containsExactly(c.strategyId());
+        assertThat(store.findPendingStrategyIds(List.of(c.strategyId()), null)).containsExactly(c.strategyId());
+    }
+
+    @Test
+    void 기준일보다_뒤인_분할이_반영된_전략만_찾는다() {
+        Chain c = seed();
+        store.ensurePending(split, CREATED_BEFORE);
+        assertThat(store.findStrategyIdsAppliedAfter(List.of(c.strategyId()), EX_DATE.minusDays(1))).isEmpty(); // 아직 PENDING
+        store.markApplied(applied(c));
+
+        assertThat(store.findStrategyIdsAppliedAfter(List.of(c.strategyId()), EX_DATE.minusDays(1))).containsExactly(c.strategyId());
+        assertThat(store.findStrategyIdsAppliedAfter(List.of(c.strategyId()), EX_DATE)).isEmpty();
+        assertThat(store.findStrategyIdsAppliedAfter(List.of(), EX_DATE)).isEmpty();
+    }
+
+    @Test
     void 해제한_분할의_PENDING은_차단하지_않는다() {
         Chain c = seed();
         store.ensurePending(split, CREATED_BEFORE);

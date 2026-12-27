@@ -1,6 +1,7 @@
 package com.kista.tradingcore.trading.application.service;
 
 import com.kista.tradingcore.trading.application.event.TradingProblemEvent;
+import com.kista.tradingcore.trading.adapter.out.persistence.StockSplitStore;
 import com.kista.tradingcore.trading.adapter.out.persistence.CyclePositionStore;
 import com.kista.tradingcore.trading.adapter.out.persistence.StrategyStore;
 import com.kista.tradingcore.trading.adapter.out.persistence.StrategyCycleStore;
@@ -25,10 +26,20 @@ import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.transaction.support.TransactionOperations;
 
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
+import java.util.Map;
+import com.kista.tradingcore.trading.domain.model.SplitApplication;
+import com.kista.tradingcore.trading.domain.model.SplitApplicationStatus;
+import com.kista.tradingcore.trading.domain.model.SplitRatio;
+import com.kista.tradingcore.trading.domain.model.StockSplit;
+import com.kista.tradingcore.trading.domain.model.StockSplitSource;
+import com.kista.tradingcore.trading.domain.model.StockSplitStatus;
 import java.math.BigDecimal;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.List;
@@ -53,6 +64,8 @@ class VrCycleRolloverServiceTest {
     @Mock MarketCalendarPort marketCalendarPort;
     @Mock MarketDataClient marketData;
     @Mock CyclePositionStore cyclePositionStore;
+    @Mock SplitGuard splitGuard; // 주식분할 반영 대기 — 기본은 없음
+    @Mock StockSplitStore splitStore; // 반영이 끝난 주식분할 — 기본은 없음
 
     VrCycleRolloverService service;
 
@@ -111,7 +124,7 @@ class VrCycleRolloverServiceTest {
                 strategyCycleStore, strategyStore,
                 cycleSnapshotCreator, eventPublisher,
                 marketCalendarPort, marketData,
-                cyclePositionStore, TransactionOperations.withoutTransaction());
+                cyclePositionStore, splitGuard, splitStore, TransactionOperations.withoutTransaction());
         ctx = new BatchContext(VR_STRATEGY, CYCLE, ACCOUNT, USER);
         // 램프 재계산 기준 — 최초 사이클 시작일 조회 기본 stub (CYCLE 자신이 최초 사이클인 케이스)
         // due 미도래·cycleVr 미존재 등 조기 return 테스트는 호출 자체가 없어 unnecessary stub 문제 없음(lenient)
@@ -237,6 +250,109 @@ class VrCycleRolloverServiceTest {
         assertThat(start.postBalance().deposit()).isEqualByComparingTo("1100.00"); // 1000 + 적립 100 한 번
         assertThat(start.gradient()).isEqualTo(detail.gradientAt(12));
         assertThat(start.rampWeeks()).isEqualTo(12L);
+    }
+
+    // 4주 주기가 도래한 상태
+    private void givenDue() {
+        when(strategyCycleStore.findVrDetail(CYCLE_ID)).thenReturn(Optional.of(CYCLE_VR));
+        when(strategyStore.findVrDetail(STRATEGY_VERSION_ID)).thenReturn(Optional.of(DETAIL));
+    }
+
+    // 이 전략에 반영이 끝난 분할
+    private static Map.Entry<StockSplit, SplitApplication> applied(LocalDate exDate, int from, int to) {
+        StockSplit split = new StockSplit(UUID.randomUUID(), StrategyTicker.TQQQ, exDate,
+                new SplitRatio(BigDecimal.valueOf(from), BigDecimal.valueOf(to)), StockSplitSource.ADMIN, null, StockSplitStatus.DETECTED);
+        return Map.entry(split, new SplitApplication(UUID.randomUUID(), STRATEGY_ID, split.id(), CYCLE_ID, null, null,
+                SplitApplicationStatus.APPLIED, null, null, null, Instant.now()));
+    }
+
+    // 평가일 원주가 100, 환산된 200주
+    private void givenConvertedLedger() {
+        givenDue();
+        when(marketData.requireConfirmedClose(any(), any())).thenReturn(new BigDecimal("100.00"));
+        when(cyclePositionStore.findLatestOne(CYCLE_ID)).thenReturn(Optional.of(position(new AccountBalance(200, new BigDecimal("45.00"), USD_DEPOSIT))));
+    }
+
+    // 평가일 뒤의 분할만 나눈다 — 분할일이 평가 세션 당일이면 그날 원주가는 이미 분할 뒤 값이다. 실행일이 평가일과 같아도 식은 같다
+    @ParameterizedTest
+    @CsvSource({"1,1,11000.00", "1,0,11000.00", "0,1,21000.00"}) // 분할일 − 평가 세션, 실행일 − 평가일, 종료 금액(예수금 1,000 + 평가금)
+    void VR_갱신은_평가일_원주가를_그_뒤에_반영한_분할_비율로_나눈다(int exDateOffset, int daysLate, String endAmount) {
+        LocalDate dueDate = CYCLE_START.plusWeeks(4);
+        LocalDate session = dueDate.minusDays(1);
+        givenConvertedLedger();
+        when(splitStore.findAppliedByStrategyId(STRATEGY_ID)).thenReturn(Map.ofEntries(applied(session.plusDays(exDateOffset), 1, 2)));
+
+        service.rollIfDue(ctx, CLOSING_PRICE, dueDate.plusDays(daysLate));
+
+        verify(marketData).requireConfirmedClose(StrategyTicker.TQQQ, session);
+        verify(cycleSnapshotCreator).rolloverVrCycle(eq(CYCLE_ID), eq(new BigDecimal(endAmount)), eq(dueDate), any());
+        // 종가를 읽는 사이 반영된 분할도 보도록 잠근 뒤에 읽는다
+        InOrder order = inOrder(strategyCycleStore, splitStore);
+        order.verify(strategyCycleStore).lockForUpdate(CYCLE_ID);
+        order.verify(splitStore).findAppliedByStrategyId(STRATEGY_ID);
+    }
+
+    @Test
+    void VR_갱신은_분할이_여러_번이면_이어서_나눈다() {
+        LocalDate dueDate = CYCLE_START.plusWeeks(4);
+        givenConvertedLedger();
+        when(splitStore.findAppliedByStrategyId(STRATEGY_ID)).thenReturn(Map.ofEntries(applied(dueDate, 1, 2), applied(dueDate.plusDays(3), 5, 1)));
+
+        service.rollIfDue(ctx, CLOSING_PRICE, dueDate.plusDays(7));
+
+        // 100 ÷ 2 × 5 = 250 → 200주 50,000
+        verify(cycleSnapshotCreator).rolloverVrCycle(eq(CYCLE_ID), eq(new BigDecimal("51000.00")), eq(dueDate), any());
+    }
+
+    // 등록되지 않은 분할은 알 수 없다 — 분할이 없을 때와 같이 원주가 그대로 쓴다
+    @Test
+    void 반영된_분할이_없으면_원주가를_그대로_쓴다() {
+        LocalDate dueDate = CYCLE_START.plusWeeks(4);
+        givenConvertedLedger();
+
+        service.rollIfDue(ctx, CLOSING_PRICE, dueDate.plusDays(1));
+
+        verify(cycleSnapshotCreator).rolloverVrCycle(eq(CYCLE_ID), eq(new BigDecimal("21000.00")), eq(dueDate), any());
+        assertThat(created().closingPrice()).isEqualTo(new BigDecimal("100.00"));
+    }
+
+    // 리포트 마커가 이미 남은 뒤라 예외를 던지면 뒤 단계(주문 상태 기록)까지 끊긴다 — 종가 조회 실패처럼 알리고 다음 매매일에 다시 한다
+    @Test
+    void 분할_대기를_읽지_못하면_알리고_갱신을_미룬다() {
+        givenDue();
+        when(splitGuard.pendingIds(any(), any())).thenThrow(new IllegalStateException("DB 오류"));
+
+        service.rollIfDue(ctx, CLOSING_PRICE, CYCLE_START.plusWeeks(4));
+
+        verify(cycleSnapshotCreator, never()).rolloverVrCycle(any(), any(), any(), any());
+        verify(eventPublisher, times(1)).publishEvent(any(TradingErrorEvent.class));
+    }
+
+    @Test
+    void 분할_반영_대기면_종가를_읽지_않고_갱신을_미룬다() {
+        givenDue();
+        when(splitGuard.pendingIds(StrategyTicker.TQQQ, List.of(STRATEGY_ID))).thenReturn(Set.of(STRATEGY_ID));
+
+        service.rollIfDue(ctx, CLOSING_PRICE, CYCLE_START.plusWeeks(4));
+
+        verify(cycleSnapshotCreator, never()).rolloverVrCycle(any(), any(), any(), any());
+        verifyNoInteractions(marketData, eventPublisher);
+    }
+
+    // 종가를 읽은 뒤 등록된 분할 — 잠근 다음에 다시 본다
+    @Test
+    void 종가를_읽는_사이_분할이_등록되면_잠금_안에서_미룬다() {
+        givenDue();
+        when(splitGuard.pendingIds(StrategyTicker.TQQQ, List.of(STRATEGY_ID))).thenReturn(Set.of(), Set.of(STRATEGY_ID));
+
+        service.rollIfDue(ctx, CLOSING_PRICE, CYCLE_START.plusWeeks(4));
+
+        InOrder order = inOrder(marketData, strategyCycleStore, splitGuard);
+        order.verify(marketData).requireConfirmedClose(any(), any());
+        order.verify(strategyCycleStore).lockForUpdate(CYCLE_ID);
+        order.verify(splitGuard).pendingIds(StrategyTicker.TQQQ, List.of(STRATEGY_ID));
+        verify(cycleSnapshotCreator, never()).rolloverVrCycle(any(), any(), any(), any());
+        verifyNoInteractions(eventPublisher);
     }
 
     @Test

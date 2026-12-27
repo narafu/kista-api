@@ -2,6 +2,7 @@ package com.kista.tradingcore.trading.application.service;
 
 import com.kista.tradingcore.trading.adapter.out.persistence.CyclePositionStore;
 import com.kista.tradingcore.trading.adapter.out.persistence.StrategyStore;
+import com.kista.tradingcore.trading.adapter.out.persistence.StockSplitStore;
 import com.kista.tradingcore.trading.adapter.out.persistence.StrategyCycleStore;
 import com.kista.shared.kernel.Currency;
 import com.kista.tradingcore.trading.application.event.NewCycleStartedEvent;
@@ -18,6 +19,7 @@ import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.support.TransactionOperations;
 
+import java.util.List;
 import java.util.NoSuchElementException;
 import java.util.UUID;
 import java.math.BigDecimal;
@@ -38,6 +40,8 @@ class VrCycleRolloverService {
     private final MarketCalendarPort marketCalendarPort;       // 롤오버일(due일 이전 마지막 거래일) 탐색
     private final MarketDataClient marketData;                 // due일 기준 확정 종가(공용 시세)
     private final CyclePositionStore cyclePositionStore;       // 잠금 뒤 최신 잔고 재조회(리포트 직후 투자금 조정 반영)
+    private final SplitGuard splitGuard;                       // 주식분할 반영 전 원장으로 롤오버하지 않게
+    private final StockSplitStore splitStore;                  // 평가일 뒤에 반영된 주식분할의 비율
     private final TransactionOperations transactionOperations; // 사이클 잠금·재조회·롤오버를 한 트랜잭션으로
 
     // 마감 리포트(saveCyclePosition) 직후 호출 — due 도래 시 V′ 계산 후 사이클 교체. 잔고는 잠금 뒤 최신 포지션에서 다시 읽는다
@@ -97,15 +101,18 @@ class VrCycleRolloverService {
         // 평가 기준일 = 롤오버일 — 종가 누락 재시도로 배치가 며칠 밀려 실행돼도
         // "N주 마감 시점" 자체의 확정 종가로 평가해야 스케쥴이 실행일에 흔들리지 않는다
         LocalDate evaluationDate = rolloverDate;
-        BigDecimal evaluationClosingPrice;
+        LocalDate evaluationSession = marketCalendarPort.usSessionDateOf(evaluationDate);
+        BigDecimal evaluationClosingPrice; // 평가 세션의 원주가
         try {
+            // 주식분할 반영 전이면 보유 수량이 분할 전 기준이다 — 환산 뒤의 마감 리포트가 같은 평가일로 따라잡는다
+            if (isSplitPending(strategy)) return;
             // 확정 종가가 없으면 requireConfirmedClose가 예외 — 아래 catch가 알림 후 다음 매매일 재시도
-            evaluationClosingPrice = marketData.requireConfirmedClose(strategy.ticker(), marketCalendarPort.usSessionDateOf(evaluationDate));
+            evaluationClosingPrice = marketData.requireConfirmedClose(strategy.ticker(), evaluationSession);
         } catch (Exception e) {
-            log.error("[strategyId={}] VR 롤오버 — due일({}) 확정 종가 조회 실패, 다음 매매일 재시도",
+            log.error("[strategyId={}] VR 롤오버 — due일({}) 분할 대기·확정 종가 조회 실패, 다음 매매일 재시도",
                     strategy.id(), evaluationDate, e);
             eventPublisher.publishEvent(new TradingErrorEvent(
-                    "VR 롤오버 due일 확정 종가 없음 strategyId=" + strategy.id() + " evaluationDate=" + evaluationDate + ": " + e.getMessage()));
+                    "VR 롤오버 준비 실패(분할 대기·due일 확정 종가 조회) strategyId=" + strategy.id() + " evaluationDate=" + evaluationDate + ": " + e.getMessage()));
             return;
         }
 
@@ -125,6 +132,7 @@ class VrCycleRolloverService {
         // 사이클이 닫혔으면 건너뛴다(이중 롤오버는 uq_strategy_cycle_open도 막지만 그땐 예외로 트랜잭션이 깨진다)
         Rollover rollover = transactionOperations.execute(status -> {
             strategyCycleStore.lockForUpdate(cycle.id());
+            if (isSplitPending(strategy)) return Rollover.HELD; // 종가를 읽는 사이 등록된 분할
             StrategyCycle current = strategyCycleStore.requireLatestByStrategyId(strategy.id());
             if (current.isEnded() || !current.id().equals(cycle.id())) {
                 log.warn("[strategyId={}] VR 롤오버 건너뜀 — 잠금 뒤 사이클이 이미 바뀜: 잠근 사이클 {} → 최신 {} (종료 {})",
@@ -142,7 +150,8 @@ class VrCycleRolloverService {
             BigDecimal value = strategyCycleStore.findVrDetail(cycle.id())
                     .orElseThrow(() -> new NoSuchElementException("VR 사이클 상세가 없습니다: cycleId=" + cycle.id()))
                     .value();
-            return rolloverLocked(ctx, detail, balance, value, evaluationClosingPrice, evaluationDate, weeks);
+            return rolloverLocked(ctx, detail, balance, value,
+                    toLedgerBasis(strategy.id(), evaluationClosingPrice, evaluationSession), evaluationDate, weeks);
         });
         // 새 버전의 주기로 롤오버일이 달라지면 그날 종가가 필요하다 — 시세 조회를 트랜잭션 안에서 하지 않으려고 잠금을 풀고 처음부터 다시 한다
         if (rollover != null && rollover.reconfigured()) {
@@ -158,6 +167,23 @@ class VrCycleRolloverService {
         // 사용자에게 새 사이클 시작 알림 이벤트 발행 (적립/인출 반영된 개장 예수금)
         eventPublisher.publishEvent(new NewCycleStartedEvent(ctx.userProfile().userId(), ctx.account().id(), ctx.account().nickname(),
                 strategy.type(), strategy.ticker(), adjustedPool));
+    }
+
+    // 평가 세션의 원주가를 원장과 같은 기준으로 — 그 세션 뒤에 이 전략에 반영한 분할마다 비율로 나눈다(분할이 없으면 그대로)
+    // 공용 시세의 조정 시점이나 비율 보정과 무관하게 원장에 실제로 반영한 것만 따른다
+    private BigDecimal toLedgerBasis(UUID strategyId, BigDecimal rawClose, LocalDate session) {
+        BigDecimal close = rawClose;
+        for (StockSplit split : splitStore.findAppliedByStrategyId(strategyId).keySet()) {
+            if (split.exDate().isAfter(session)) close = split.ratio().divide(close);
+        }
+        return close;
+    }
+
+    // 주식분할 반영을 기다리는 전략인지 — 차단 알림은 배치와 리포트가 이미 보내므로 로그만 남긴다
+    private boolean isSplitPending(Strategy strategy) {
+        boolean pending = splitGuard.pendingIds(strategy.ticker(), List.of(strategy.id())).contains(strategy.id());
+        if (pending) log.info("[strategyId={}] VR 롤오버 보류 — 주식분할 반영 대기", strategy.id());
+        return pending;
     }
 
     // 잠금 안에서 다시 읽은 잔고(balance)·V(value)로 V′ 계산 후 사이클 교체 — 보류 사유가 있으면 HELD

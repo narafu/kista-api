@@ -517,19 +517,45 @@ class SplitGuardTest {
     void refreshPrices는_실패해도_예외를_던지지_않고_알린다() {
         doThrow(new IllegalStateException("DB 오류")).when(store).findByTickersSince(any(), any());
 
-        assertThatCode(() -> guard.refreshPrices(List.of(TQQQ), TRADE_DATE)).doesNotThrowAnyException();
+        assertThatCode(() -> guard.refreshPrices(List.of(TQQQ))).doesNotThrowAnyException();
         assertThat(adminAlerts()).hasSize(1);
+    }
+
+    // 시세는 지금 세션으로 판정한다 — 걸어 둔 보정은 그대로고 새 분할도 만들지 않는다
+    @Test
+    void refreshPrices는_지금_세션으로_판정해_걸어_둔_보정을_유지한다() {
+        StockSplit split = split(TQQQ, EX_DATE, StockSplitStatus.DETECTED);
+        register(split); // 관측 비율 1 = 아직 조정 전
+        exclude();
+        clearInvocations(store, marketData);
+
+        guard.refreshPrices(List.of(TQQQ));
+
+        verify(marketData).probeSplits(any(), eq(EX_DATE));
+        verify(marketData).overrideUnadjusted(TQQQ, EX_DATE, BigDecimal.TWO);
+        verify(marketData, never()).overrideUnadjusted(TQQQ, null, null);
+        verify(store, never()).insertIfAbsent(any());
+    }
+
+    @Test
+    void convertedAfter는_거래일의_미국_세션보다_뒤인_분할을_묻는다() {
+        UUID id = tqqq.strategy().id();
+        doReturn(Set.of(id)).when(store).findStrategyIdsAppliedAfter(List.of(id), EX_DATE.minusDays(3));
+
+        assertThat(guard.convertedAfter(List.of(id), LocalDate.of(2026, 11, 14))).containsExactly(id);
+        assertThat(guard.convertedAfter(List.of(id), TRADE_DATE)).isEmpty();
     }
 
     @Test
     void pendingIds는_발효한_분할의_대기_기록을_먼저_만든다() {
         StockSplit effective = split(TQQQ, EX_DATE, StockSplitStatus.DETECTED);
-        StockSplit past = split(SOXL, LocalDate.of(2026, 3, 2), StockSplitStatus.DETECTED);
-        register(effective, past, split(SOXL, EX_DATE.plusDays(1), StockSplitStatus.DETECTED), split(SOXL, EX_DATE, StockSplitStatus.DISMISSED));
+        StockSplit past = split(TQQQ, LocalDate.of(2026, 3, 2), StockSplitStatus.DETECTED);
+        register(effective, past, split(TQQQ, EX_DATE.plusDays(1), StockSplitStatus.DETECTED), split(TQQQ, EX_DATE.minusDays(3), StockSplitStatus.DISMISSED),
+                split(SOXL, EX_DATE, StockSplitStatus.DETECTED)); // 다른 종목은 보지 않는다
         pending(tqqq);
         SplitGuard atClose = guardAt(Instant.parse("2026-11-13T21:00:00Z"), marketData); // 직전 세션 마감 순간
 
-        assertThat(atClose.pendingIds(List.of(tqqq.strategy().id()))).containsExactly(tqqq.strategy().id());
+        assertThat(atClose.pendingIds(TQQQ, List.of(tqqq.strategy().id()))).containsExactly(tqqq.strategy().id());
 
         var order = inOrder(store);
         order.verify(store).ensurePending(eq(effective), any());
@@ -538,11 +564,37 @@ class SplitGuardTest {
         verify(store, times(2)).ensurePending(any(), any()); // 발효 전·해제한 분할은 만들지 않는다
     }
 
+    // 대기 기록은 직전 세션 마감에 생기지만, 분할일보다 앞선 거래일의 체결은 분할 전 원장에 넣는 것이 맞다
+    @ParameterizedTest
+    @org.junit.jupiter.params.provider.CsvSource({"2026-11-17,true", "2026-11-14,false", "2026-11-18,true"})
+    void pendingAsOf는_그_거래일까지_적용된_분할만_본다(LocalDate tradeDate, boolean waiting) {
+        StockSplit split = split(TQQQ, EX_DATE, StockSplitStatus.DETECTED);
+        register(split);
+        UUID id = tqqq.strategy().id();
+        doAnswer(call -> split.exDate().isAfter(call.getArgument(1)) ? Set.of() : Set.of(id)).when(store).findPendingStrategyIds(any(), any());
+
+        assertThat(guard.pendingAsOf(TQQQ, List.of(id), tradeDate)).isEqualTo(waiting ? Set.of(id) : Set.of());
+
+        var order = inOrder(store); // 분할일이 지났는데 대기 기록이 없으면 먼저 만든다
+        order.verify(store).ensurePending(eq(split), any());
+        order.verify(store).findPendingStrategyIds(eq(List.of(id)), any());
+    }
+
+    @Test
+    void pendingAsOf는_다른_종목의_분할을_건드리지_않고_실패를_숨기지_않는다() {
+        register(split(SOXL, EX_DATE, StockSplitStatus.DETECTED));
+        guard.pendingAsOf(TQQQ, List.of(tqqq.strategy().id()), TRADE_DATE);
+        verify(store, never()).ensurePending(any(), any());
+
+        doThrow(new IllegalStateException("DB 오류")).when(store).findPendingStrategyIds(any(), any());
+        assertThatThrownBy(() -> guard.pendingAsOf(TQQQ, List.of(tqqq.strategy().id()), TRADE_DATE)).isInstanceOf(IllegalStateException.class);
+    }
+
     @Test
     void pendingIds는_실패를_숨기지_않는다() {
         doThrow(new IllegalStateException("DB 오류")).when(store).findByTickersSince(any(), any());
 
-        assertThatThrownBy(() -> guard.pendingIds(List.of(tqqq.strategy().id()))).isInstanceOf(IllegalStateException.class);
+        assertThatThrownBy(() -> guard.pendingIds(TQQQ, List.of(tqqq.strategy().id()))).isInstanceOf(IllegalStateException.class);
     }
 
     @Test
@@ -797,7 +849,7 @@ class SplitGuardTest {
     void 재시작하면_최근_분할의_보정을_다시_건다() {
         register(split(TQQQ, EX_DATE, StockSplitStatus.DETECTED));
         MarketDataClient before = alpacaClient(true);
-        guardAt(BEFORE_OPEN, before).refreshPrices(List.of(TQQQ), TRADE_DATE);
+        guardAt(BEFORE_OPEN, before).refreshPrices(List.of(TQQQ));
 
         MarketDataClient after = alpacaClient(true);
         guardAt(BEFORE_OPEN, after).restoreOnStartup();

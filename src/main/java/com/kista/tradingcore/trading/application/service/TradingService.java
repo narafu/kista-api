@@ -25,11 +25,13 @@ import java.time.Clock;
 import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.TreeMap;
 import java.util.TreeSet;
 import java.util.UUID;
 import java.util.stream.Collectors;
@@ -38,6 +40,9 @@ import java.util.stream.Collectors;
 @Service
 @RequiredArgsConstructor
 public class TradingService {
+
+    // 분할 때문에 리포트를 미룰 때 덧붙인다 — 취소는 리포트가 체결을 조회하기 직전에 한다
+    private static final String UNCANCELLED_NOTICE = "(미체결 지정가 주문은 리포트할 때까지 취소하지 않습니다)";
 
     private final MarketCalendarPort marketCalendarPort;    // 미국 시장 개장일 확인 (DB 캐시)
     private final ApplicationEventPublisher eventPublisher; // 관리자·사용자 알림 이벤트 발행 (오류·휴장·잔고부족)
@@ -201,8 +206,8 @@ public class TradingService {
 
     // CLOSE_REPORT — 당일 접수 주문과 최신 cycle_position을 DB에서 재조립해 체결 조회·원장 기록·알림. 정상 실행·재시도·재기동 재개가 같은 경로다
     // notifyClose: 예약된 첫 실행만 장 마감 알림을 보낸다(재시도·재개는 이전 실행이 보냈다)
-    // alertDeferred: 확정 종가가 없어 보류한 종목을 관리자에게 알린다 — 첫 실행은 스케줄러가 재조회를 예약하므로 알리지 않는다
-    // 반환: 리포트를 끝내지 못한 종목(확정 종가 없음·전략별 실패·지난 거래일 미리포트) — 비어 있지 않으면 DONE을 남기지 않아
+    // alertDeferred: 확정 종가가 없거나 분할 반영을 기다려 보류한 종목을 관리자에게 알린다 — 첫 실행은 스케줄러가 재조회를 예약하므로 알리지 않는다
+    // 반환: 리포트를 끝내지 못한 종목(확정 종가 없음·주식분할 반영 대기·전략별 실패·지난 거래일 미리포트) — 비어 있지 않으면 DONE을 남기지 않아
     //       재조회 예약·매시 보정(TradingBatchScheduler.reconcile)·재기동 재개가 이어받는다
     public Set<StrategyTicker> reportClose(List<BatchContext> contexts, LocalDate today, boolean notifyClose, boolean alertDeferred) throws InterruptedException {
         Set<StrategyTicker> incomplete = new TreeSet<>();
@@ -220,8 +225,10 @@ public class TradingService {
             List<BatchContext> pending = unreported.stream()
                     .filter(ctx -> placed ? awaitsReport(ctx, today) : !reportableOrders(ctx.strategy().id(), today).isEmpty())
                     .toList();
+            // 분할 전 원장에 분할 뒤 체결을 더하지 않는다 — 접수 주문이 없으면 그날을 건너뛰므로(PLACED로 붙잡지 않게) 미리포트 검사보다 먼저 뺀다
+            List<BatchContext> converted = excludeSplitPending(pending, today, incomplete, alertDeferred);
             // 지난 거래일 체결이 빠진 원장 위에 오늘 스냅샷을 쌓거나 VR을 롤오버하지 않는다 — 지난 날이 끝난 뒤 이어서 리포트한다
-            Map<Boolean, List<BatchContext>> behind = splitByUnreported(pending, today);
+            Map<Boolean, List<BatchContext>> behind = splitByUnreported(converted, today);
             List<BatchContext> targets = behind.get(false);
             behind.get(true).forEach(ctx -> {
                 log.warn("[strategyId={}] 지난 거래일 리포트 미완료 — 거래일 {} 리포트를 미룹니다", ctx.strategy().id(), today);
@@ -245,7 +252,11 @@ public class TradingService {
             }
 
             runState.critical(() -> {
-                if (!targets.isEmpty()) notifyDeferred(reportRebuilt(targets, today, notifyClose), alertDeferred);
+                if (!targets.isEmpty()) {
+                    DeferredClose deferred = reportRebuilt(targets, today, notifyClose);
+                    // 인증 실패·장애로 조회가 실패한 것과 봉이 아직 없는 것은 대응이 다르다 — 원인이 있으면 그대로 적는다
+                    notifyDeferred(deferred.tickers(), deferred.failure() != null ? "확정 종가 조회 실패: " + deferred.failure() : "확정 종가 없음", alertDeferred);
+                }
                 // 남은 전략은 마커로 판정한다 — 마커까지 커밋된 뒤의 실패(사이클 재등록 등)는 원장 반영이 끝났으므로 다시 돌릴 게 없다
                 targets.stream().filter(ctx -> !batchRunStore.isReported(today, ctx.strategy().id()))
                         .forEach(ctx -> incomplete.add(ctx.strategy().ticker()));
@@ -260,24 +271,65 @@ public class TradingService {
         return incomplete;
     }
 
+    // 거래일이 분할일 이후인데 원장이 분할 전인 전략을 뺀다. 접수했거나 결과를 모르는 주문이 있으면 incomplete에 넣어 환산 뒤 이어서 리포트하고,
+    // 없으면 그날은 원장 행 없이 건너뛴다(접수 주문이 없는 날은 미리포트로 세지 않으므로 환산하면 다음 배치부터 바로 이어진다)
+    // 반대로 거래일이 분할 전인데 원장이 이미 환산됐으면 주문이 없어도 미룬다 — 관리자가 그날을 닫아야 끝난다
+    private List<BatchContext> excludeSplitPending(List<BatchContext> pending, LocalDate today, Set<StrategyTicker> incomplete, boolean alertDeferred) {
+        if (pending.isEmpty()) return pending;
+        Map<StrategyTicker, List<UUID>> idsByTicker = pending.stream().collect(Collectors.groupingBy(ctx -> ctx.strategy().ticker(),
+                TreeMap::new, Collectors.mapping(ctx -> ctx.strategy().id(), Collectors.toList())));
+        // 종가를 읽기 전에 시세 보정을 지금 세션 기준으로 맞춘다. 새 분할을 찾아 등록할 수 있어 대기 조회보다 먼저다
+        splitGuard.refreshPrices(idsByTicker.keySet());
+        Set<UUID> excluded = new HashSet<>();
+        Set<StrategyTicker> deferred = new TreeSet<>();
+        Set<StrategyTicker> converted = new TreeSet<>();
+        idsByTicker.forEach((ticker, ids) -> {
+            try {
+                Set<UUID> waiting = splitGuard.pendingAsOf(ticker, ids, today);
+                Set<UUID> ahead = splitGuard.convertedAfter(ids, today);
+                excluded.addAll(waiting);
+                excluded.addAll(ahead);
+                if (!ahead.isEmpty()) converted.add(ticker);
+                if (waiting.stream().anyMatch(id -> hasSentOrder(id, today))) deferred.add(ticker);
+            } catch (RuntimeException e) {
+                // 어느 전략이 대기 중인지 모른다 — 건너뛰면 DONE이 될 수 있으므로 그 종목은 모두 미룬다
+                log.error("{} 분할 반영 여부 확인 실패 — 거래일 {} 리포트를 미룹니다", ticker, today, e);
+                excluded.addAll(ids);
+                incomplete.add(ticker);
+                notifyDeferred(Set.of(ticker), "분할 반영 여부 확인 실패: " + e.getMessage() + UNCANCELLED_NOTICE, alertDeferred);
+            }
+        });
+        incomplete.addAll(deferred);
+        incomplete.addAll(converted);
+        notifyDeferred(deferred, "분할 반영 대기" + UNCANCELLED_NOTICE, alertDeferred);
+        notifyDeferred(converted, "분할 전 거래일인데 원장이 이미 분할 뒤 기준" + UNCANCELLED_NOTICE, alertDeferred);
+        excluded.forEach(id -> log.warn("[strategyId={}] 주식분할 반영 확인 전 — 거래일 {} 리포트에서 제외", id, today));
+        return pending.stream().filter(ctx -> !excluded.contains(ctx.strategy().id())).toList();
+    }
+
+    // 증권사에 접수됐거나 접수 도중 끊겨 결과를 모르는 당일 주문이 있는지 — 체결이 있을 수 있다
+    private boolean hasSentOrder(UUID strategyId, LocalDate today) {
+        return orderStore.findCurrentLedgerOrders(strategyId, today).stream()
+                .anyMatch(o -> o.isBrokerSubmitted() || o.status() == OrderStatus.SUBMITTING);
+    }
+
     // 확정 종가가 없어 보류한 종목 + 조회 자체가 실패했다면 그 원인(봉이 없을 뿐이면 null)
     private record DeferredClose(Set<StrategyTicker> tickers, @Nullable String failure) {}
 
-    // 확정 종가가 없어 보류한 종목 알림 — 첫 실행(alertDeferred=false)은 스케줄러가 재조회를 예약하므로 로그만 남긴다. 전략별 실패는 runSafely가 이미 알렸다
-    private void notifyDeferred(DeferredClose deferred, boolean alertDeferred) {
-        if (deferred.tickers().isEmpty()) return;
-        // 인증 실패·장애로 조회가 실패한 것과 봉이 아직 없는 것은 대응이 다르다 — 원인이 있으면 그대로 적는다
-        String reason = deferred.failure() != null ? "확정 종가 조회 실패: " + deferred.failure() : "확정 종가 없음";
+    // 보류한 종목 알림 — 첫 실행(alertDeferred=false)은 스케줄러가 재조회를 예약하므로 로그만 남긴다. 전략별 실패는 runSafely가 이미 알렸다
+    private void notifyDeferred(Set<StrategyTicker> tickers, String reason, boolean alertDeferred) {
+        if (tickers.isEmpty()) return;
         if (!alertDeferred) {
-            log.info("{} {} — 재조회 예약", reason, deferred.tickers());
+            log.info("{} {} — 재조회 예약", reason, tickers);
             return;
         }
         eventPublisher.publishEvent(new TradingErrorEvent(
-                "[마감 리포트 보류] " + deferred.tickers() + " " + reason + " — 매시 정각 5분에 리포트를 다시 시도합니다"));
+                "[마감 리포트 보류] " + tickers + " " + reason + " — 매시 정각 5분에 리포트를 다시 시도합니다"));
     }
 
     // 접수 이후 상태를 재구성해 리포트 — 기준표·확정 종가는 대상 기준으로 조회(현재가 미조회)
-    // 기준표는 접수 때와 같은 점검(PrivacyBaseGuard)을 알림 없이 다시 적용한다 — 로테이션 최소금액 판단이 접수 때 쓴 기준표와 같게
+    // 기준표는 접수 때와 같은 점검(PrivacyBaseGuard)을 알림 없이 다시 적용한다 — 로테이션 최소금액 판단에 쓴다
+    // 분할 점검(screenPrivacyBase)은 하지 않는다: 여기서 쓰는 기준표 값은 사이클 시작금(달러)뿐이라 분할로 바뀌지 않는다
     // notifyUser: 전략별 실패를 사용자에게도 알린다 — 예약된 첫 실행만(재시도는 매시 돌아 관리자에게만)
     private DeferredClose reportRebuilt(List<BatchContext> targets, LocalDate today, boolean notifyUser) throws InterruptedException {
         List<StrategyTicker> tickers = targets.stream().map(ctx -> ctx.strategy().ticker()).distinct().toList();

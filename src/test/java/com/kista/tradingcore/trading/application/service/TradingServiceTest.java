@@ -2232,6 +2232,176 @@ class TradingServiceTest {
         verify(splitGuard).screenPrivacyBase(base, TODAY, null);
     }
 
+    // ── 주식분할 반영 대기 전략의 마감 리포트 ──
+
+    private static final String SPLIT_DEFER_ALERT = "[마감 리포트 보류] [SOXL] 분할 반영 대기(미체결 지정가 주문은 리포트할 때까지 취소하지 않습니다) — 매시 정각 5분에 리포트를 다시 시도합니다";
+
+    // 오늘 거래일이 분할일 이후이고 원장은 분할 전인 전략
+    private void givenSplitPending(BatchContext ctx) {
+        when(splitGuard.pendingAsOf(eq(ctx.strategy().ticker()), argThat(ids -> ids != null && ids.contains(ctx.strategy().id())), eq(TODAY)))
+                .thenReturn(Set.of(ctx.strategy().id()));
+    }
+
+    private void verifyNothingReported() {
+        verify(tossExecutionPort, never()).getExecutions(any(), any(), any(), any());
+        verify(brokerOrderPort, never()).cancel(any(), any());
+        verify(cyclePositionStore, never()).save(any());
+        verify(batchRunStore, never()).markReported(any(), any());
+        verify(vrRolloverService, never()).rollIfDue(any(), any(), any());
+    }
+
+    // 주문이 없어도 매일 리포트하는 두 전략 모두 같다
+    @ParameterizedTest
+    @EnumSource(value = StrategyType.class, names = {"VR", "INFINITE"})
+    void 분할_대기_VR은_주문이_없으면_리포트를_건너뛴다(StrategyType type) throws InterruptedException {
+        Strategy strategy = aStrategy().accountId(ACCOUNT.id()).type(type).build();
+        BatchContext ctx = new BatchContext(strategy, cycleOf(strategy, "1000.00"), ACCOUNT, USER);
+        // 차단 전에 저장만 된 주문은 증권사에 없다
+        when(orderStore.findCurrentLedgerOrders(strategy.id(), TODAY)).thenReturn(List.of(savedOrder(ctx.currentCycle()).orderLeg("TEST_PLANNED").build()));
+        lenient().when(cyclePositionStore.findLatestOneByStrategyId(strategy.id())).thenReturn(Optional.of(NORMAL_HISTORY));
+        givenConfirmedClose(StrategyTicker.SOXL, PRICE);
+        givenNoExecutions();
+        givenSplitPending(ctx);
+
+        assertThat(service.reportClose(List.of(ctx), TODAY, true, true)).isEmpty();
+
+        verifyNothingReported();
+        verify(batchRunStore).recordPhase(TradingBatchJob.CLOSE, TODAY, TradingBatchPhase.DONE);
+        verify(eventPublisher, never()).publishEvent(any(TradingErrorEvent.class));
+        verify(tradingUserProfilePort, never()).findAllActive(); // 리포트할 활성 전략이 없으면 장 마감 알림도 없다
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void 분할_대기_전략에_접수_주문이_있으면_리포트를_미루고_PLACED로_남긴다(boolean retry) throws InterruptedException {
+        List<BatchContext> contexts = stubActiveReportTarget();
+        givenSplitPending(CONTEXT);
+
+        assertThat(service.reportClose(contexts, TODAY, !retry, retry)).containsExactly(StrategyTicker.SOXL);
+
+        verifyNothingReported();
+        verify(batchRunStore, never()).recordPhase(TradingBatchJob.CLOSE, TODAY, TradingBatchPhase.DONE);
+        // 첫 실행은 재시도가 예약되므로 알리지 않는다(확정 종가 보류와 같은 규칙)
+        verify(eventPublisher, times(retry ? 1 : 0)).publishEvent(any(TradingErrorEvent.class));
+        if (retry) verify(eventPublisher).publishEvent(new TradingErrorEvent(SPLIT_DEFER_ALERT));
+    }
+
+    // 환산 뒤 결과 불명 주문의 번호를 정정하면 접수가 끝나지 않은 날(STARTED)에도 리포트 대상이 된다
+    @ParameterizedTest
+    @EnumSource(value = TradingBatchPhase.class, names = {"PLACED", "STARTED"})
+    void 원장이_이미_환산됐으면_분할_전_거래일_리포트를_미룬다(TradingBatchPhase phase) throws InterruptedException {
+        List<BatchContext> contexts = stubActiveReportTarget();
+        when(batchRunStore.findPhase(TradingBatchJob.CLOSE, TODAY)).thenReturn(Optional.of(phase));
+        when(splitGuard.convertedAfter(List.of(STRATEGY.id()), TODAY)).thenReturn(Set.of(STRATEGY.id()));
+
+        assertThat(service.reportClose(contexts, TODAY, false, true)).containsExactly(StrategyTicker.SOXL);
+
+        verifyNothingReported();
+        verify(batchRunStore, never()).recordPhase(TradingBatchJob.CLOSE, TODAY, TradingBatchPhase.DONE);
+        verify(eventPublisher).publishEvent(new TradingErrorEvent(
+                "[마감 리포트 보류] [SOXL] 분할 전 거래일인데 원장이 이미 분할 뒤 기준(미체결 지정가 주문은 리포트할 때까지 취소하지 않습니다) — 매시 정각 5분에 리포트를 다시 시도합니다"));
+    }
+
+    // 주문이 없어도 매일 행을 쌓는 전략은 건너뛰지 않고 미룬다 — 관리자가 그날을 닫아야 끝난다
+    @Test
+    void 원장이_이미_환산됐으면_주문이_없어도_미룬다() throws InterruptedException {
+        Strategy vr = aStrategy().accountId(ACCOUNT.id()).type(StrategyType.VR).build();
+        when(splitGuard.convertedAfter(List.of(vr.id()), TODAY)).thenReturn(Set.of(vr.id()));
+        lenient().when(splitGuard.pendingAsOf(any(), any(), any())).thenReturn(Set.of(vr.id())); // 두 번째 분할이 대기 중이어도 같다
+
+        assertThat(service.reportClose(List.of(new BatchContext(vr, cycleOf(vr, "1000.00"), ACCOUNT, USER)), TODAY, false, true))
+                .containsExactly(StrategyTicker.SOXL);
+
+        verifyNothingReported();
+        verify(batchRunStore, never()).recordPhase(TradingBatchJob.CLOSE, TODAY, TradingBatchPhase.DONE);
+    }
+
+    // 접수 도중 끊긴 주문은 체결됐을 수 있다 — 건너뛰고 DONE을 남기면 정정한 뒤 리포트가 다시 돌지 않는다
+    @Test
+    void 분할_대기_전략에_결과_불명_주문만_있어도_미룬다() throws InterruptedException {
+        when(orderStore.findCurrentLedgerOrders(STRATEGY.id(), TODAY)).thenReturn(List.of(
+                savedOrder(STRATEGY_CYCLE).orderLeg("TEST_SUBMITTING").status(OrderStatus.SUBMITTING).build()));
+        givenSplitPending(CONTEXT);
+
+        assertThat(service.reportClose(List.of(CONTEXT), TODAY, false, true)).containsExactly(StrategyTicker.SOXL);
+
+        verifyNothingReported();
+        verify(eventPublisher).publishEvent(new TradingErrorEvent(SPLIT_DEFER_ALERT));
+        verify(batchRunStore, never()).recordPhase(TradingBatchJob.CLOSE, TODAY, TradingBatchPhase.DONE);
+    }
+
+    // 대기 기록은 전날 마감 순간에 이미 생긴다 — 거래일을 넘겨 묻고, 그날이 분할 전이면 그대로 리포트한다
+    @Test
+    void 분할_전날_거래일_리포트는_미루지_않는다() throws InterruptedException {
+        List<BatchContext> contexts = stubActiveReportTarget();
+        lenient().when(splitGuard.pendingIds(any(), any())).thenReturn(Set.of(STRATEGY.id()));
+        lenient().when(splitGuard.pendingAsOf(any(), any(), eq(TODAY.plusDays(1)))).thenReturn(Set.of(STRATEGY.id()));
+
+        assertThat(service.reportClose(contexts, TODAY, false, true)).isEmpty();
+
+        verify(batchRunStore).markReported(TODAY, STRATEGY.id());
+        verify(splitGuard).pendingAsOf(StrategyTicker.SOXL, List.of(STRATEGY.id()), TODAY);
+    }
+
+    @Test
+    void 환산_뒤_재시도하면_분할일_체결이_환산된_원장에_더해진다() throws InterruptedException {
+        BigDecimal fillPrice = new BigDecimal("52.00");
+        List<BatchContext> contexts = stubActiveReportTarget();
+        CyclePosition before = aCyclePosition().strategyCycleId(STRATEGY_CYCLE.id()).deposit(new BigDecimal("1000.00"))
+                .closingPrice(new BigDecimal("100.00")).avgPrice(new BigDecimal("100.00")).holdings(new BigDecimal("100")).build();
+        CyclePosition converted = aCyclePosition().strategyCycleId(STRATEGY_CYCLE.id()).deposit(new BigDecimal("1000.00"))
+                .closingPrice(new BigDecimal("50.00")).avgPrice(new BigDecimal("50.00")).holdings(new BigDecimal("200")).build();
+        lenient().when(cyclePositionStore.findLatestOne(STRATEGY_CYCLE.id())).thenReturn(Optional.of(before));
+        lenient().when(tossExecutionPort.getExecutions(any(), any(), any(), eq(ACCOUNT_REF))).thenReturn(List.of(
+                new Execution(TODAY, StrategyTicker.SOXL, OrderDirection.BUY, 10, fillPrice, fillPrice.multiply(BigDecimal.TEN), "ORD-A")));
+        when(splitGuard.pendingAsOf(any(), any(), eq(TODAY))).thenReturn(Set.of(STRATEGY.id()), Set.of());
+
+        service.reportClose(contexts, TODAY, true, false);
+        verify(cyclePositionStore, never()).save(any());
+        when(cyclePositionStore.findLatestOne(STRATEGY_CYCLE.id())).thenReturn(Optional.of(converted));
+        assertThat(service.reportClose(contexts, TODAY, false, true)).isEmpty();
+
+        ArgumentCaptor<CyclePosition> saved = ArgumentCaptor.forClass(CyclePosition.class);
+        verify(cyclePositionStore).save(saved.capture());
+        assertThat(saved.getValue().holdings()).isEqualByComparingTo("210");
+        assertThat(saved.getValue().avgPrice()).isEqualTo(new BigDecimal("50.10"));
+        assertThat(saved.getValue().deposit()).isEqualByComparingTo("480.00");
+        verify(batchRunStore).recordPhase(TradingBatchJob.CLOSE, TODAY, TradingBatchPhase.DONE);
+    }
+
+    // 어느 전략이 대기 중인지 모르면 그 종목은 리포트하지도, 건너뛰어 완료로 만들지도 않는다. 다른 종목은 그대로 리포트한다
+    @Test
+    void 분할_대기_여부를_읽지_못하면_그_종목의_리포트를_미룬다() throws InterruptedException {
+        List<BatchContext> contexts = new java.util.ArrayList<>(stubActiveReportTarget());
+        Strategy vr = aStrategy().accountId(ACCOUNT.id()).type(StrategyType.VR).ticker(StrategyTicker.TQQQ).build();
+        contexts.add(new BatchContext(vr, cycleOf(vr, "1000.00"), ACCOUNT, USER)); // 주문 없음
+        when(splitGuard.pendingAsOf(any(), any(), any())).thenAnswer(inv -> {
+            if (inv.getArgument(0) == StrategyTicker.TQQQ) throw new IllegalStateException("DB 오류");
+            return Set.of();
+        });
+
+        assertThat(service.reportClose(contexts, TODAY, false, true)).containsExactly(StrategyTicker.TQQQ);
+
+        verify(batchRunStore).markReported(TODAY, STRATEGY.id());
+        verify(batchRunStore, never()).markReported(TODAY, vr.id());
+        verify(batchRunStore, never()).recordPhase(TradingBatchJob.CLOSE, TODAY, TradingBatchPhase.DONE);
+        verify(eventPublisher).publishEvent(new TradingErrorEvent(
+                "[마감 리포트 보류] [TQQQ] 분할 반영 여부 확인 실패: DB 오류(미체결 지정가 주문은 리포트할 때까지 취소하지 않습니다) — 매시 정각 5분에 리포트를 다시 시도합니다"));
+    }
+
+    // 가격 검사가 새 분할을 찾아 대기 기록을 만들 수 있으므로 대기 조회보다 먼저, 종가는 보정을 맞춘 뒤에 읽는다
+    @Test
+    void 리포트는_시세_보정과_분할_대기를_확인한_뒤에_종가를_읽는다() throws InterruptedException {
+        List<BatchContext> contexts = stubActiveReportTarget();
+
+        service.reportClose(contexts, TODAY, false, true);
+
+        InOrder order = inOrder(splitGuard, marketData);
+        order.verify(splitGuard).refreshPrices(argThat(tickers -> Set.copyOf(tickers).equals(Set.of(StrategyTicker.SOXL))));
+        order.verify(splitGuard).pendingAsOf(any(), any(), any());
+        order.verify(marketData).confirmedBars(anyCollection(), any(LocalDate.class));
+    }
+
     // ── 사이클 재시작 정책 재등록 테스트 ─────────────────────────────────
 
     @Test

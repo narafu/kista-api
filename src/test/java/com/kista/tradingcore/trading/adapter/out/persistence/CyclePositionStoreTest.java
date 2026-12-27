@@ -98,6 +98,34 @@ class CyclePositionStoreTest extends DataJpaTestBase {
         assertThat(detailRows).isEqualTo(1);
     }
 
+    // 주식분할 환산 행에는 상세를 붙이지 않는다 — 최신 행이어도 직전 두 상세로 판정하는 리버스 첫날 여부와 별지점 창이 그대로여야 한다
+    @Test
+    void 환산_행이_있어도_리버스_첫날_판정이_바뀌지_않는다() {
+        Strategy strategy = strategyStore.save(aStrategy().id(null).accountId(accountId).build());
+        StrategyVersion version = strategyStore.saveVersion(new StrategyVersion(null, strategy.id(), 1, null));
+        StrategyCycle cycle = strategyCycleStore.save(aStrategyCycle().id(null).strategyId(strategy.id()).strategyVersionId(version.id())
+                .startAmount(new BigDecimal("1000.00")).startDate(LocalDate.now()).build());
+        entityManager.flush();
+        UUID normal = insertLedgerRow(cycle.id(), "100.00", 3, false);
+        UUID reverse = insertLedgerRow(cycle.id(), "100.00", 2, true);
+        UUID conversion = insertLedgerRow(cycle.id(), "50.00", 1, null);
+
+        assertThat(cyclePositionStore.findLatestInfiniteDetails(cycle.id(), 2)).containsExactly(
+                new CyclePositionInfiniteDetail(reverse, true), new CyclePositionInfiniteDetail(normal, false)); // 어제 진입 = 오늘이 첫날
+        assertThat(cyclePositionStore.findLatestInfiniteDetailsByCycleIds(List.of(cycle.id())).get(cycle.id()).isReverseMode()).isTrue();
+        assertThat(cyclePositionStore.findLatestWithInfiniteDetailByCycleId(cycle.id(), 5)).extracting(CyclePosition::id).containsExactly(reverse, normal);
+        assertThat(cyclePositionStore.findLatestOne(cycle.id()).orElseThrow().id()).isEqualTo(conversion);
+        assertThat(cyclePositionStore.findByIds(List.of(conversion, UUID.randomUUID()))).singleElement()
+                .satisfies(p -> assertThat(p.createdAt()).isNotNull());
+    }
+
+    private UUID insertLedgerRow(UUID cycleId, String close, int hoursAgo, Boolean reverseMode) {
+        UUID id = UUID.randomUUID();
+        jdbcTemplate.update("INSERT INTO trading.cycle_position (id, strategy_cycle_id, deposit, closing_price, avg_price, holdings, reverse_mode, created_at) VALUES (?, ?, 1000, ?, 100, 10, ?, ?)",
+                id, cycleId, new BigDecimal(close), reverseMode, Timestamp.from(Instant.now().minus(hoursAgo, ChronoUnit.HOURS)));
+        return id;
+    }
+
     @Test
     void updateBalance_updatesOnlyBalanceFieldsInPlace() {
         Strategy strategy = strategyStore.save(aStrategy().id(null).accountId(accountId).build());

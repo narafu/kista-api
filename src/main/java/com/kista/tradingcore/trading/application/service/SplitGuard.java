@@ -208,40 +208,56 @@ public class SplitGuard {
     }
 
     // 판정과 보정만 하고 제외하지 않는다. 실패는 알리고 넘어간다
-    void refreshPrices(Collection<StrategyTicker> tickers, LocalDate tradeDate) {
+    // 시세는 언제나 지금 세션 기준이라 날짜를 받지 않는다 — 지난 거래일로 판정하면 그 뒤의 등록된 분할이 안 보여, 조정이 끝난 시세를 새 분할로 잘못 등록한다
+    void refreshPrices(Collection<StrategyTicker> tickers) {
         if (tickers.isEmpty()) return;
         try {
+            LocalDate tradeDate = currentTradeDate();
             Set<StrategyTicker> distinct = EnumSet.copyOf(tickers);
             Probes probes = probe(distinct, tradeDate);
             judgePrices(distinct, probes, loadKnown(distinct), tradeDate);
         } catch (RuntimeException e) {
-            alertFailure("시세 보정 실패 " + tickers, tradeDate, e);
+            alertFailure("시세 보정 실패 " + tickers, LocalDate.ofInstant(clock.instant(), TimeZones.KST), e);
         }
     }
 
     // 보정은 메모리에만 있어 재시작하면 사라진다 — 최근 분할 종목만 다시 판정한다
     public void restoreOnStartup() {
-        ZonedDateTime now = ZonedDateTime.now(clock);
-        LocalDate today = LocalDate.ofInstant(now.toInstant(), TimeZones.KST);
         try {
-            LocalDate tradeDate = SessionTradeDates.firstOpenOnOrAfter(SessionTradeDates.nextTradeDate(now, calendar), calendar)
-                    .orElseThrow(() -> new IllegalStateException("다음 거래일을 찾지 못했습니다."));
-            LocalDate session = calendar.usSessionDateOf(tradeDate);
+            LocalDate session = calendar.usSessionDateOf(currentTradeDate());
             LocalDate lookbackStart = times.lookbackStart(session);
             Set<StrategyTicker> tickers = splitStore.findByTickersSince(List.of(StrategyTicker.values()), lookbackStart).stream()
                     .filter(split -> isRecent(split, lookbackStart, session)).map(StockSplit::ticker).collect(Collectors.toSet());
-            refreshPrices(tickers, tradeDate);
+            refreshPrices(tickers);
         } catch (RuntimeException e) {
-            alertFailure("기동 시 시세 보정 복구 실패", today, e);
+            alertFailure("기동 시 시세 보정 복구 실패", LocalDate.ofInstant(clock.instant(), TimeZones.KST), e);
         }
     }
 
-    // 분할 반영을 기다리는 전략 — 발효한 분할의 대기 기록을 먼저 만든다. 실패는 그대로 던진다(호출부가 막도록)
-    Set<UUID> pendingIds(Collection<UUID> strategyIds) {
+    // 진행 중이거나 다음에 열릴 세션의 KST 거래일
+    private LocalDate currentTradeDate() {
+        return SessionTradeDates.firstOpenOnOrAfter(SessionTradeDates.nextTradeDate(ZonedDateTime.now(clock), calendar), calendar)
+                .orElseThrow(() -> new IllegalStateException("다음 거래일을 찾지 못했습니다."));
+    }
+
+    // tradeDate의 체결은 분할 전 기준인데 원장은 이미 그 뒤의 분할로 환산된 전략. 실패는 그대로 던진다
+    Set<UUID> convertedAfter(Collection<UUID> strategyIds, LocalDate tradeDate) {
+        return splitStore.findStrategyIdsAppliedAfter(strategyIds, calendar.usSessionDateOf(tradeDate));
+    }
+
+    // 분할 반영을 기다리는 전략(ticker 종목만) — 발효한 분할의 대기 기록을 먼저 만든다. 실패는 그대로 던진다(호출부가 막도록)
+    Set<UUID> pendingIds(StrategyTicker ticker, Collection<UUID> strategyIds) {
         if (strategyIds.isEmpty()) return Set.of();
         LocalDate today = LocalDate.ofInstant(clock.instant(), TimeZones.KST);
-        loadKnown(EnumSet.allOf(StrategyTicker.class)).values().forEach(splits -> ensurePendingInForce(splits, today));
+        ensurePendingInForce(splitStore.findByTickersSince(List.of(ticker), LocalDate.EPOCH), today);
         return splitStore.findPendingStrategyIds(strategyIds);
+    }
+
+    // tradeDate의 체결은 분할 뒤 기준인데 원장은 아직 분할 전인 전략(ticker 종목만) — 분할일보다 앞선 거래일이면 대기 중이어도 들지 않는다
+    // 실패는 그대로 던진다(호출부가 막도록)
+    Set<UUID> pendingAsOf(StrategyTicker ticker, Collection<UUID> strategyIds, LocalDate tradeDate) {
+        ensurePendingInForce(splitStore.findByTickersSince(List.of(ticker), LocalDate.EPOCH), tradeDate);
+        return splitStore.findPendingStrategyIds(strategyIds, calendar.usSessionDateOf(tradeDate));
     }
 
     // 최근 10개 세션 안에 적용된 분할 — 해제한 것은 빼고, 여럿이면 가장 늦은 것

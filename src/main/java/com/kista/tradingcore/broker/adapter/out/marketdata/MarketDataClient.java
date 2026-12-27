@@ -152,11 +152,6 @@ public class MarketDataClient {
         return requireClose(ticker, bar != null ? bar.close() : null);
     }
 
-    // usSessionDate 하루의 분할 조정 종가 — 없으면 예외
-    public BigDecimal requireSplitAdjustedClose(StrategyTicker ticker, LocalDate usSessionDate) {
-        return requireClose(ticker, closesOn(List.of(ticker), usSessionDate).get(ticker));
-    }
-
     private static BigDecimal requireClose(StrategyTicker ticker, @Nullable BigDecimal close) {
         if (close == null) {
             throw new IllegalStateException(ticker.name() + " 종가를 조회하지 못했습니다.");

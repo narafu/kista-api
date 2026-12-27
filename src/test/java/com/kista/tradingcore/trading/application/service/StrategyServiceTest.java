@@ -13,6 +13,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.*;
+import com.kista.tradingcore.trading.adapter.out.persistence.StockSplitStore;
 import com.kista.tradingcore.trading.adapter.out.persistence.CyclePositionStore;
 import com.kista.tradingcore.trading.adapter.out.persistence.StrategyCycleStore;
 import com.kista.tradingcore.trading.adapter.out.persistence.TradingBatchRunStore;
@@ -149,7 +150,7 @@ class StrategyServiceTest {
                 new UnassignedCashCalculator(strategyStore, strategyCycleStore, cyclePositionStore, marginPort), FIXED);
         StrategyKinds kinds = new StrategyKinds(List.of(
                 new InfiniteKind(cyclePositionStore, strategyStore,
-                        orderStore, marketData, marketCalendarPort),
+                        orderStore, marketData, mock(StockSplitStore.class), marketCalendarPort),
                 new VrKind(strategyCycleStore, strategyStore, orderStore, cyclePositionStore, marketCalendarPort, vrStrategyDetailService),
                 new PrivacyKind(),
                 new DcaKind(strategyStore, dcaExecutionStore, new DcaSummaryAssembler(marketCalendarPort), FIXED)));

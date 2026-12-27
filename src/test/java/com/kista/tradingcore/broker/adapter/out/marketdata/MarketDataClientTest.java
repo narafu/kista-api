@@ -643,16 +643,6 @@ class MarketDataClientTest {
         assertThatThrownBy(() -> adapter.overrideUnadjusted(TQQQ, SESSION, BigDecimal.ZERO)).isInstanceOf(IllegalArgumentException.class);
     }
 
-    @Test
-    void requireSplitAdjustedClose는_값이_없으면_예외() {
-        respondFlatBars();
-        adapter.overrideUnadjusted(TQQQ, SESSION, new BigDecimal("2"));
-
-        assertThat(adapter.requireSplitAdjustedClose(TQQQ, FRIDAY)).isEqualByComparingTo("50");
-        assertThatThrownBy(() -> adapter.requireSplitAdjustedClose(SOXL, FRIDAY))
-                .isInstanceOf(IllegalStateException.class).hasMessage("SOXL 종가를 조회하지 못했습니다.");
-    }
-
     private void respondCorporateActions(String body) {
         server.expect(ExpectedCount.once(), requestTo(startsWith(CORPORATE_ACTIONS))).andRespond(withSuccess(body, MediaType.APPLICATION_JSON));
     }

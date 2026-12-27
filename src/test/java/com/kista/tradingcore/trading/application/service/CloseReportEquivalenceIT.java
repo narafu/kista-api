@@ -27,10 +27,18 @@ import com.kista.tradingcore.privacy.domain.model.PrivacyTradeBase;
 import com.kista.tradingcore.support.TradingFixtures;
 import com.kista.tradingcore.trading.application.event.TradingErrorEvent;
 import com.kista.tradingcore.trading.application.event.TradingReportReadyEvent;
+import com.kista.tradingcore.trading.adapter.out.persistence.StockSplitStore;
 import com.kista.tradingcore.trading.adapter.out.persistence.StrategyCycleStore;
 import com.kista.tradingcore.trading.adapter.out.persistence.StrategyStore;
 import com.kista.tradingcore.trading.application.port.output.TradingUserProfilePort;
 import com.kista.tradingcore.trading.domain.model.BatchContext;
+import com.kista.tradingcore.trading.domain.model.SplitApplication;
+import com.kista.tradingcore.trading.domain.model.SplitApplicationStatus;
+import com.kista.tradingcore.trading.domain.model.SplitRatio;
+import com.kista.tradingcore.trading.domain.model.SplitValues;
+import com.kista.tradingcore.trading.domain.model.StockSplit;
+import com.kista.tradingcore.trading.domain.model.StockSplitSource;
+import com.kista.tradingcore.trading.domain.model.StockSplitStatus;
 import com.kista.tradingcore.trading.domain.model.TradingBatchJob;
 import com.kista.tradingcore.trading.domain.model.TradingBatchPhase;
 import com.kista.tradingcore.trading.domain.model.WithdrawCapitalCommand;
@@ -90,6 +98,7 @@ import java.util.stream.Collectors;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.notNull;
 import static org.mockito.ArgumentMatchers.anyCollection;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.doReturn;
@@ -121,6 +130,7 @@ class CloseReportEquivalenceIT {
     @Autowired AesCryptoService crypto;
     @Autowired StrategyStore strategyStore;
     @Autowired StrategyCycleStore strategyCycleStore;
+    @Autowired StockSplitStore splitStore;
     @Autowired AccountPort accountPort;
     @Autowired CapitalAdjustmentService capitalAdjustment;
     @Autowired TransactionTemplate transactionTemplate;
@@ -232,6 +242,8 @@ class CloseReportEquivalenceIT {
             jdbc.update("DELETE FROM public.event_publication WHERE serialized_event LIKE ?", "%" + accountId + "%");
             jdbc.update("DELETE FROM trading.accounts WHERE id = ?", accountId); // 전략·버전·사이클·포지션·주문·DCA 회차는 FK CASCADE
         }
+        // 전략별 반영 기록은 계좌와 함께 지워졌다. 지난 거래일 시나리오가 당긴 today도 이 범위 안이다
+        jdbc.update("DELETE FROM trading_ref.stock_split WHERE ex_date >= ?", today.minusDays(1));
         jdbc.update("DELETE FROM trading.trading_batch_run WHERE trade_date IN (?, ?)", today, today.plusDays(1)); // 지난 거래일 시나리오는 today를 하루 당긴다
         jdbc.update("DELETE FROM public.event_publication WHERE serialized_event LIKE ?", "%" + userId + "%");
     }
@@ -590,6 +602,135 @@ class CloseReportEquivalenceIT {
                         "s0 c0 pos deposit=8276 holdings=88 avg=19.5 close=20.2 reverse=false"),
                 with(plannedOnly, "s0 c0 AT_OPEN SELL LIMIT INFINITE_LIMIT_SELL price=23 qty=25 PARTIALLY_FILLED filled=12@23 submitted=true"),
                 with(MARKET_CLOSE, with(placementErrors, "TradingReportReadyEvent bought=0 sold=276.00 legs=1", REPORT_PUSH).toArray(String[]::new)));
+    }
+
+    // 분할 전 원장을 분할일로 표시한다 — 어제 미국 세션(오늘 거래일)이 분할일인 1:2
+    private StockSplit pendingSplit(StrategyTicker ticker) {
+        StockSplit split = splitStore.save(new StockSplit(null, ticker, today.minusDays(1), new SplitRatio(BigDecimal.ONE, BigDecimal.TWO),
+                StockSplitSource.ADMIN, null, StockSplitStatus.DETECTED));
+        assertThat(splitStore.ensurePending(split, now)).isPositive();
+        return split;
+    }
+
+    // (i) 개장 매도를 낸 뒤 마감 때 현재가 급락으로 막힌 INFINITE — 분할이 아니라고 해제하면 재시도 리포트가 개장 매도 체결을 원장에 넣는다
+    @Test
+    void i_현재가_이상으로_막혔다가_해제하면_개장_매도_체결을_리포트한다() throws Exception {
+        UUID id = infiniteWithOpenSell(false, "8000", "100", "19.50");
+        doAnswer(inv -> priceMap(inv.getArgument(1), new BigDecimal("10.00"))).when((BrokerPricePort) broker).currentPrices(any(), anyCollection());
+        List<String> seeded = List.of("s0 status=ACTIVE reported=0",
+                "s0 c0 cycle start=10000 open=10000 end=null startDay=-30 endDay=null",
+                "s0 c0 pos deposit=8000 holdings=100 avg=19.5 close=20 reverse=false");
+
+        tradingService.placeClose(contexts(List.of(id)), today);
+        assertThat(orderCount(id, today)).isEqualTo(1); // 개장 매도뿐 — 마감 주문은 만들지 않았다
+        assertThat(tradingService.reportClose(contexts(List.of(id)), today, true, false)).containsExactly(StrategyTicker.SOXL);
+        assertThat(outcome(List.of(id)).ledger()).containsExactlyElementsOf(seeded);
+        assertThat(phase()).isEqualTo("PLACED");
+
+        StockSplit detected = splitStore.findByTickersSince(List.of(StrategyTicker.SOXL), today.minusDays(1)).getFirst();
+        assertThat(detected.source()).isEqualTo(StockSplitSource.BROKER_PRICE);
+        splitStore.save(new StockSplit(detected.id(), detected.ticker(), detected.exDate(), null, detected.source(), null, StockSplitStatus.DISMISSED));
+
+        assertThat(tradingService.reportClose(contexts(List.of(id)), today, false, true)).isEmpty();
+        assertThat(outcome(List.of(id)).ledger()).containsExactly("s0 status=ACTIVE reported=1", seeded.get(1), seeded.get(2),
+                "s0 c0 pos deposit=8276 holdings=88 avg=19.5 close=20.2 reverse=false");
+        assertThat(phase()).isEqualTo("DONE");
+    }
+
+    // (j) 주문 없는 분할 대기 VR — 그날은 행도 마커도 없이 완료되고, 환산하면 다음 배치부터 바로 주문하며 밀린 롤오버도 따라잡는다
+    @Test
+    void j_분할_대기로_건너뛴_VR은_환산하면_다음_배치부터_이어진다() throws Exception {
+        LocalDate nextDay = today.plusDays(1);
+        Seeded s = seedVr("6000", "5000", "250", "20.00"); // 오늘이 롤오버 도래일
+        UUID id = s.strategyId();
+        StockSplit split = pendingSplit(StrategyTicker.TQQQ);
+        UUID markerOnly = UUID.randomUUID(); // 미리포트 판정 하한(첫 마커 날짜)
+        batchRunStore.markReported(today, markerOnly);
+        try {
+            tradingService.placeClose(contexts(List.of(id)), today);
+            assertThat(tradingService.reportClose(contexts(List.of(id)), today, true, false)).isEmpty();
+            assertThat(phase()).isEqualTo("DONE");
+            assertThat(outcome(List.of(id)).ledger()).filteredOn(line -> line.contains(" pos ")).hasSize(1);
+            assertThat(batchRunStore.isReported(today, id)).isFalse();
+            assertThat(batchRunStore.hasUnreportedBefore(nextDay, id)).isFalse();
+            tradingService.placeOpen(contexts(List.of(id)), nextDay);
+            assertThat(orderCount(id, nextDay)).isZero(); // 환산 전에는 다음 날도 막힌다
+
+            // 환산 — 500주·평단 10·종가 10
+            UUID conversion = UUID.randomUUID();
+            jdbc.update("INSERT INTO trading.cycle_position (id, strategy_cycle_id, deposit, closing_price, avg_price, holdings, created_at) VALUES (?, ?, 5000, 10, 10, 500, now())",
+                    conversion, s.cycleId());
+            SplitApplication pending = splitStore.findApplication(split.id(), id).orElseThrow();
+            assertThat(splitStore.markApplied(new SplitApplication(pending.id(), id, split.id(), s.cycleId(), conversion, null, SplitApplicationStatus.APPLIED,
+                    new SplitValues(new BigDecimal("250"), new BigDecimal("20.00"), PREV_CLOSE),
+                    new SplitValues(new BigDecimal("500"), new BigDecimal("10.00"), new BigDecimal("10.00")), null, now))).isTrue();
+
+            // 시세도 분할 뒤 기준 — 분할 전날 원주가 20은 조정 종가 10이다
+            BigDecimal splitClose = new BigDecimal("10.10");
+            SplitProbe adjusted = new SplitProbe(new TreeMap<>(Map.of(today.minusDays(2), PREV_CLOSE, today.minusDays(1), splitClose)),
+                    new TreeMap<>(Map.of(today.minusDays(2), new BigDecimal("10.00"), today.minusDays(1), splitClose)));
+            doReturn(Map.of(StrategyTicker.TQQQ, adjusted)).when(marketData).probeSplits(anyCollection(), any());
+            when(marketData.closesBefore(anyCollection(), any())).thenReturn(Map.of(StrategyTicker.TQQQ, splitClose));
+            when(marketData.closesOn(anyCollection(), any())).thenReturn(Map.of(StrategyTicker.TQQQ, splitClose));
+            doAnswer(inv -> priceMap(inv.getArgument(1), splitClose)).when((BrokerPricePort) broker).currentPrices(any(), anyCollection());
+
+            tradingService.placeOpen(contexts(List.of(id)), nextDay);
+            assertThat(orderCount(id, nextDay)).isPositive();
+
+            fillRule = _ -> 0; // 롤오버 평가만 본다
+            when(marketData.requireConfirmedClose(StrategyTicker.TQQQ, today.minusDays(1))).thenReturn(splitClose); // 분할일 세션이라 원주가가 이미 분할 뒤 값이다
+            assertThat(tradingService.reportClose(contexts(List.of(id)), nextDay, false, true)).isEmpty();
+            // 종료 금액 = 예수금 5,000 + 500주 × 분할일 종가 10.10
+            assertThat(outcome(List.of(id)).ledger()).contains("s0 c0 cycle start=10000 open=10000 end=10050 startDay=-14 endDay=0");
+        } finally {
+            jdbc.update("DELETE FROM trading.trading_batch_report WHERE strategy_id = ?", markerOnly);
+        }
+    }
+
+    // (k) 공급자가 분할을 조정한 뒤에 분할 전날 리포트를 재시도 — 그 날짜로 시세를 판정하면 등록된 분할이 안 보여 가짜 분할을 만들고 종목을 막는다
+    @Test
+    void k_분할_조정_뒤의_분할_전날_리포트는_새_분할을_만들지_않고_진행한다() throws Exception {
+        LocalDate session = today.minusDays(1); // 이번 세션 = 분할일
+        today = today.minusDays(1);             // 리포트할 거래일은 그 전날
+        UUID id = infiniteWithOpenSell(false, "8000", "100", "19.50");
+        StockSplit registered = splitStore.save(new StockSplit(null, StrategyTicker.SOXL, session, new SplitRatio(BigDecimal.ONE, BigDecimal.TWO),
+                StockSplitSource.ADMIN, null, StockSplitStatus.DETECTED));
+        // 분할일 전 종가는 조정이 끝나 원주가의 절반이다
+        doAnswer(inv -> {
+            LocalDate last = inv.<LocalDate>getArgument(1).minusDays(1);
+            return Map.of(StrategyTicker.SOXL, new SplitProbe(new TreeMap<>(Map.of(last.minusDays(1), PREV_CLOSE, last, PREV_CLOSE)),
+                    new TreeMap<>(Map.of(last.minusDays(1), new BigDecimal("10.00"), last, new BigDecimal("10.00")))));
+        }).when(marketData).probeSplits(anyCollection(), any());
+
+        assertThat(tradingService.reportClose(contexts(List.of(id)), today, false, true)).isEmpty();
+
+        assertThat(splitStore.findByTickersSince(List.of(StrategyTicker.SOXL), today.minusDays(5))).containsExactly(registered);
+        assertThat(splitStore.findPendingStrategyIds(List.of(id))).isEmpty();
+        assertThat(batchRunStore.isReported(today, id)).isTrue();
+        verify(marketData, never()).overrideUnadjusted(any(), notNull(), any());
+    }
+
+    // (l) 마감 직후 환산하고 나서 도는 분할 전날 리포트 — 분할 전 체결을 환산된 원장에 더하지 않는다
+    @Test
+    void l_환산된_원장에는_분할_전날_리포트를_쌓지_않는다() throws Exception {
+        UUID id = infiniteWithOpenSell(false, "8000", "100", "19.50");
+        StockSplit split = splitStore.save(new StockSplit(null, StrategyTicker.SOXL, today, new SplitRatio(BigDecimal.ONE, BigDecimal.TWO),
+                StockSplitSource.ADMIN, null, StockSplitStatus.DETECTED)); // 다음 거래일의 미국 세션이 분할일
+        splitStore.ensurePending(split, now);
+        SplitApplication pending = splitStore.findApplication(split.id(), id).orElseThrow();
+        UUID conversion = UUID.randomUUID();
+        jdbc.update("INSERT INTO trading.cycle_position (id, strategy_cycle_id, deposit, closing_price, avg_price, holdings, created_at) VALUES (?, ?, 8000, 10, 9.75, 200, now())",
+                conversion, pending.strategyCycleId());
+        assertThat(splitStore.markApplied(new SplitApplication(pending.id(), id, split.id(), pending.strategyCycleId(), conversion, null, SplitApplicationStatus.APPLIED,
+                new SplitValues(new BigDecimal("100"), new BigDecimal("19.50"), PREV_CLOSE),
+                new SplitValues(new BigDecimal("200"), new BigDecimal("9.75"), new BigDecimal("10.00")), null, now))).isTrue();
+        List<String> converted = outcome(List.of(id)).ledger();
+
+        assertThat(tradingService.reportClose(contexts(List.of(id)), today, false, true)).containsExactly(StrategyTicker.SOXL);
+
+        assertThat(outcome(List.of(id)).ledger()).containsExactlyElementsOf(converted);
+        assertThat(batchRunStore.isReported(today, id)).isFalse();
+        assertThat(phase()).isNotEqualTo("DONE");
     }
 
     private UUID infiniteWithOpenSell(boolean reverse, String deposit, String holdings, String avg) {

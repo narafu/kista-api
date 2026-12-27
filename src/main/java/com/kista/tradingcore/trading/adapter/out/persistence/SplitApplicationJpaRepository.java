@@ -1,6 +1,7 @@
 package com.kista.tradingcore.trading.adapter.out.persistence;
 
 import com.kista.tradingcore.trading.domain.model.SplitApplicationStatus;
+import org.jspecify.annotations.Nullable;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
@@ -8,6 +9,7 @@ import org.springframework.data.repository.query.Param;
 
 import java.math.BigDecimal;
 import java.time.Instant;
+import java.time.LocalDate;
 import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
@@ -41,8 +43,16 @@ interface SplitApplicationJpaRepository extends JpaRepository<SplitApplicationEn
             SELECT DISTINCT a.strategy_id FROM trading.strategy_split_application a
             JOIN trading_ref.stock_split s ON s.id = a.stock_split_id
             WHERE a.status = 'PENDING' AND s.status <> 'DISMISSED' AND a.strategy_id IN (:strategyIds)
+              AND (CAST(:exDateTo AS date) IS NULL OR s.ex_date <= CAST(:exDateTo AS date))
             """, nativeQuery = true)
-    List<UUID> findPendingStrategyIds(@Param("strategyIds") Collection<UUID> strategyIds);
+    List<UUID> findPendingStrategyIds(@Param("strategyIds") Collection<UUID> strategyIds, @Nullable @Param("exDateTo") LocalDate exDateTo);
+
+    @Query(value = """
+            SELECT DISTINCT a.strategy_id FROM trading.strategy_split_application a
+            JOIN trading_ref.stock_split s ON s.id = a.stock_split_id
+            WHERE a.status = 'APPLIED' AND a.strategy_id IN (:strategyIds) AND s.ex_date > :exDate
+            """, nativeQuery = true)
+    List<UUID> findStrategyIdsAppliedAfter(@Param("strategyIds") Collection<UUID> strategyIds, @Param("exDate") LocalDate exDate);
 
     // 반영이 추가한 포지션 행 중 해당 사이클에 속한 것
     @Query(value = """

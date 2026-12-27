@@ -67,7 +67,7 @@ class StrategyDetailAssemblerTest {
 
     private StrategyDetailAssembler assembler() {
         return new StrategyDetailAssembler(strategyStore, strategyCycleStore, cyclePositionStore, new StrategyKinds(List.of(
-                new InfiniteKind(cyclePositionStore, strategyStore, null, null, marketCalendarPort),
+                new InfiniteKind(cyclePositionStore, strategyStore, null, null, null, marketCalendarPort),
                 new VrKind(strategyCycleStore, strategyStore, null, cyclePositionStore,
                         marketCalendarPort, vrStrategyDetailService),
                 new PrivacyKind(),

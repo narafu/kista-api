@@ -93,8 +93,19 @@ public class StockSplitStore {
     }
 
     public Set<UUID> findPendingStrategyIds(Collection<UUID> strategyIds) {
+        return findPendingStrategyIds(strategyIds, null);
+    }
+
+    // 분할일이 exDateTo 이하인 분할의 반영을 기다리는 전략 — null이면 분할일을 가리지 않는다
+    public Set<UUID> findPendingStrategyIds(Collection<UUID> strategyIds, @Nullable LocalDate exDateTo) {
         if (strategyIds.isEmpty()) return Set.of();
-        return Set.copyOf(applicationRepo.findPendingStrategyIds(strategyIds));
+        return Set.copyOf(applicationRepo.findPendingStrategyIds(strategyIds, exDateTo));
+    }
+
+    // 분할일이 exDate보다 뒤인 분할을 이미 원장에 반영한 전략
+    public Set<UUID> findStrategyIdsAppliedAfter(Collection<UUID> strategyIds, LocalDate exDate) {
+        if (strategyIds.isEmpty()) return Set.of();
+        return Set.copyOf(applicationRepo.findStrategyIdsAppliedAfter(strategyIds, exDate));
     }
 
     public Optional<SplitApplication> findApplication(UUID splitId, UUID strategyId) {
