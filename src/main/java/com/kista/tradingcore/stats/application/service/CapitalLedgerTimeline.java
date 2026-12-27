@@ -88,6 +88,7 @@ final class CapitalLedgerTimeline {
         BigDecimal prevHoldings = timeline.getFirst().holdings();
         // ponytail: 스냅샷 순증감만 본다 — 같은 날 매수·매도가 함께 체결되면 순증감으로 근사. 개선 = orders의 일별 SELL 체결 재생
         // ponytail: 분할로 사라진 끝수(1주 미만)의 프리미엄은 남은 보유에 붙는다 — 그 주식을 팔 때 맞춰진다. 개선 = 분할 비율로 끝수 몫을 떼어 낸다
+        // ponytail: 환산 평단의 센트 반올림만큼(1주당 최대 0.005) 실현과 미실현 사이에서 옮겨 잡힌다 — 총손익은 맞아 그대로 둔다(decisions.md)
         for (CyclePosition p : timeline.subList(1, timeline.size())) {
             BigDecimal holdings = p.holdings();
             boolean shareWithdrawal = shareWithdrawalSteps.contains(stepKey(p.id(), p.createdAt()))

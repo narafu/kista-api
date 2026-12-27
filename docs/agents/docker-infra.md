@@ -172,15 +172,159 @@ INSERT INTO trading.trading_batch_report (trade_date, strategy_id) VALUES ('<거
 **자동 재리포트를 처음 배포하기 전 1회:** 옛 코드는 리포트가 실패한 날에도 DONE을 남겼고, 그런 날을 마커 없이 수동 보정했다면 배포 뒤 첫 매시 :05에 같은 체결이 다시 더해진다. 배포 전에 1번 SELECT를 돌려, 나온 (거래일, 전략) 중 이미 수동 보정한 것은 배포 전에 2번으로 마커를 넣는다(보정은 다시 하지 않는다). 나머지는 자동 재리포트에 맡긴다.
 
 ### 주식 분할·병합 런북
-원장은 분할을 자동 반영하지 않는다(TQQQ·SOXL 등 분할 공시 확인은 수동). 분할 적용일 첫 개장 전에 그 종목의 전략마다 한다. 투자금 추가·인출로 흉내 내지 않는다(VR은 V가 커지고, 인출은 평단이 그대로다).
-1. 전략을 일시중지하고(미체결 주문 취소) 마감 리포트까지 끝났는지 확인한다.
-2. 백업 뒤 최신 포지션 행을 비율대로 고친다. `r` = 새 주식 수 ÷ 옛 주식 수(2:1 분할 = 2, 1:10 병합 = 0.1). 병합 단수주가 현금으로 정산되면 보유는 내림하고 정산금을 `deposit`에 더한다.
-```sql
-UPDATE trading.cycle_position SET holdings = holdings * <r>, avg_price = ROUND(avg_price / <r>, 2), closing_price = ROUND(closing_price / <r>, 2)
-WHERE id = (SELECT p.id FROM trading.cycle_position p JOIN trading.strategy_cycle c ON c.id = p.strategy_cycle_id
-            WHERE c.strategy_id = '<strategy_id>' AND c.end_date IS NULL ORDER BY p.created_at DESC LIMIT 1);
+분할이 발효하면(분할일 직전 거래 세션의 마감) 그 종목의 전략은 원장을 환산할 때까지 주문이 막힌다. 환산은 관리자가 전략마다 한 번 한다. **분할 전날 리포트가 끝난 뒤(마감 약 20분 뒤)부터 분할일 개장 전까지** 끝내면 쉬는 날이 없다. 투자금 추가·인출이나 직접 UPDATE로 흉내 내지 않는다. 차단·환산 규칙은 `modules/tradingcore/trading.md` "주식분할", 점검 시각은 `scheduler-time-table.md`.
+
+관리자 화면이 없으면 아래 호출을 쓴다. 400이면 `detail`이 거절 이유다.
+```bash
+API=<API 주소>; TOKEN=<관리자 액세스 토큰>; SPLIT=<분할 ID>; STRATEGY=<전략 ID>
+admin() { curl -sS -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/json' "$@" | jq; }
 ```
-3. 증권사 보유 수량과 맞는지 본 뒤 재개한다. `start_amount`·VR `value`는 금액이라 바꾸지 않는다. INFINITE 리버스모드 별지점은 RAW 5거래일 종가 평균이라 분할 뒤 5거래일은 옛 가격이 섞인다 — 리버스모드면 그동안 재개하지 않는다. PRIVACY는 FIDA 매매표가 분할 뒤 값으로 바뀐 것을 확인하고 재개한다.
+
+**1. 알림을 보고 비율과 분할일을 확인한다.** 알림은 `[주식분할 공시]`·`[주식분할 감지]`·`[주식분할 차단]` 등이다. 운용사 공지나 증권사 공지로 확인한다.
+```bash
+admin "$API/api/admin/stock-splits"
+# {"items":[{"id":"<분할 ID>","ticker":"TQQQ","exDate":"2027-03-16","fromQuantity":1,"toQuantity":2,"source":"CORPORATE_ACTION","status":"DETECTED",
+#   "effectiveAt":"2027-03-15T20:00:00Z","pendingCount":1,"appliedCount":0}]}
+```
+- 1주가 2주가 되면 from 1·to 2, 2주가 1주가 되면(병합) from 2·to 1이다. `effectiveAt`은 반영할 수 있는 시각이고, 그 해 시장 캘린더가 없으면 null이다.
+- 비율이 null이거나 날짜·비율이 틀리면 확정한다. 목록에 없으면 등록한다(201). 둘 다 `source`가 `ADMIN`이 되고 공시가 덮어쓰지 않는다.
+```bash
+admin -X PATCH "$API/api/admin/stock-splits/$SPLIT" -d '{"exDate":"<분할일>","fromQuantity":1,"toQuantity":2}'
+admin -X POST "$API/api/admin/stock-splits" -d '{"ticker":"<종목>","exDate":"<분할일>","fromQuantity":1,"toQuantity":2}'
+```
+- 분할이 아니면 해제한다. 현재가만 보고 감지한 급등락은 **비율을 확정하지 말고 그대로** 해제한다. 비율이 있는 채 해제하면 실제 분할을 잘못 해제했을 수 있어, 현재가가 분할처럼 움직인 동안 계속 막는다.
+```bash
+admin -X PATCH "$API/api/admin/stock-splits/$SPLIT/dismiss"   # status가 DISMISSED, pendingCount는 0
+```
+
+**2. 분할 전날 리포트가 끝났는지 보고, 증권사 화면과 계산값을 비교한다.**
+```bash
+admin "$API/api/admin/stock-splits/$SPLIT/applications"
+# {"items":[{"strategyId":"<전략 ID>","strategyType":"INFINITE","broker":"TOSS","status":"PENDING",
+#   "before":{"holdings":100,"avgPrice":50.00,"closingPrice":60.00},"computed":{"holdings":200,"avgPrice":25.00,"closingPrice":30.00,"fraction":0},
+#   "applied":null,"brokerQuantity":200,"blockedReason":null,"reasonRequiredMessage":null,"closedTradeDates":[],"cashInLieu":null,...}]}
+```
+- 발효 전에는 목록이 비어 있을 수 있다. `closedTradeDates`가 비어 있고 두 문구가 null이면 정상이다.
+- `closedTradeDates`에 날짜가 있으면 그날 마감 리포트가 끝나지 않았다. **반영하지 말고 리포트를 기다린다**(매시 05분에 다시 시도한다). 그날 결과를 모르는 주문(SUBMITTING)이 있으면 위 "SUBMITTING 잔류 주문 정정 런북"부터 하고, 리포트가 끝난 뒤 다시 조회한다.
+- 기다릴 수 없어 사유를 적고 반영하면 그 날짜들을 리포트 없이 닫는다. 그날 체결은 반영할 보유·평단에 직접 넣어야 하고 **예수금은 바뀌지 않는다**. 예수금은 사용자 승인을 받아 따로 정정한다.
+- `brokerQuantity`가 `computed.holdings`와 다르면 이유를 먼저 찾는다. 증권사가 아직 분할을 반영하지 않았거나, 같은 계좌에서 직접 매매했을 수 있다. null이면 모의계좌이거나 조회 실패다.
+- 비율을 확정했는데 `computed`가 null이면 분할일 개장 뒤에 원장 행이 생겼거나 발효 뒤에 주식을 추가·인출한 것이다. 증권사 값을 보고 반영할 값을 정하고 사유를 적는다. 분할 전날 마감과 리포트 사이 몇 분 동안 주식을 추가·인출했으면 경고가 나오지 않을 수 있으니, 그 무렵 조정이 있었는지 따로 본다.
+
+**3. 전략마다 반영한다.** `expectedBefore`와 `expectedClosedTradeDates`에는 방금 조회한 `before`와 `closedTradeDates`를 그대로 넣는다. 나머지는 `computed` 값이다.
+```bash
+admin -X POST "$API/api/admin/stock-splits/$SPLIT/applications" -d '{"strategyId":"'$STRATEGY'",
+  "expectedBefore":{"holdings":100,"avgPrice":50.00,"closingPrice":60.00},"expectedClosedTradeDates":[],
+  "holdings":200,"avgPrice":25.00,"closingPrice":30.00,"cashInLieu":null,"reason":null}'
+# status가 APPLIED, applied가 보낸 값, appliedAt이 반영 시각. brokerQuantity는 항상 null
+```
+- 정지한 전략도 반영해야 재개할 수 있다. 1단계 목록의 `pendingCount`가 0이면 끝났다.
+- 개장 배치 뒤에 반영하면 그날 개장 주문은 빠지고 마감 배치부터 주문한다. 이미 체결된 분할일 주문은 매시 05분 리포트가 환산한 원장에 더한다.
+
+**4. 끝수 대금(1주 미만을 정산한 현금)이 입금되면 한 번만 적는다.** 3단계의 `cashInLieu`로 함께 보내도 된다. 투자금 추가로 넣으면 원금으로 잡힌다.
+```bash
+admin -X PATCH "$API/api/admin/stock-splits/$SPLIT/applications/$STRATEGY/cash-in-lieu" -d '{"amount":<입금액>}'   # cashInLieu에 금액이 찬다
+```
+- 병합으로 계산값이 0주가 될 수 있다. 사유를 적고 `holdings` 0, `avgPrice` null로 반영한 뒤 끝수 대금을 적는다. 사이클은 끝나지 않고 보유 없이 이어진다.
+
+**5. PRIVACY 전략이 있으면 FIDA 기준표가 분할 뒤 값인지 확인한다.** `GET /api/admin/privacy-trade-bases`에서 분할일 뒤 표의 주문 가격·평단·보유를 본다. 분할 전 값이면 기준표를 고친다. `[PRIVACY 기준표 분할 확인]` 알림은 새 PRIVACY 주문만 막혔다는 뜻이다. **맞는 표도 막힐 수 있다.** 값을 맞지 않게 고치지 않는다. 표가 바뀌어 검사를 통과하거나 분할일부터 10개 세션이 지나면 풀린다.
+
+`[주식분할 차단 전략의 남은 주문]` 알림이 오면 분할 전 수량으로 낸 주문이 증권사에 살아 있을 수 있다. 자동으로 취소하지 않으므로 확인하고 필요하면 취소한다.
+
+자주 나오는 거절:
+
+| `detail` 또는 `blockedReason` | 할 일 |
+|---|---|
+| 분할 비율이 정해지지 않았습니다 | 1단계에서 날짜와 비율을 확정한다 |
+| 분할이 아직 발효되지 않았습니다 | `effectiveAt` 뒤에 한다 |
+| 같은 종목의 분할이 가까운 날짜에 하나 더 있습니다 | 잘못된 행을 해제한다(이미 반영한 쪽은 해제할 수 없으니 새 행을 해제). 그 전에는 어느 쪽도 반영할 수 없다 |
+| 아직 접수하지 않은 주문이 있습니다 | 전략을 일시정지하거나 주문을 취소한다 |
+| 체결 전 주문이 있습니다 | 위와 같다. 아니면 그 거래일 장 마감 뒤에 한다 |
+| 접수 여부를 모르는 주문이 있습니다 | "SUBMITTING 잔류 주문 정정 런북"을 먼저 한다 |
+| 새 사이클을 여는 중입니다 | 잠시 뒤 다시 한다. 계속되면 일시정지한 뒤 한다 |
+| 그 사이 원장이 바뀌어 반영하지 않았습니다 | 2단계부터 다시 한다. 사유로 넘길 수 없다 |
+| … 사유를 적어야 반영할 수 있습니다 | 문구의 조건을 확인하고 `reason`을 적는다(500자 이내) |
+| 이미 반영한 전략이 있어 분할을 바꾸거나 해제할 수 없습니다 | 비율이 틀렸으면 아래 되돌리기부터 한다 |
+
+공시와 등록 값이 다를 때:
+- 해제한 분할과 가까운 날짜(10개 세션 안)의 공시는 등록하지 않고 알리기만 한다. 실제 분할이면 해제한 행을 공시 날짜와 비율로 확정하거나 새로 등록한다. 놓치면 배치의 시세 검사가 마지막 방어다.
+- 관리자가 등록·확정한 뒤 10개 세션 안의 다른 공시도 알리기만 한다. 공시가 맞으면 다시 확정한다. 비율을 쓸 수 없는 공시는 확정한 뒤에도 조회되는 동안 알림이 이어진다.
+- 이미 발효한 분할은 공시가 미래 날짜로 바뀌어도 옮기지 않고 계속 막는다. 벌써 분할됐으면 등록된 날짜로, 아직이면 공시 날짜로 확정한다.
+
+배치가 주문을 계획하고 저장하는 사이에 수동 체결 보정이 들어가면 그 전략은 그 배치의 주문을 내지 않는다. 빠진 개장(AT_OPEN) 주문은 마감 배치가 다시 만들지 않으므로 보정은 배치 시각을 피한다.
+
+**반영 되돌리기.** API는 없다. 아래 SQL은 반영 뒤에 새 원장 행·투자금 조정·주문이 있으면 스스로 멈춘다. 그때는 쓰지 말고 새로 판단한다. **운영 실행은 사용자 승인을 받고 백업 뒤에 한다.** 전략 하나씩 `docker exec -i kista-postgres psql -U kista -d kistadb`에서 두 자리표시자를 바꿔 실행한다. 기록을 먼저 고치고 원장 행을 지우는 순서를 바꾸지 않는다. 끝나면 전략이 다시 막히고 2단계부터 다시 반영할 수 있다. 같은 SQL을 `src/test/resources/sql/stock-split-undo.sql`로 테스트하므로 고칠 때 둘을 함께 고친다.
+```sql
+-- 주식분할 수동 반영 되돌리기 — 전략 하나, 분할 하나
+-- <STRATEGY_ID>와 <SPLIT_ID>를 바꿔 실행한다. DO 블록 하나라 중간에 멈추면 아무것도 바뀌지 않는다
+-- 반영 뒤에 체결·투자금 조정·새 사이클이 원장에 들어왔거나 새 주문이 있으면 멈춘다 — 그때는 이 절차를 쓰지 않고 새로 판단한다
+DO $$
+DECLARE
+    v_strategy uuid := '<STRATEGY_ID>';
+    v_split    uuid := '<SPLIT_ID>';
+    v_cycle    uuid;                                       -- 최신 사이클
+    v_app      trading.strategy_split_application%ROWTYPE; -- 반영 기록
+    v_prev     trading.cycle_position%ROWTYPE;             -- 반영 직전 원장 행
+    v_first    trading.cycle_position%ROWTYPE;             -- 반영 뒤 첫 행
+    v_last     trading.cycle_position%ROWTYPE;             -- 반영 뒤 마지막 행
+    v_rows     int;                                        -- 반영 뒤 행 수
+BEGIN
+    -- 앱과 같은 순서로 잠근다: 분할 → 최신 사이클 → 반영 기록
+    PERFORM 1 FROM trading_ref.stock_split WHERE id = v_split FOR NO KEY UPDATE;
+    SELECT id INTO v_cycle FROM trading.strategy_cycle WHERE strategy_id = v_strategy ORDER BY created_at DESC LIMIT 1;
+    PERFORM 1 FROM trading.strategy_cycle WHERE id = v_cycle FOR NO KEY UPDATE;
+    SELECT * INTO v_app FROM trading.strategy_split_application
+     WHERE strategy_id = v_strategy AND stock_split_id = v_split AND status = 'APPLIED' FOR UPDATE;
+    IF NOT FOUND THEN
+        RAISE EXCEPTION '반영한 기록이 없습니다.';
+    END IF;
+    -- 잠금을 기다리는 동안 열린 사이클도 여기서 걸린다
+    IF v_app.strategy_cycle_id IS DISTINCT FROM
+       (SELECT id FROM trading.strategy_cycle WHERE strategy_id = v_strategy ORDER BY created_at DESC LIMIT 1) THEN
+        RAISE EXCEPTION '반영 뒤에 새 사이클이 열려 되돌리지 않습니다.';
+    END IF;
+    IF EXISTS (SELECT 1 FROM trading.cycle_capital_event WHERE strategy_cycle_id = v_app.strategy_cycle_id AND occurred_at >= v_app.applied_at) THEN
+        RAISE EXCEPTION '반영 뒤에 투자금 조정이 있어 되돌리지 않습니다.';
+    END IF;
+    -- 환산한 수량과 가격으로 만든 주문이 남았거나 증권사에 나간 적이 있으면 원장을 되돌려도 체결이 분할 뒤 기준으로 들어온다
+    IF EXISTS (SELECT 1 FROM trading.orders o JOIN trading.strategy_cycle c ON c.id = o.strategy_cycle_id
+                WHERE c.strategy_id = v_strategy AND o.created_at >= v_app.applied_at
+                  AND (o.status IN ('PLANNED', 'SUBMITTING', 'PLACED') OR o.external_order_id IS NOT NULL)) THEN
+        RAISE EXCEPTION '반영 뒤에 만든 주문이 있어 되돌리지 않습니다.';
+    END IF;
+
+    SELECT count(*) INTO v_rows FROM trading.cycle_position
+     WHERE strategy_cycle_id = v_app.strategy_cycle_id AND created_at >= v_app.applied_at;
+    SELECT * INTO v_prev FROM trading.cycle_position
+     WHERE strategy_cycle_id = v_app.strategy_cycle_id AND created_at < v_app.applied_at ORDER BY created_at DESC, id DESC LIMIT 1;
+    SELECT * INTO v_first FROM trading.cycle_position
+     WHERE strategy_cycle_id = v_app.strategy_cycle_id AND created_at >= v_app.applied_at ORDER BY created_at, id LIMIT 1;
+    SELECT * INTO v_last FROM trading.cycle_position
+     WHERE strategy_cycle_id = v_app.strategy_cycle_id ORDER BY created_at DESC, id DESC LIMIT 1;
+
+    -- 반영 뒤 행은 환산 행과 따로 기록한 끝수 대금 행뿐이어야 하고, 값도 기록과 같아야 한다(시드 수정처럼 행을 고치는 변경도 잡는다)
+    IF NOT (v_rows = CASE WHEN v_app.cycle_position_id IS NULL THEN 0 ELSE 1 END
+            OR (v_app.cash_in_lieu IS NOT NULL AND v_rows = CASE WHEN v_app.cycle_position_id IS NULL THEN 1 ELSE 2 END
+                AND v_first.deposit = CASE WHEN v_app.cycle_position_id IS NULL THEN v_last.deposit ELSE v_prev.deposit END))
+       OR (v_app.cycle_position_id IS NOT NULL AND v_first.id IS DISTINCT FROM v_app.cycle_position_id)
+       OR (v_prev.holdings, v_prev.avg_price, v_prev.closing_price)
+          IS DISTINCT FROM (v_app.before_holdings, v_app.before_avg_price, v_app.before_closing_price)
+       OR (v_last.deposit, v_last.holdings, v_last.avg_price, v_last.closing_price)
+          IS DISTINCT FROM (v_prev.deposit + COALESCE(v_app.cash_in_lieu, 0), v_app.applied_holdings, v_app.applied_avg_price, v_app.applied_closing_price) THEN
+        RAISE EXCEPTION '반영 뒤에 다른 원장 변경이 있어 되돌리지 않습니다.';
+    END IF;
+
+    -- 기록을 먼저 고친다 — 포지션 FK가 ON DELETE CASCADE라 행부터 지우면 기록도 사라져 전략이 막히지 않는다
+    UPDATE trading.strategy_split_application
+       SET status = 'PENDING', cycle_position_id = NULL, cash_in_lieu = NULL,
+           before_holdings = NULL, before_avg_price = NULL, before_closing_price = NULL,
+           applied_holdings = NULL, applied_avg_price = NULL, applied_closing_price = NULL,
+           applied_by = NULL, applied_at = NULL, updated_at = now()
+     WHERE id = v_app.id;
+    -- 반영하면서 닫은 거래일을 다시 연다(그 마커만 기록 시각이 반영 시각과 같다) — 남기면 분할 전 체결이 영영 원장에 들어가지 않는다
+    DELETE FROM trading.trading_batch_report WHERE strategy_id = v_strategy AND created_at = v_app.applied_at;
+    DELETE FROM trading.cycle_position WHERE strategy_cycle_id = v_app.strategy_cycle_id AND created_at >= v_app.applied_at;
+END $$;
+```
 
 ### 패키지 루트 분리 배포
 

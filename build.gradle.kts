@@ -124,6 +124,7 @@ tasks.register<Test>("integration") {
     useJUnitPlatform {
         includeTags("integration")
     }
+    maxHeapSize = "2g" // IT마다 mock 조합이 달라 ApplicationContext가 따로 캐시된다 — 기본 힙(512m)으로 OOM 발생
     jvmArgs("-XX:+EnableDynamicAgentLoading")
     systemProperty("user.timezone", "Asia/Seoul")
     systemProperty("kista.test-db-name", System.getProperty("kista.test-db-name") ?: "kistadb_it") // 행을 커밋하는 IT 전용 DB — test 태스크(kistadb_test)와 분리. -D로 지정하면 그 DB를 쓴다
