@@ -279,13 +279,14 @@
 ### Task 8: 미리보기
 
 **Files:**
-- Modify: `NextOrdersPreview.java`(`SkipReason.SPLIT_PENDING("주식분할 반영 대기")`), `TradingPreviewService.java`(`previewBatch`), `NextOrdersResponse.java`(설명), OpenAPI 스냅샷
+- Modify: `NextOrdersPreview.java`(`SkipReason.SPLIT_PENDING("주식분할 반영 대기")`), `TradingPreviewService.java`(`previewBatch`), `NextOrdersResponse.java`(설명), 전략 이력의 `CyclePositionHistoryEntry`와 `CycleHistoryResponse`(trading·stats)에 `boolean splitConversion`, OpenAPI 스냅샷
 - Test: `TradingPreviewServiceTest`, `PreOpenShortageWarningServiceTest`
 
 - [ ] **Step 1: 실패하는 테스트 작성**
   - `분할_대기면_SPLIT_PENDING이고_계획을_계산하지_않는다`
   - `종료된_사이클은_분할_대기여도_CYCLE_ENDED다`, `시작전이면_SCHEDULED_START_NOT_REACHED다`
   - `분할_대기_전략은_부족_경고를_만들지_않는다`
+  - `이력에서_환산_행만_splitConversion이_true다`: 전략별·계좌별 이력 둘 다. ui가 환산 행을 구분해 보여 주는 데 쓴다
 - [ ] **Step 2: 실패 확인.** `./gradlew test --tests '*TradingPreviewServiceTest' --tests '*PreOpenShortageWarningServiceTest'`
 - [ ] **Step 3: 구현.** 미리보기는 읽기 전용이라 `ensurePending`을 부르지 않는다. `StockSplitStore.findPendingStrategyIds`를 직접 쓴다.
 - [ ] **Step 4: 통과 확인.** 위 테스트와 `./gradlew test --tests '*OpenApiSpecSnapshotTest'` → PASS
@@ -358,6 +359,13 @@
 - Create: `api/ops/adapter/in/web/AdminStockSplitController.java`, `api/ops/application/service/AdminStockSplitService.java`, `api/ops/domain/model/`의 요청 DTO, `api/ops/adapter/in/web/dto/`의 `AdminStockSplitResponse`·`AdminSplitApplicationResponse`
 - Modify: `AuditAction.java`(`STOCK_SPLIT_REGISTER`·`STOCK_SPLIT_CONFIRM`·`STOCK_SPLIT_DISMISS` 대상 `"STOCK_SPLIT"`, `STOCK_SPLIT_APPLY`·`STOCK_SPLIT_CASH_IN_LIEU` 대상 `"STRATEGY"`), OpenAPI 스냅샷
 - Test: `AdminStockSplitControllerTest`, `AdminStockSplitServiceTest`
+
+**API 계약(ui와 공유, 바꾸면 ui 작업 세션에 알린다).** 수량·가격·금액은 숫자, 날짜는 `YYYY-MM-DD`, 시각은 ISO-8601이다.
+- `AdminStockSplitResponse`: `id, ticker, exDate, fromQuantity?, toQuantity?, source(CORPORATE_ACTION|PRICE_CHECK|BROKER_PRICE|ADMIN), status(DETECTED|DISMISSED), effectiveAt, pendingCount, appliedCount`. 목록은 분할일 내림차순 배열이다. 1→2가 2:1 분할이고, 비율 미정이면 두 수량이 null이다
+- 등록 `{ticker, exDate, fromQuantity, toQuantity}`, 확정 `{exDate, fromQuantity, toQuantity}`, 해제는 본문 없음. 셋 다 `AdminStockSplitResponse`를 돌려준다
+- `AdminSplitApplicationResponse`: `strategyId, accountId, accountNickname, strategyType, status(PENDING|APPLIED), before{holdings, avgPrice?, closingPrice?}, computed?{holdings, avgPrice?, closingPrice?, fraction}, brokerQuantity?, blockedReason?, cashInLieu?, appliedAt?`. `computed`가 null이면 관리자가 값과 사유를 직접 넣는다. `blockedReason`이 있으면 반영할 수 없고 문구를 그대로 보여 준다. `brokerQuantity`는 GET에서만 채운다
+- 반영 `{strategyId, holdings, avgPrice?, closingPrice?, cashInLieu?, reason?}`, 끝수 대금 `{amount}`. 둘 다 `AdminSplitApplicationResponse`를 돌려준다
+- 거절은 400이고 `detail`이 한국어 문장이다
 
 - [ ] **Step 1: 실패하는 테스트 작성**
   - 설계 "데이터와 API"의 7개 경로가 각각 `StockSplitService`를 부른다. 등록은 201과 `Location`, 나머지는 200이다
