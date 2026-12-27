@@ -375,19 +375,11 @@ class DcaPlanInputCollectorTest {
     }
 
     @Test
-    void candles_are_cached_per_ticker_and_session() {
+    void 일봉을_자체_캐시하지_않는다() {
         dca(OrderDirection.BUY, OrderType.MOC);
         plan(EnumSet.of(OrderTiming.AT_CLOSE), List.of(), null, ledger);
         plan(EnumSet.of(OrderTiming.AT_CLOSE), List.of(), null, ledger);
-        verify(marketData, times(1)).dailyCandles("UPRO", DCA_QUERY);
-    }
-
-    @Test
-    void previous_open_session_looked_up_once_per_session() {
-        dca(OrderDirection.BUY, OrderType.MOC);
-        plan(EnumSet.of(OrderTiming.AT_CLOSE), List.of(), null, ledger);
-        plan(EnumSet.of(OrderTiming.AT_CLOSE), List.of(), null, ledger);
-        verify(calendar, times(1)).isUsSessionOpen(PREV_OPEN); // 같은 세션 재계획이 직전 개장일 메모를 공유
+        verify(marketData, times(2)).dailyCandles("UPRO", DCA_QUERY); // 캐시는 MarketDataClient 하나 — 분할 보정이 바로 반영된다
     }
 
     @Test

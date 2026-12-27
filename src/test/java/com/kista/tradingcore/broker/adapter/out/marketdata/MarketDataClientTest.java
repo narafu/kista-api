@@ -5,8 +5,10 @@ import com.kista.shared.platform.time.TimeZones;
 import com.kista.shared.platform.alpaca.AlpacaProperties;
 import com.kista.shared.support.FixedClockTestConfig;
 import com.kista.tradingcore.broker.domain.model.BrokerCandle;
+import com.kista.tradingcore.broker.domain.model.CorporateSplit;
 import com.kista.tradingcore.broker.domain.model.DailyCandleQuery;
 import com.kista.tradingcore.broker.domain.model.MarketDataApiException;
+import com.kista.tradingcore.broker.domain.model.SplitProbe;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.http.HttpStatus;
@@ -466,5 +468,268 @@ class MarketDataClientTest {
                 """, MediaType.APPLICATION_JSON));
 
         assertThat(adapter.requireConfirmedClose(SOXL, SESSION)).isEqualByComparingTo("53.81");
+    }
+
+    private static final String CORPORATE_ACTIONS = "https://data.test/v1/corporate-actions";
+    private static final LocalDate FRIDAY = LocalDate.of(2026, 1, 2);
+    // 모든 봉이 시 100·고 110·저 90·종 100 — 01-02(금)와 01-05(월)
+    private static final String FLAT_BARS = """
+            {"bars":{"TQQQ":[{"t":"2026-01-02T05:00:00Z","o":100,"h":110,"l":90,"c":100.00,"v":7,"n":1,"vw":1},
+                             {"t":"2026-01-05T05:00:00Z","o":100,"h":110,"l":90,"c":100.00,"v":7,"n":1,"vw":1}]},"next_page_token":null}
+            """;
+
+    // 금·월 봉을 기간으로 읽는다
+    private static DailyCandleQuery flatRange(DailyCandleQuery.Adjustment adjustment) {
+        return DailyCandleQuery.range(FRIDAY, SESSION, adjustment);
+    }
+
+    private void respondFlatBars() {
+        server.expect(ExpectedCount.manyTimes(), requestTo(startsWith(BARS))).andRespond(withSuccess(FLAT_BARS, MediaType.APPLICATION_JSON));
+    }
+
+    @Test
+    void 공시_조회는_분할과_병합을_합치고_다음_페이지를_읽는다() {
+        server.expect(ExpectedCount.once(), requestTo(startsWith(CORPORATE_ACTIONS)))
+                .andExpect(header("APCA-API-KEY-ID", "test-key"))
+                .andExpect(queryParam("symbols", "TQQQ,SOXL"))
+                .andExpect(queryParam("types", "forward_split,reverse_split"))
+                .andExpect(queryParam("start", "2025-12-26"))
+                .andExpect(queryParam("end", "2026-03-06"))
+                .andExpect(noQueryParam("page_token"))
+                .andRespond(withSuccess("""
+                        {"corporate_actions":{"forward_splits":[{"id":"f-1","symbol":"TQQQ","cusip":"000000001","new_rate":2,"old_rate":1,
+                          "process_date":"2026-01-06","ex_date":"2026-01-06","record_date":"2026-01-05","payable_date":"2026-01-05"}]},
+                         "next_page_token":"bmV4dA=="}
+                        """, MediaType.APPLICATION_JSON));
+        server.expect(ExpectedCount.once(), requestTo(startsWith(CORPORATE_ACTIONS)))
+                .andExpect(queryParam("page_token", "bmV4dA%3D%3D"))
+                .andRespond(withSuccess("""
+                        {"corporate_actions":{"reverse_splits":[{"id":"r-1","symbol":"SOXL","old_cusip":"000000002","new_cusip":"000000003",
+                          "new_rate":1,"old_rate":10,"process_date":"2026-02-03","ex_date":"2026-02-03"}]},
+                         "next_page_token":null}
+                        """, MediaType.APPLICATION_JSON));
+
+        assertThat(adapter.corporateSplits(List.of(TQQQ, SOXL), LocalDate.of(2025, 12, 26), LocalDate.of(2026, 3, 6))).containsExactly(
+                new CorporateSplit("f-1", TQQQ, LocalDate.of(2026, 1, 6), BigDecimal.ONE, new BigDecimal("2")),
+                new CorporateSplit("r-1", SOXL, LocalDate.of(2026, 2, 3), BigDecimal.TEN, BigDecimal.ONE));
+        server.verify();
+    }
+
+    @Test
+    void 공시_조회는_실패나_깨진_항목을_없음으로_돌려주지_않는다() {
+        server.expect(ExpectedCount.once(), requestTo(startsWith(CORPORATE_ACTIONS))).andRespond(withStatus(HttpStatus.FORBIDDEN));
+        server.expect(ExpectedCount.once(), requestTo(startsWith(CORPORATE_ACTIONS))).andRespond(withSuccess("""
+                {"corporate_actions":{"forward_splits":[{"id":"f-1","symbol":"TQQQ","new_rate":2,"ex_date":"2026-01-06"}]},"next_page_token":null}
+                """, MediaType.APPLICATION_JSON));
+
+        assertThatThrownBy(() -> adapter.corporateSplits(List.of(TQQQ), FRIDAY, SESSION)).isInstanceOf(MarketDataApiException.class);
+        assertThatThrownBy(() -> adapter.corporateSplits(List.of(TQQQ), FRIDAY, SESSION)).isInstanceOf(MarketDataApiException.class);
+        server.verify();
+    }
+
+    @Test
+    void probe는_캐시를_쓰지_않는다() {
+        server.expect(ExpectedCount.twice(), requestTo(startsWith(BARS))).andExpect(queryParam("adjustment", "raw"))
+                .andRespond(withSuccess(FLAT_BARS, MediaType.APPLICATION_JSON));
+        server.expect(ExpectedCount.twice(), requestTo(startsWith(BARS))).andExpect(queryParam("adjustment", "split"))
+                .andRespond(withSuccess(FLAT_BARS, MediaType.APPLICATION_JSON));
+        adapter.overrideUnadjusted(TQQQ, SESSION, new BigDecimal("2")); // probe는 보정 전 값을 읽는다
+
+        adapter.probeSplits(List.of(TQQQ, SOXL), SESSION);
+        Map<StrategyTicker, SplitProbe> second = adapter.probeSplits(List.of(TQQQ, SOXL), SESSION);
+
+        assertThat(second).containsOnlyKeys(TQQQ); // 봉이 없는 SOXL은 키가 없다
+        assertThat(second.get(TQQQ).raw()).containsOnly(Map.entry(FRIDAY, new BigDecimal("100.00")));
+        assertThat(second.get(TQQQ).split()).containsOnly(Map.entry(FRIDAY, new BigDecimal("100.00")));
+        server.verify();
+    }
+
+    @Test
+    void probe는_정산된_최근_10개_세션만_준다() {
+        MockRestServiceServer[] srv = new MockRestServiceServer[1];
+        MarketDataClient c = clientAt(Clock.fixed(Instant.parse("2026-11-20T20:50:00Z"), TimeZones.KST), srv); // 뉴욕 11-20 15:50, 정산 전
+        // 11-02 ~ 11-20 평일 15개, 종가 = 일자
+        String bars = java.util.stream.IntStream.rangeClosed(2, 20)
+                .filter(day -> LocalDate.of(2026, 11, day).getDayOfWeek().getValue() <= 5)
+                .mapToObj(day -> "{\"t\":\"2026-11-%02dT05:00:00Z\",\"o\":1,\"h\":1,\"l\":1,\"c\":%d,\"v\":1}".formatted(day, day))
+                .collect(java.util.stream.Collectors.joining(","));
+        srv[0].expect(ExpectedCount.twice(), requestTo(startsWith(BARS)))
+                .andRespond(withSuccess("{\"bars\":{\"SOXL\":[" + bars + "]},\"next_page_token\":null}", MediaType.APPLICATION_JSON));
+
+        SplitProbe probe = c.probeSplits(List.of(SOXL), LocalDate.of(2026, 11, 23)).get(SOXL);
+
+        assertThat(probe.raw()).hasSize(10);
+        assertThat(probe.raw().firstKey()).isEqualTo(LocalDate.of(2026, 11, 6));
+        assertThat(probe.raw().lastKey()).isEqualTo(LocalDate.of(2026, 11, 19)); // 진행 중인 11-20 봉은 뺀다
+        assertThat(probe.split()).isEqualTo(probe.raw());
+        srv[0].verify();
+    }
+
+    @Test
+    void 보정을_등록하면_분할일_이전_SPLIT_ALL_봉만_나눈다() {
+        respondFlatBars();
+        adapter.overrideUnadjusted(TQQQ, SESSION, new BigDecimal("2"));
+
+        assertThat(adapter.closesBefore(List.of(TQQQ), SESSION).get(TQQQ)).isEqualByComparingTo("50.00");
+        assertThat(adapter.closesOn(List.of(TQQQ), FRIDAY).get(TQQQ)).isEqualByComparingTo("50.00");
+        assertThat(adapter.latestCloses(List.of(TQQQ)).get(TQQQ)).isEqualByComparingTo("100.00"); // 분할일 봉은 그대로
+        for (DailyCandleQuery.Adjustment adjustment : List.of(DailyCandleQuery.Adjustment.SPLIT, DailyCandleQuery.Adjustment.ALL)) {
+            List<BrokerCandle> candles = adapter.dailyCandles("TQQQ", flatRange(adjustment));
+            BrokerCandle before = candles.getFirst();
+            assertThat(before.open()).isEqualByComparingTo("50");
+            assertThat(before.high()).isEqualByComparingTo("55");
+            assertThat(before.low()).isEqualByComparingTo("45");
+            assertThat(before.close()).isEqualByComparingTo("50");
+            assertThat(before.volume()).isEqualTo(7);
+            assertThat(candles.getLast().close()).isEqualByComparingTo("100");
+        }
+        assertThat(adapter.dailyCandles("TQQQ", flatRange(DailyCandleQuery.Adjustment.RAW)).getFirst().close()).isEqualByComparingTo("100");
+        assertThat(adapter.requireConfirmedClose(TQQQ, FRIDAY)).isEqualByComparingTo("100");
+    }
+
+    @Test
+    void 보정_등록과_해제는_이미_캐시된_값을_버린다() {
+        respondFlatBars();
+        DailyCandleQuery query = flatRange(DailyCandleQuery.Adjustment.ALL);
+        assertThat(adapter.closesBefore(List.of(TQQQ), SESSION).get(TQQQ)).isEqualByComparingTo("100");
+        assertThat(adapter.dailyCandles("TQQQ", query).getFirst().close()).isEqualByComparingTo("100");
+
+        adapter.overrideUnadjusted(TQQQ, SESSION, new BigDecimal("2"));
+        assertThat(adapter.closesBefore(List.of(TQQQ), SESSION).get(TQQQ)).isEqualByComparingTo("50");
+        assertThat(adapter.dailyCandles("TQQQ", query).getFirst().close()).isEqualByComparingTo("50");
+
+        adapter.overrideUnadjusted(TQQQ, null, null);
+        assertThat(adapter.closesBefore(List.of(TQQQ), SESSION).get(TQQQ)).isEqualByComparingTo("100");
+        assertThat(adapter.dailyCandles("TQQQ", query).getFirst().close()).isEqualByComparingTo("100");
+    }
+
+    @Test
+    void 보정이_없어도_해제_호출은_그_종목_캐시만_비운다() {
+        server.expect(ExpectedCount.twice(), requestTo(startsWith(BARS))).andRespond(withSuccess(FLAT_BARS, MediaType.APPLICATION_JSON));
+        adapter.closesBefore(List.of(TQQQ), SESSION);
+
+        adapter.overrideUnadjusted(SOXL, null, null);
+        adapter.closesBefore(List.of(TQQQ), SESSION); // 캐시
+        adapter.overrideUnadjusted(TQQQ, null, null);
+        adapter.closesBefore(List.of(TQQQ), SESSION); // 다시 조회
+
+        server.verify();
+    }
+
+    @Test
+    void 조회_중에_보정이_바뀌면_옛_값을_캐시에_남기지_않는다() {
+        // 첫 응답이 오는 사이에 보정이 등록된다
+        server.expect(ExpectedCount.once(), requestTo(startsWith(BARS))).andRespond(request -> {
+            adapter.overrideUnadjusted(TQQQ, SESSION, new BigDecimal("2"));
+            return withSuccess(FLAT_BARS, MediaType.APPLICATION_JSON).createResponse(request);
+        });
+        // 다음 응답이 오는 사이에 캐시 비움만 다시 불린다(보정 값은 같다)
+        server.expect(ExpectedCount.once(), requestTo(startsWith(BARS))).andRespond(request -> {
+            adapter.overrideUnadjusted(TQQQ, SESSION, new BigDecimal("2"));
+            return withSuccess(FLAT_BARS, MediaType.APPLICATION_JSON).createResponse(request);
+        });
+        server.expect(ExpectedCount.once(), requestTo(startsWith(BARS))).andRespond(withSuccess(FLAT_BARS, MediaType.APPLICATION_JSON));
+
+        assertThat(adapter.closesBefore(List.of(TQQQ), SESSION).get(TQQQ)).isEqualByComparingTo("100"); // 시작 시점 보정(없음) 기준
+        assertThat(adapter.closesBefore(List.of(TQQQ), SESSION).get(TQQQ)).isEqualByComparingTo("50");
+        assertThat(adapter.closesBefore(List.of(TQQQ), SESSION).get(TQQQ)).isEqualByComparingTo("50");
+        server.verify();
+    }
+
+    @Test
+    void 보정_인자는_둘_다_있거나_둘_다_없어야_하고_나누는_값은_양수다() {
+        assertThatThrownBy(() -> adapter.overrideUnadjusted(TQQQ, SESSION, null)).isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> adapter.overrideUnadjusted(TQQQ, null, BigDecimal.TWO)).isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> adapter.overrideUnadjusted(TQQQ, SESSION, BigDecimal.ZERO)).isInstanceOf(IllegalArgumentException.class);
+    }
+
+    @Test
+    void requireSplitAdjustedClose는_값이_없으면_예외() {
+        respondFlatBars();
+        adapter.overrideUnadjusted(TQQQ, SESSION, new BigDecimal("2"));
+
+        assertThat(adapter.requireSplitAdjustedClose(TQQQ, FRIDAY)).isEqualByComparingTo("50");
+        assertThatThrownBy(() -> adapter.requireSplitAdjustedClose(SOXL, FRIDAY))
+                .isInstanceOf(IllegalStateException.class).hasMessage("SOXL 종가를 조회하지 못했습니다.");
+    }
+
+    private void respondCorporateActions(String body) {
+        server.expect(ExpectedCount.once(), requestTo(startsWith(CORPORATE_ACTIONS))).andRespond(withSuccess(body, MediaType.APPLICATION_JSON));
+    }
+
+    private void assertCorporateSplitsFail() {
+        assertThatThrownBy(() -> adapter.corporateSplits(List.of(TQQQ), FRIDAY, SESSION)).isInstanceOf(MarketDataApiException.class);
+        server.verify();
+    }
+
+    @Test
+    void 공시_조회는_같은_페이지_토큰이_되돌아오면_예외() {
+        respondCorporateActions("{\"corporate_actions\":{},\"next_page_token\":\"A\"}");
+        respondCorporateActions("{\"corporate_actions\":{},\"next_page_token\":\"A\"}");
+        assertCorporateSplitsFail();
+    }
+
+    @Test
+    void 공시_조회는_페이지_토큰이_번갈아_돌면_예외() {
+        respondCorporateActions("{\"corporate_actions\":{},\"next_page_token\":\"A\"}");
+        respondCorporateActions("{\"corporate_actions\":{},\"next_page_token\":\"B\"}");
+        respondCorporateActions("{\"corporate_actions\":{},\"next_page_token\":\"A\"}");
+        assertCorporateSplitsFail();
+    }
+
+    @Test
+    void 공시_응답에_corporate_actions가_없으면_예외() {
+        respondCorporateActions("{\"next_page_token\":null}");
+        assertCorporateSplitsFail();
+    }
+
+    @Test
+    void 공시_항목에_종목이_없으면_예외() {
+        respondCorporateActions("""
+                {"corporate_actions":{"forward_splits":[{"id":"f-1","new_rate":2,"old_rate":1,"ex_date":"2026-01-06"}]},"next_page_token":null}
+                """);
+        assertCorporateSplitsFail();
+    }
+
+    @Test
+    void 공시_배열이_둘_다_없으면_빈_목록() {
+        respondCorporateActions("{\"corporate_actions\":{},\"next_page_token\":null}");
+        assertThat(adapter.corporateSplits(List.of(TQQQ), FRIDAY, SESSION)).isEmpty();
+        server.verify();
+    }
+
+    @Test
+    void 보정한_종목이_캐시에_있으면_보정_없는_종목만_조회해_그대로_준다() {
+        server.expect(ExpectedCount.once(), requestTo(startsWith(BARS))).andExpect(queryParam("symbols", "TQQQ"))
+                .andRespond(withSuccess(FLAT_BARS, MediaType.APPLICATION_JSON));
+        server.expect(ExpectedCount.once(), requestTo(startsWith(BARS))).andExpect(queryParam("symbols", "SOXL"))
+                .andRespond(withSuccess(FLAT_BARS.replace("TQQQ", "SOXL"), MediaType.APPLICATION_JSON));
+        adapter.overrideUnadjusted(TQQQ, SESSION, new BigDecimal("2"));
+        adapter.closesBefore(List.of(TQQQ), SESSION);
+
+        Map<StrategyTicker, BigDecimal> closes = adapter.closesBefore(List.of(TQQQ, SOXL), SESSION);
+
+        assertThat(closes.get(TQQQ)).isEqualByComparingTo("50");
+        assertThat(closes.get(SOXL)).isEqualByComparingTo("100");
+        server.verify();
+    }
+
+    @Test
+    void 개수_조회도_분할일_이전_봉만_나눠_오름차순으로_준다() {
+        server.expect(ExpectedCount.once(), requestTo(startsWith(BARS)))
+                .andExpect(queryParam("sort", "desc"))
+                .andExpect(queryParam("adjustment", "all"))
+                .andRespond(withSuccess("""
+                        {"bars":{"TQQQ":[{"t":"2026-01-02T05:00:00Z","o":100,"h":110,"l":90,"c":100.00,"v":7,"n":1,"vw":1},
+                                         {"t":"2025-12-31T05:00:00Z","o":100,"h":110,"l":90,"c":80.00,"v":7,"n":1,"vw":1}]},"next_page_token":null}
+                        """, MediaType.APPLICATION_JSON));
+        adapter.overrideUnadjusted(TQQQ, FRIDAY, new BigDecimal("2")); // 분할일 = 마지막 봉
+
+        List<BrokerCandle> candles = adapter.dailyCandles("TQQQ", DailyCandleQuery.lastBefore(SESSION, 2, DailyCandleQuery.Adjustment.ALL));
+
+        assertThat(candles).extracting(BrokerCandle::date).containsExactly(LocalDate.of(2025, 12, 31), FRIDAY);
+        assertThat(candles.getFirst().close()).isEqualByComparingTo("40");
+        assertThat(candles.getLast().close()).isEqualByComparingTo("100");
+        server.verify();
     }
 }

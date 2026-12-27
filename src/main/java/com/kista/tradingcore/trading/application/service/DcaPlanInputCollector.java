@@ -42,7 +42,7 @@ import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 
-// 주식 DCA plan() 입력 수집 — 규칙마다 판정 이력·기존 주문 복구·timing·실행일 확인 후 250봉 종가(신선도 검증·세션 캐시)·
+// 주식 DCA plan() 입력 수집 — 규칙마다 판정 이력·기존 주문 복구·timing·실행일 확인 후 250봉 종가(신선도 검증)·
 // 원장 기준 매수·매도 상한·CNN 지수를 모은다(증권사 잔고 미조회). 부작용 없음(이력 기록 안 함) — 프리뷰도 이 경로를 타며, 복구 기록은 배치(TradingCandidatePlanner)가 한다
 @Slf4j
 @Component
@@ -58,13 +58,9 @@ class DcaPlanInputCollector {
     private final StrategyStore strategyStore;
     private final DcaExecutionStore dcaExecutionStore;   // 판정 완료 여부 조회 전용(읽기)
     private final StrategyLedgerBudget ledgerBudget;     // 원장 기준 BUY 가용 예수금·SELL 가용 수량
-    // (ticker, US 세션) → 검증된 종가 — 세션 이전 확정 봉은 불변이라 배치·전략 간 공유, 실패는 캐시하지 않음
-    private final Map<CandleKey, List<BigDecimal>> closeCache = new ConcurrentHashMap<>();
     // timing별 CNN 지수 단기 메모 — 같은 배치의 전략들이 공유, TTL 경과·실패 시 재조회
     private final Map<OrderTiming, FearGreedMemo> fearGreedMemo = new ConcurrentHashMap<>();
     InstantSource clock = InstantSource.system(); // TTL 판정용 시계 — 테스트에서 고정 시계로 교체
-
-    private record CandleKey(StrategyTicker ticker, LocalDate usSession) {}
 
     private record FearGreedMemo(BigDecimal value, Instant fetchedAt) {}
 
@@ -143,13 +139,8 @@ class DcaPlanInputCollector {
     }
 
     // 조회 US 세션 이전 확정 종가 250봉 — 실패·피드 지연(마지막 봉 ≠ 직전 개장일)이면 null(DATA_UNAVAILABLE)
+    // 여기서 따로 캐시하지 않는다 — MarketDataClient의 캐시만 써야 분할 보정이 바로 반영된다
     private List<BigDecimal> loadCloses(StrategyTicker ticker, LocalDate usSession) {
-        closeCache.keySet().removeIf(k -> !k.usSession().equals(usSession)); // 지난 세션 제거 — 맵 크기 ≤ 티커 수
-        // computeIfAbsent — 병렬 그룹이 같은 키를 동시에 조회해도 피드 호출 1회, null(실패)은 저장되지 않는다
-        return closeCache.computeIfAbsent(new CandleKey(ticker, usSession), k -> fetchCloses(ticker, usSession));
-    }
-
-    private List<BigDecimal> fetchCloses(StrategyTicker ticker, LocalDate usSession) {
         return BrokerCallGuard.tryGet("DCA 일봉 조회: ticker=" + ticker + ", usSession=" + usSession, () -> {
             List<BrokerCandle> candles = marketData.dailyCandles(ticker.name(),
                     DailyCandleQuery.lastBefore(usSession, DcaIndicators.CLOSE_WINDOW, DailyCandleQuery.Adjustment.ALL));
