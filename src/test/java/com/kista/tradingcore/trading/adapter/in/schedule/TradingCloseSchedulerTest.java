@@ -571,7 +571,10 @@ class TradingCloseSchedulerTest {
         reconcileAt(afterMidnight, TradingBatchPhase.PLACED);
         scheduler.reconcile(); // 다음 매시 보정 — 같은 거래일은 다시 알리지 않는다
 
-        verify(errorReportPort, times(1)).reportError(argThat(e -> e.getMessage().contains("[마감 리포트 미반영] " + DATE)));
+        // 제외는 보통 자정 전 개장 배치부터 적용되고 접수 주문이 있는데 리포트되지 않은 전략만 대상이다 — "다음 배치부터"라고 적지 않는다
+        verify(errorReportPort, times(1)).reportError(argThat(e -> e.getMessage().contains("[마감 리포트 미반영] " + DATE)
+                && e.getMessage().contains("그날 접수 주문이 있고 리포트가 끝나지 않은 전략은 체결이 원장에 없어 주문 제외 대상입니다")
+                && !e.getMessage().contains("다음 배치부터")));
     }
 
     @Test

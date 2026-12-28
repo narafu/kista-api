@@ -99,13 +99,13 @@ public class TradingCloseScheduler {
     }
 
     // 보류된 리포트가 그 거래일 KST 자정을 넘겨 끝난 경우(CLOSE_REPORT 창 밖, PLACED 그대로) — 매시 보류 알림이 멈추고 조용해지므로 1회 알린다.
-    // 그날 체결은 원장에 없고, 해당 전략은 TradingService가 다음 배치부터 계획에서 뺀다. 프로세스당 1회(재기동 뒤 한 번 더 올 수 있다)
+    // 그날 접수 주문이 있고 리포트 마커가 없는 전략은 체결이 원장에 없어 TradingService가 다음 거래일 개장 배치(보통 자정 전)부터 계획에서 뺀다. 체결만 수동 보정해서는 마커가 생기지 않아 제외가 풀리지 않는다. 프로세스당 1회(재기동 뒤 한 번 더 올 수 있다)
     private void alertUnreportedPastDay(LocalDate tradeDate) {
         try {
             if (cutoffAlerted.contains(tradeDate)) return;
             if (batchRunPort.findPhase(TradingBatchJob.CLOSE, tradeDate).orElse(null) != TradingBatchPhase.PLACED) return;
             cutoffAlerted.add(tradeDate);
-            alert("[마감 리포트 미반영] " + tradeDate + " 확정 종가 없이 거래일이 지나 그날 체결이 원장에 없습니다 — 해당 전략은 다음 배치부터 주문하지 않습니다");
+            alert("[마감 리포트 미반영] " + tradeDate + " 마감 리포트가 끝나지 않은 채 거래일이 지났습니다 — 그날 접수 주문이 있고 리포트가 끝나지 않은 전략은 체결이 원장에 없어 주문 제외 대상입니다(자동 재시도 종료, 수동 보정과 리포트 완료 처리 필요)");
         } catch (Exception e) {
             report("지난 거래일 리포트 상태 확인 실패 (거래일 " + tradeDate + ")", e);
         }
