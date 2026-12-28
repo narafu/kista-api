@@ -237,8 +237,10 @@ class TradingPriceFetcher {
         }
         if (failedAccounts == 0) return Optional.empty();
         String message = label + ": 계좌 " + failedAccounts + "개 " + names(failedTickers);
-        // 모든 계좌가 실패한 날은 가격이 필요한 전략이 하나도 주문하지 않는다 — 배치는 정상 완료로 끝나므로 알림에서 드러낸다
-        return Optional.of(failedAccounts == currents.size() ? message + " — 재조회 후에도 모든 계좌 실패" : message);
+        // 받은 가격이 하나도 없는 날은 배치가 정상 완료로 끝나도 시세가 통째로 빠진 것이라 알림에서 드러낸다.
+        // 일부 종목만 빠진 계좌는 받은 종목으로 진행하므로 실패 계좌 수로 판정하지 않는다
+        boolean nothingFetched = currents.stream().allMatch(account -> account.prices().isEmpty());
+        return Optional.of(nothingFetched ? message + " — 재조회 후에도 모든 계좌 실패" : message);
     }
 
     // 문구가 있으면 TradingErrorEvent 1건으로 묶어 발행 — 종목·계좌 수만큼 알림이 반복되는 것 방지

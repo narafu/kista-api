@@ -131,6 +131,24 @@ class TradingPriceFetcherTest {
     }
 
     @Test
+    @DisplayName("한 계좌에서 일부 종목만 빠지면 그 종목만 재조회하고, 알림 1건에 모든 계좌 실패라고 적지 않는다")
+    void 일부_종목만_빠지면_그_종목만_재조회하고_모든_계좌_실패라고_적지_않는다() throws Exception {
+        // 메리츠·토스 계약: 실패한 종목은 예외가 아니라 응답에서 키만 빠진다
+        when(pricePort.currentPrices(accountA.brokerRef(), List.of(StrategyTicker.SOXL, StrategyTicker.TQQQ)))
+                .thenReturn(Map.of(StrategyTicker.SOXL, P_A));
+        when(pricePort.currentPrices(accountA.brokerRef(), List.of(StrategyTicker.TQQQ))).thenReturn(Map.of());
+        when(marketData.closesBefore(anyCollection(), eq(US_SESSION)))
+                .thenReturn(Map.of(StrategyTicker.SOXL, PREV, StrategyTicker.TQQQ, PREV));
+
+        var priceCtx = priceFetcher.loadPriceContext(
+                List.of(ctx(accountA, StrategyTicker.SOXL), ctx(accountA, StrategyTicker.TQQQ)), KST_TRADE_DATE);
+
+        verify(pricePort, times(2)).currentPrices(any(), any()); // 전체 1회 + 빠진 TQQQ만 1회
+        assertThat(priceCtx.startPriceSnapshots()).containsOnlyKeys(new PriceKey(accountA.id(), StrategyTicker.SOXL));
+        assertThat(singleAlertMessage()).isEqualTo("현재가 조회 실패: 계좌 1개 [TQQQ]");
+    }
+
+    @Test
     @DisplayName("계좌마다 자기 전략 종목만 조회한다")
     void 계좌마다_자기_전략_종목만_조회한다() throws Exception {
         when(pricePort.currentPrices(accountA.brokerRef(), List.of(StrategyTicker.SOXL))).thenReturn(Map.of(StrategyTicker.SOXL, P_A));
