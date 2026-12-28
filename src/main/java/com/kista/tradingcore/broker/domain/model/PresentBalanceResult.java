@@ -49,11 +49,10 @@ public record PresentBalanceResult(
         // 종목별 외화평가금액·평가손익·수익률 산출
         List<Item> items = holdings.stream()
                 .map(h -> {
-                    BigDecimal evalAmountUsd = h.currentPrice().multiply(BigDecimal.valueOf(h.holdings()))
-                            .setScale(Currency.USD.amountScale(), RoundingMode.HALF_UP);
-                    BigDecimal profitLossUsd = h.currentPrice().subtract(h.avgPrice())
-                            .multiply(BigDecimal.valueOf(h.holdings()))
-                            .setScale(Currency.USD.amountScale(), RoundingMode.HALF_UP);
+                    BigDecimal evalAmountUsd = Currency.USD.round(
+                            h.currentPrice().multiply(BigDecimal.valueOf(h.holdings())));
+                    BigDecimal profitLossUsd = Currency.USD.round(
+                            h.currentPrice().subtract(h.avgPrice()).multiply(BigDecimal.valueOf(h.holdings())));
                     BigDecimal profitRate = h.avgPrice().compareTo(BigDecimal.ZERO) > 0
                             ? h.currentPrice().subtract(h.avgPrice())
                               .divide(h.avgPrice(), 4, RoundingMode.HALF_UP)
@@ -78,17 +77,16 @@ public record PresentBalanceResult(
 
         boolean hasRate = rate.compareTo(BigDecimal.ZERO) > 0;
         // totalAssetKrw = (포지션USD + USD예수금) × 환율 + KRW예수금
-        BigDecimal totalAssetKrw = hasRate
+        BigDecimal totalAssetKrw = Currency.KRW.round(hasRate
                 ? totalEvalUsd.add(deposit).multiply(rate).add(krwDeposit)
-                  .setScale(0, RoundingMode.HALF_UP)
-                : krwDeposit.setScale(0, RoundingMode.HALF_UP);
+                : krwDeposit);
         // totalEvalProfitKrw = 평가손익USD × 환율
         BigDecimal totalEvalProfitKrw = hasRate
-                ? totalProfitUsd.multiply(rate).setScale(0, RoundingMode.HALF_UP)
+                ? Currency.KRW.round(totalProfitUsd.multiply(rate))
                 : BigDecimal.ZERO;
         // totalReturnRate = 평가손익KRW / 매입금액KRW × 100
         BigDecimal totalPurchaseKrw = hasRate
-                ? totalPurchaseUsd.multiply(rate).setScale(0, RoundingMode.HALF_UP)
+                ? Currency.KRW.round(totalPurchaseUsd.multiply(rate))
                 : BigDecimal.ZERO;
         BigDecimal totalReturnRate = totalPurchaseKrw.compareTo(BigDecimal.ZERO) > 0
                 ? totalEvalProfitKrw.divide(totalPurchaseKrw, 4, RoundingMode.HALF_UP)
