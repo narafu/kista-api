@@ -2,7 +2,7 @@
 
 **목적: 각 PC가 자기 PC에서 한 작업을 직접 배포하되, 서로 충돌하지 않게 한다.**
 
-- 마지막 갱신: 2026-12-28 (아이맥, #48 등록)
+- 마지막 갱신: 2026-12-28 (아이맥, #13-2 등록)
 - 운영(origin/main): be7ecc98b (main은 294c7bd39로 앞서 있다. #16은 워크플로만 바꿔 앱을 재배포하지 않았다)
 - 모든 PC가 함께 고치는 문서다. 자기 PC가 맡은 배포는 3절에 직접 추가하고 갱신한다.
 - 공개 저장소다. 계좌, 전략 ID, 보유 수량, 운영 조회 결과, 고치지 않은 결함의 자세한 내용은 적지 않는다.
@@ -113,6 +113,7 @@ ui 일정: kista-ui 저장소에서 같은 명령을 실행한다.
 | 12 | 12-31(목) 10:17 | 아이맥 | 예정 | fix/dca-review (f910ddaa5) | #8-2와 #9의 커밋 대부분을 품고 있다. #9 첫 세션을 확인한 뒤 낸다. |
 | 13 | 12-31(목) 14:17 | 아이맥 | 예정 | fix/manual-run-lock-alert (266ce855f, fix/price-failure-followups 2d99275bc와 fix/ledger-report-completeness cad2af093 포함) | #12 위에 있다. 따로 되돌릴 수 있게 #12와 나눠 push한다. 준비가 늦으면 1-5 10:17로 옮기고 #15는 1-6 10:17로 미룬다. 슬롯에서 #15-11(dedf58e0a)의 decisions.md 문장을 미리 넣는다. |
 | 13-1 | 1-1(금) 10:17 | 맥북 | 예정 | fix/vr-reconfigure-race (5703dd3df) | VR 재설정을 투자금 추가·인출과 같은 사이클 잠금으로 처리한다. 주문 계산식은 바뀌지 않지만 공용 사이클 잠금을 고치므로 매매 경로 변경으로 보고 단독으로 낸다. #13 첫 세션 확인(1-1 아침)이 정상일 때만 낸다. #13이 밀리면 함께 미루고 날짜를 다시 정하되 R7(#14) 전에 낸다. 1-1은 미국 휴장이라 첫 세션은 1-4 밤이고, #10과 같은 세션에 처음 관찰된다. 1-5 아침에 VR 롤오버, 투자금 조정, 주문 재보정을 따로 확인해 원인을 가른다. 마이그레이션, 스펙 변경, 짝 ui가 없고 직전 이미지로 되돌릴 수 있다. 고유 커밋 5703dd3df. 슬롯 deploy/0101-vr-lock. #10과 #17 슬롯은 이 배포 뒤의 main에 맞춘다. |
+| 13-2 | 1-1(금) 12:17 | 아이맥 | 예정 | duet/fix/unreported-followups (0a3bb7599) | #13의 후속이다. 접수 결과를 모르는 주문이 남은 지난 거래일도 마감 미반영으로 보고, 정정될 때까지 그 전략만 주문과 투자금 변경에서 뺀다. 매매 동작 변경이라 단독으로 낸다. 기준이 #13(266ce855f)이라 #13 뒤에만 나가고, #13 첫 세션 확인(1-1 아침)이 정상일 때만 낸다. #13-1이 진행 중이면 끝난 뒤에 낸다. **배포 직전에 docker-infra.md 런북의 결과 불명 주문 점검이 0건이어야 한다.** #13이 밀리면 함께 미루되 R7(#14) 전에 낸다. 1-1은 미국 휴장이라 첫 세션은 1-4 밤이고 1-5 아침에 확인한다. 마이그레이션, 스펙 변경, 짝 ui가 없다. 고유 커밋 0a3bb7599 하나. 슬롯 deploy/0101-unreported. #25, #10, #17 슬롯은 이 배포 뒤의 main에 맞춘다. |
 | 25 | 1-1(금) 14:17 | 아이맥 | 예정 | duet/feat/data-retention-jobs (db8530604), duet/feat/withdrawn-user-purge (bb8842cfa) | 오래된 운영 기록과 탈퇴 30일이 지난 개인정보를 매일 새벽에 정리한다. 매매 계산과 무관하고 마이그레이션, 스펙 변경, 짝 ui가 없다. #24 위에 쌓여 있지만 그 코드에 기대지 않아 #7-1과 #13 뒤면 나갈 수 있다. 미국 휴장일에 #13-1 다음으로 내서 R7 전에 끝낸다. 고유 커밋 db8530604, 4baa07225, bb8842cfa만 옮긴다. 1-2 아침에 첫 정리 결과를 확인한다. |
 | 10 | 1-2(토) 10:17 | 아이맥 | 예정 | duet/chore/boot-4.2.0 (b90f7c59a) | 프레임워크 변경이라 단독으로, 미국 장이 없는 주말에 낸다. |
 | 17 | 1-2(토) 14:17 | 아이맥 | 예정 | duet/chore/springdoc-3.3.0 (13f893b4e, duet/chore/deps-after-boot-4.2 290c6dc6b 포함) | #10을 품고 있다. 따로 되돌릴 수 있게 #10과 나눠 push한다. 슬롯 deploy/0102-deps. |
@@ -278,6 +279,7 @@ ui 일정: kista-ui 저장소에서 같은 명령을 실행한다.
 - **#42와 #38, #38-1, #38-2:** decisions.md와 flows.yml이 겹칠 수 있다. deploy/0222-terms 슬롯에서 풀고 양쪽을 모두 남긴다. application.yml의 terms.versions는 #42가 지우는 telegram 블록과 다른 자리다.
 - **#43과 #28~#40, #38-1:** ApplicationContextLoadTest의 리포지토리 수는 그때 값에서 4를 뺀다. CyclePositionStoreTest, PauseDuringPlanningIT, fable-review 문서 3개도 충돌한다. deploy/0207-drop-detail 슬롯에서 푼다. #28 뒤에 옛 상세 테이블이나 Entity를 쓰는 코드를 새로 넣지 않는다.
 - **#13-1과 뒤 배포:** #15-10과는 trading-formulas.md가 충돌하며 양쪽 문장을 모두 남긴다. #27에서는 StrategyCyclePersistenceAdapter.lockForUpdate의 변경을 StrategyCycleStore로 옮기고 VrReconfigureServiceTest를 맞춘다. #28의 lockForUpdate도 잠근 뒤 다시 읽으므로 한쪽만 남긴다. #13-1의 IT는 옛 상세 테이블을 직접 쓰므로 #28 슬롯에서 부모 컬럼에도 넣고 읽게, #43 슬롯에서 옛 테이블 사용을 모두 없애게 고친다. #29에서는 지워진 포트 이름을 Store로 바꾼다. 맞춘 모양은 duet/fix/vr-reconfigure-race의 6a135622f를 참고한다(IT가 부모 컬럼만 써서 #28과 #43 뒤에도 통과한다).
+- **#13-2와 뒤 배포:** 시험 병합 결과다. #15-10과는 workflow-orders.md 한 파일이 겹치며 양쪽 문장을 모두 남긴다(deploy/0106-guards 슬롯에서 푼다). #20과는 TradingCloseScheduler, TradingService, TradingCloseSchedulerTest, flows.yml과 문서 3개가 겹친다. 매시 재시도와 지난 거래일 재리포트가 reportable인 날만 보는 조건을 새 스케줄러에도 남긴다. #48과는 TradingBatchRunPort와 저장 클래스(#27 뒤 TradingBatchRunStore), StrategyService, TradingReporter, TradingService, 스케줄러가 겹친다. findUnreportedBefore의 SUBMITTING 조건과 UnreportedDay.reportable을 남긴다. #27 슬롯에서 저장 어댑터의 이 변경을 Store로 옮긴다.
 - **#45와 앞선 배포:** decisions.md와 flows.yml이 겹칠 수 있으며 양쪽을 모두 남긴다. spec-snapshot.json은 OpenApiSpecSnapshotTest로 다시 만든다. deploy/0210-dca-qty 슬롯에서 푼다.
 - **#46과 앞선 배포:** #43, #44, #45와 하나씩 시험 병합했을 때 충돌은 없었다. 모두 합친 상태의 테스트는 deploy/0211-full-withdraw 슬롯에서 한다.
 - **#47과 #43, #44:** #43과는 StrategyCycleVrEntity가 겹치며 삭제로 푼다. #44와는 세 파일이 겹친다. VrCycleRolloverService의 로그는 proceed.poolLimitRate(), 반환은 new Rollover(adjustedPool, false)로 쓴다. flows.yml 롤오버 단계는 #44의 desc를 쓰고 code 목록 끝에 VrRollover#decide를 더한다. TradingCandidatePlannerLedgerTest는 양쪽 테스트를 모두 남긴다. #45, #46과는 시험 병합에서 충돌이 없었다. deploy/0212-vr-budget 슬롯에서 푼다.
