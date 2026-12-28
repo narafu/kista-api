@@ -9,7 +9,6 @@ import org.junit.jupiter.api.parallel.ExecutionMode;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpMethod;
 import org.springframework.http.MediaType;
-import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.web.client.MockRestServiceServer;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 import org.springframework.web.client.RestClient;
@@ -30,11 +29,8 @@ class TossAuthApiNoJpaTest extends DataJpaTestBase {
     @Autowired
     DataSource dataSource;
 
-    @Autowired
-    JdbcTemplate jdbcTemplate;
-
     @Test
-    @DisplayName("outer transaction 안 Toss 발급도 broker_tokens 행·추가 JPA connection을 사용하지 않는다")
+    @DisplayName("outer transaction 안 Toss 발급도 추가 JPA connection을 사용하지 않는다")
     void accountIssuanceInsideOuterTransaction_doesNotUseJpaTokenPersistence() {
         assertThat(TransactionSynchronizationManager.isActualTransactionActive()).isTrue();
         assertThat(dataSource).isInstanceOf(HikariDataSource.class);
@@ -51,21 +47,12 @@ class TossAuthApiNoJpaTest extends DataJpaTestBase {
                         """, MediaType.APPLICATION_JSON));
         TossAuthApi api = new TossAuthApi(restClient, new TossTokenCache(Clock.systemUTC()));
 
-        int rowsBefore = brokerTokenRows(accountId);
         int activeConnectionsBefore = hikari.getHikariPoolMXBean().getActiveConnections();
 
         String token = api.getToken(accountId, "client-id", "client-secret");
 
         assertThat(token).isEqualTo("memory-token");
-        assertThat(brokerTokenRows(accountId)).isEqualTo(rowsBefore).isZero();
         assertThat(hikari.getHikariPoolMXBean().getActiveConnections())
                 .isEqualTo(activeConnectionsBefore);
-    }
-
-    private int brokerTokenRows(UUID accountId) {
-        return jdbcTemplate.queryForObject(
-                "SELECT COUNT(*) FROM trading.broker_tokens WHERE account_id = ?",
-                Integer.class,
-                accountId);
     }
 }
