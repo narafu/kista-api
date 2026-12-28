@@ -13,7 +13,8 @@ public record PresentBalanceResult(
         BigDecimal totalAsset,      // output3: tot_asst_amt (총자산 — KRW)
         BigDecimal totalEvalProfit,    // output3: tot_evlu_pfls_amt (총평가손익 — KRW)
         BigDecimal totalReturnRate,    // output3: evlu_erng_rt1 (총수익률 %)
-        BigDecimal depositActual,   // USD 예수금 + KRW 예수금 환산 (Meritz: 외화추정예수금, Toss: 현금 매수가능금액)
+        BigDecimal depositUsd,      // USD 예수금 — 원화 환산분 미포함 (Meritz: 외화추정예수금, Toss: USD 매수가능금액)
+        BigDecimal depositKrw,      // KRW 예수금 — 원화 그대로 (Meritz: 기준 예수금, Toss: KRW 매수가능금액, Mock: 0)
         BigDecimal exchangeRateKrwPerUsd  // 환율 (1 USD = ? KRW, TOSS: 실값)
 ) {
     @NamedInterface("api")
@@ -94,10 +95,8 @@ public record PresentBalanceResult(
                   .multiply(HUNDRED).setScale(2, RoundingMode.HALF_UP)
                 : BigDecimal.ZERO;
 
-        BigDecimal krwAsUsd = hasRate
-                ? krwDeposit.divide(rate, Currency.USD.amountScale(), RoundingMode.HALF_UP)
-                : BigDecimal.ZERO;
-        BigDecimal totalDeposit = deposit.add(krwAsUsd).setScale(Currency.USD.amountScale(), RoundingMode.HALF_UP);
-        return new PresentBalanceResult(items, totalAssetKrw, totalEvalProfitKrw, totalReturnRate, totalDeposit, rate);
+        // 예수금은 통화별로 그대로 둔다 — 원화를 달러로 환산해 섞으면 환율에 따라 달러 예수금이 흔들린다
+        return new PresentBalanceResult(items, totalAssetKrw, totalEvalProfitKrw, totalReturnRate,
+                Currency.USD.round(deposit), Currency.KRW.round(krwDeposit), rate);
     }
 }
