@@ -15,6 +15,7 @@ import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
@@ -56,6 +57,7 @@ import org.springframework.context.ApplicationEventPublisher;
 
 import java.math.BigDecimal;
 import java.time.Clock;
+import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZonedDateTime;
 import java.util.List;
@@ -266,8 +268,8 @@ class VrReconfigureServiceTest {
         CapturedCall captured = captureReconfigureCall();
         assertThat(captured.weeks()).isNull();
         assertThat(captured.initialGradient()).isEqualTo(12);
-        // 시작 후 경로는 레거시 폴백용 최초 사이클 조회도 하지 않는다
-        verify(strategyCyclePort, never()).findFirstByStrategyId(strategyId);
+        // 최초 사이클 조회는 시작 판정(최초 사이클이면 첫 개장 시각까지 시작 전)에 한 번 — 레거시 램프 폴백에는 쓰지 않는다
+        verify(strategyCyclePort, times(1)).findFirstByStrategyId(strategyId);
     }
 
     // --- 6-b) 시작 전 재설정 — 첫 사이클 in-place 갱신 ---
@@ -343,6 +345,43 @@ class VrReconfigureServiceTest {
                     eventPublisher, marketCalendarPort, clock);
 
             boundaryService.reconfigure(strategyId, requesterId, reconfigureVr().bandWidth("20.00").build());
+
+            if (before) {
+                verify(cycleSnapshotCreator).reconfigureVrCycleBeforeStart(any(CycleSnapshotCreator.VrReconfiguration.class));
+                verify(cycleSnapshotCreator, never()).issueVrVersion(any(CycleSnapshotCreator.VrReconfiguration.class));
+            } else {
+                verify(cycleSnapshotCreator).issueVrVersion(any(CycleSnapshotCreator.VrReconfiguration.class));
+            }
+        }
+    }
+
+    // 최초 사이클은 첫 매매 거래일 세션의 개장 시각까지 시작 전 — 금 12-25 시작, 12-26(미국 성탄 휴장)·주말을 지나 첫 개장은 월 12-28 23:30 KST
+    @Test
+    @DisplayName("최초 사이클: 휴장·주말을 지나 첫 개장 전이면 시작 전 경로, 첫 개장 뒤면 시작 후 경로")
+    void reconfigure_firstCycleBeforeFirstOpenAcrossHoliday_staysBeforeStart() {
+        stubHappyPathChain();
+        LocalDate startDate = LocalDate.of(2026, 12, 25);
+        currentCycle = aStrategyCycle()
+                .id(cycleId)
+                .strategyId(strategyId)
+                .strategyVersionId(strategyVersionId)
+                .startAmount(BigDecimal.valueOf(1000))
+                .startDate(startDate)
+                .build();
+        when(strategyCyclePort.requireLatestByStrategyId(strategyId)).thenReturn(currentCycle);
+        when(strategyCyclePort.findFirstByStrategyId(strategyId)).thenReturn(Optional.of(currentCycle));
+        lenient().when(marketCalendarPort.findSession(any())).thenReturn(Optional.empty()); // 12-26·12-28 KST는 세션 없음
+        lenient().when(marketCalendarPort.findSession(LocalDate.of(2026, 12, 29))).thenReturn(Optional.of(new MarketSessionTimes(
+                Instant.parse("2026-12-28T14:30:00Z"), Instant.parse("2026-12-28T21:00:00Z"))));
+
+        for (boolean before : new boolean[]{true, false}) {
+            Instant now = before ? Instant.parse("2026-12-26T01:00:00Z")  // 토 10:00 KST — 옛 규칙은 시작 후
+                    : Instant.parse("2026-12-28T14:31:00Z");             // 월 23:31 KST — 첫 개장 뒤
+            VrReconfigureService service = new VrReconfigureService(strategyPort, accountPort, strategyCyclePort,
+                    strategyVrDetailPort, strategyCycleVrPort, cyclePositionPort, cycleSnapshotCreator,
+                    eventPublisher, marketCalendarPort, Clock.fixed(now, TimeZones.KST));
+
+            service.reconfigure(strategyId, requesterId, reconfigureVr().bandWidth("20.00").build());
 
             if (before) {
                 verify(cycleSnapshotCreator).reconfigureVrCycleBeforeStart(any(CycleSnapshotCreator.VrReconfiguration.class));

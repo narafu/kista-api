@@ -61,6 +61,19 @@ public final class SessionTradeDates {
         return Optional.empty();
     }
 
+    // startDate에 시작하는 사이클의 첫 매매 시각 = startDate 다음 첫 개장 거래일 세션의 개장 시각 — 개장 배치가 대상·입력을 확정하는 시각(06 D1).
+    // 거래일 > startDate만 집행하므로(TradingService.filterScheduledStart) 시작일 저녁·주말·휴장일은 아직 첫 매매 전이다. 캘린더 미적재·검증 실패면 empty
+    public static Optional<Instant> firstSessionOpenAfter(LocalDate startDate, MarketCalendarPort calendar) {
+        try {
+            return startDate.plusDays(1).datesUntil(startDate.plusDays(1 + MAX_OPEN_SEARCH_DAYS))
+                    .map(calendar::findSession).flatMap(Optional::stream).findFirst()
+                    .map(MarketSessionTimes::openAt);
+        } catch (IllegalStateException e) {
+            log.warn("첫 매매 시각 판정 — 세션을 읽지 못했습니다(시작일 {}): {}", startDate, e.getMessage());
+            return Optional.empty();
+        }
+    }
+
     // date 이전(당일 포함) 마지막 개장 거래일(KST) — 비거래일 마감일을 그 직전 거래일로 당길 때 쓴다(VR 롤오버).
     // 캘린더가 적재되지 않은 연도에 닿으면 empty — 호출부가 원래 날짜로 폴백한다.
     // 미적재 연도는 isMarketOpen이 전부 false라, 그대로 걸어가면 연초 due일이 직전 연도 말 거래일로 잘못 당겨진다
