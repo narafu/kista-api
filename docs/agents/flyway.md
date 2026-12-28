@@ -35,6 +35,14 @@ Modulith EPR은 이벤트를 FQCN(`event_type`), 리스너를 FQCN+메서드(`li
 - **FK 추가 시 `ON DELETE CASCADE` 여부를 반드시 명시**한다(기본값 `ON DELETE RESTRICT`).
 - 암호화 저장 컬럼은 VARCHAR(512) 이상 → `modules/shared/platform.md` "AES-256 암호화 위치·컬럼 크기".
 
+### 컬럼 타입 기준 (새 컬럼)
+- 원장 금액 `numeric(20,2)`, 가격 `numeric(12,2)`, 수량 `numeric(20,8)`(`orders`·`dca_execution`·`cycle_position.holdings`·`cycle_capital_event.holdings_delta`). enum은 아래 "작성 규칙".
+- 비율은 지금 퍼센트 표기다(`pool_limit_rate`·`pool_limit_floor` `numeric(6,2)`, `strategy_dca_rule.percent` `numeric(5,2)`, `cycle_reinvest_percent` `integer`). 같은 표에 새 비율을 넣으면 그 표기를 따른다. 새 테이블의 비율은 0~1 표기 `numeric(6,4)` 이하로 둔다.
+- 예외(원천 데이터 모양): 가계부 금액 `bigint`(원화 정수), PRIVACY 기준표의 정수 수량·`numeric(12,2)` 금액, `kista_ref` 시세 원본 자릿수.
+- 기존 불일치(`cycle_position.avg_price` `numeric(20,2)`, `recurring_amount` `integer`, `band_width` `numeric(20,2)`)는 고치지 않는다. 단위나 Java 타입을 바꾸면 매매 공식(`trading-formulas.md`)과 UI 계약을 함께 바꿔야 한다.
+- 인덱스는 유일성을 보장하거나 운영에서 느린 쿼리를 측정했을 때만 더한다.
+- **`StrategyTicker`에 종목을 더할 때**: 가격 컬럼 scale이 2라 소수 둘째 자리보다 잘게 호가하는 종목은 넣을 수 없다. 넣으려면 가격 컬럼부터 넓힌다.
+
 ### 로컬 checksum mismatch (로컬 전용)
 로컬 파일을 수정해 Flyway checksum이 어긋나면 서비스별 이력 테이블(`flyway_schema_history_api`/`flyway_schema_history_trading`)에서 `DELETE ... WHERE version = 'N'` + 해당 테이블 DROP 후 앱을 재시작한다.
 
