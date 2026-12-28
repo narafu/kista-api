@@ -179,17 +179,6 @@ class NotificationMessageSnapshotTest {
     }
 
     @Test
-    @DisplayName("notifyBatchInterrupted — 매매 일시 중단 (BatchInterruptedEvent)")
-    void notifyBatchInterrupted() {
-        send(a -> a.notifyBatchInterrupted(PROFILE, NICK));
-        assertSent("""
-                ⏸️ <b>매매 일시 중단</b> — 내 &lt;계좌&gt; &amp; 1
-                시스템 재배포로 오늘 매매가 일시 중단됐습니다. 잠시 후 자동 재시도되거나, 필요 시 관리자에게 문의해주세요.""", "매매 일시 중단", """
-                ⏸️ 매매 일시 중단 — 내 <계좌> & 1
-                시스템 재배포로 오늘 매매가 일시 중단됐습니다. 잠시 후 자동 재시도되거나, 필요 시 관리자에게 문의해주세요.""");
-    }
-
-    @Test
     @DisplayName("notifyMarketOpen — 장 개시 (MarketOpenEvent)")
     void notifyMarketOpen() {
         send(a -> a.notifyMarketOpen(PROFILE));

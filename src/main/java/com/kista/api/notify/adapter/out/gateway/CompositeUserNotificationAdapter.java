@@ -13,7 +13,6 @@ import com.kista.api.user.domain.model.UserStatus;
 import lombok.RequiredArgsConstructor;
 import org.springframework.context.annotation.Primary;
 import org.springframework.stereotype.Component;
-import org.springframework.transaction.event.TransactionPhase;
 import org.springframework.transaction.event.TransactionalEventListener;
 
 @Primary
@@ -26,7 +25,7 @@ public class CompositeUserNotificationAdapter implements UserNotificationPort {
     private final UserPort userPort;                        // 이벤트 payload가 ID만 담아 실행 시점 재조회
 
     // UserService가 발행한 이벤트를 커밋 성공 후에만 수신 — race condition 시 알림 중복 방지
-    @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT)
+    @TransactionalEventListener(fallbackExecution = true)
     public void onNewUserRegistered(NewUserRegisteredEvent event) {
         User user = userPort.findByIdOrThrow(event.userId());
         if (user.role() == UserRole.ADMIN) {
@@ -39,17 +38,17 @@ public class CompositeUserNotificationAdapter implements UserNotificationPort {
         }
     }
 
-    @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT)
+    @TransactionalEventListener(fallbackExecution = true)
     public void onUserApproved(UserApprovedEvent event) {
         notifyApproved(NotificationRecipients.from(userPort.findByIdOrThrow(event.userId())));
     }
 
-    @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT)
+    @TransactionalEventListener(fallbackExecution = true)
     public void onUserRejected(UserRejectedEvent event) {
         notifyRejected(NotificationRecipients.from(userPort.findByIdOrThrow(event.userId())));
     }
 
-    @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT)
+    @TransactionalEventListener(fallbackExecution = true)
     public void onUserReapplied(UserReappliedEvent event) {
         notifyNewUser(NotificationRecipients.from(userPort.findByIdOrThrow(event.userId())));
     }
