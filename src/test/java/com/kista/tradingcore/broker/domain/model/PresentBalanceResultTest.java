@@ -33,6 +33,29 @@ class PresentBalanceResultTest {
     }
 
     @Test
+    @DisplayName("현재가를 모르는 종목이 하나라도 있으면 평가금은 null — 일부만 더한 값을 내리지 않는다")
+    void evaluationUsd_somePriceMissing_null() {
+        PresentBalanceResult result = new PresentBalanceResult(List.of(
+                new PresentBalanceResult.Item(StrategyTicker.SOXL, 3, new BigDecimal("10")),
+                new PresentBalanceResult.Item(StrategyTicker.TQQQ, 2, null)),
+                new BigDecimal("100"), BigDecimal.ZERO);
+
+        assertThat(result.evaluationUsd()).isNull();
+        // 보유 수량은 현재가와 무관하게 남는다
+        assertThat(result.items()).extracting(PresentBalanceResult.Item::holdings).containsExactly(3, 2);
+    }
+
+    @Test
+    @DisplayName("모든 종목의 현재가를 모르면 평가금은 null")
+    void evaluationUsd_allPricesMissing_null() {
+        PresentBalanceResult result = new PresentBalanceResult(List.of(
+                new PresentBalanceResult.Item(StrategyTicker.SOXL, 3, null)),
+                new BigDecimal("100"), BigDecimal.ZERO);
+
+        assertThat(result.evaluationUsd()).isNull();
+    }
+
+    @Test
     @DisplayName("예수금은 통화별로 그대로 두고 통화 자릿수로만 맞춘다")
     void deposits_keptPerCurrencyAndRounded() {
         PresentBalanceResult result = new PresentBalanceResult(List.of(), new BigDecimal("1000.005"), new BigDecimal("140000.4"));

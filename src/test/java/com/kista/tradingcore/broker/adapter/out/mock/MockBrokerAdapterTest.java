@@ -445,4 +445,22 @@ class MockBrokerAdapterTest {
         // 평가금 = 최신 시세 55.00 × 7주
         assertThat(result.evaluationUsd()).isEqualByComparingTo("385.00");
     }
+
+    @Test
+    @DisplayName("getPresentBalance는 시세가 없는 종목도 보유 수량을 남기고 평가금만 비운다")
+    void getPresentBalance_missingPrice_keepsHolding() {
+        when(mockSimulationDataPort.findStrategiesByAccountId(ACCOUNT_ID)).thenReturn(List.of(TQQQ_STRATEGY));
+        PositionView position = new PositionView(7, new BigDecimal("48.00"), new BigDecimal("500.00"));
+        when(mockSimulationDataPort.findLatestPosition(STRATEGY_ID)).thenReturn(Optional.of(position));
+        when(marketData.latestPrices(List.of(StrategyTicker.TQQQ))).thenReturn(Map.of());
+
+        PresentBalanceResult result = adapter().getPresentBalance(ACCOUNT);
+
+        assertThat(result.items()).singleElement().satisfies(i -> {
+            assertThat(i.holdings()).isEqualTo(7);
+            assertThat(i.currentPrice()).isNull();
+        });
+        assertThat(result.evaluationUsd()).isNull();
+        assertThat(result.depositUsd()).isEqualByComparingTo("500.00");
+    }
 }

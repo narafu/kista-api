@@ -144,6 +144,28 @@ class TossHoldingsApiTest {
     }
 
     @Test
+    @DisplayName("getPresentBalance: 현재가가 빈 종목도 보유 수량을 남기고 평가금만 비운다")
+    void getPresentBalance_blankLastPrice_keepsHoldingAndNullEvaluation() {
+        when(tossHttpClient.get(eq("/api/v1/holdings"), any(), any(), any(ParameterizedTypeReference.class)))
+            .thenReturn(new TossResult<>(new TossHoldingsApi.HoldingsResponse(List.of(
+                new TossHoldingsApi.HoldingItem("SOXL", "10", "110.25"),
+                new TossHoldingsApi.HoldingItem("TQQQ", "3", " "),
+                new TossHoldingsApi.HoldingItem("UPRO", "2", null)))));
+        when(tossHttpClient.get(eq("/api/v1/buying-power"), any(), any(), any(ParameterizedTypeReference.class)))
+            .thenReturn(new TossResult<>(new TossHoldingsApi.BuyableAmountResponse("100.00")));
+
+        PresentBalanceResult result = tossHoldingsApi.getPresentBalance(ACCOUNT);
+
+        assertThat(result.items()).extracting(PresentBalanceResult.Item::ticker, PresentBalanceResult.Item::holdings)
+            .containsExactly(
+                org.assertj.core.groups.Tuple.tuple(StrategyTicker.SOXL, 10),
+                org.assertj.core.groups.Tuple.tuple(StrategyTicker.TQQQ, 3),
+                org.assertj.core.groups.Tuple.tuple(StrategyTicker.UPRO, 2));
+        assertThat(result.evaluationUsd()).isNull();
+        assertThat(result.depositUsd()).isEqualByComparingTo("100.00");
+    }
+
+    @Test
     @DisplayName("판매 가능 수량은 미체결 매도를 빼지 않은 보유 수량 — /sellable-quantity(순수량)를 쓰면 배정이 PLACED SELL을 이중 차감한다")
     void getSellableQuantity_returnsHoldingQuantityNotNetSellable() {
         // 실측(2026-10-17): 보유 30·미체결 매도 1일 때 /sellable-quantity=29 — 포트 계약(Toss ovrs_cblc_qty·Mock과 동일)은 총량 30

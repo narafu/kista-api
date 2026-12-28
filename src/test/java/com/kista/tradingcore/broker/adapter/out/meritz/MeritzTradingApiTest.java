@@ -162,6 +162,25 @@ class MeritzTradingApiTest {
     }
 
     @Test
+    void present_balance_keeps_holding_without_current_price() {
+        expect("/accounts/v1/me/overseas/holdings", HOLDINGS.replace("81.700000", " "));
+        expect("/accounts/v1/me/overseas/currencies", CURRENCIES);
+        expect("/trading/v1/overseas/orders/estimate", ESTIMATE);
+
+        PresentBalanceResult r = api.getPresentBalance(ACCOUNT);
+
+        // 현재가가 비어도 조회는 실패하지 않는다 — 보유 수량은 남고 평가금만 비운다
+        assertThat(r.items()).singleElement().satisfies(i -> {
+            assertThat(i.ticker()).isEqualTo(StrategyTicker.SOXL);
+            assertThat(i.holdings()).isEqualTo(417);
+            assertThat(i.currentPrice()).isNull();
+        });
+        assertThat(r.evaluationUsd()).isNull();
+        assertThat(r.depositUsd()).isEqualByComparingTo("6000.00");
+        assertThat(r.depositKrw()).isEqualByComparingTo("19609");
+    }
+
+    @Test
     void present_balance_falls_back_to_settled_deposit_when_estimate_missing() {
         expect("/accounts/v1/me/overseas/holdings", HOLDINGS);
         expect("/accounts/v1/me/overseas/currencies", CURRENCIES_WITHOUT_ESTIMATE);

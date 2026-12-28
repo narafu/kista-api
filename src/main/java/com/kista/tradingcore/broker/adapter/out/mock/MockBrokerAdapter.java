@@ -8,6 +8,8 @@ import com.kista.shared.kernel.OrderType;
 import com.kista.shared.kernel.StrategyTicker;
 import com.kista.tradingcore.broker.application.port.output.*;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
+import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Component;
 
 import java.math.BigDecimal;
@@ -21,6 +23,7 @@ import java.util.UUID;
 
 // 모의계좌 어댑터 — 실제 증권사 접수 없이 DB 스냅샷 기반으로 잔고·체결을 시뮬레이션
 // trading 소유 영속 데이터는 MockSimulationDataPort(broker 소유 포트, trading이 구현) 경유로만 접근 — trading 타입 직접 참조 없음
+@Slf4j
 @Component
 @RequiredArgsConstructor
 public class MockBrokerAdapter implements PortfolioPort, MarginPort, SellableQuantityPort,
@@ -56,10 +59,10 @@ public class MockBrokerAdapter implements PortfolioPort, MarginPort, SellableQua
         return marketData.latestPrices(tickers);
     }
 
-    // 단건 현재가 — 값이 없으면 대체 없이 예외(잔고 평가용)
-    private BigDecimal latestPrice(StrategyTicker ticker) {
+    // 단건 현재가(잔고 평가용) — 값이 없으면 null(종목은 남기고 평가금만 비운다)
+    private @Nullable BigDecimal latestPrice(BrokerAccountRef account, StrategyTicker ticker) {
         BigDecimal price = marketData.latestPrices(List.of(ticker)).get(ticker);
-        if (price == null) throw new IllegalStateException(ticker.name() + " 현재가를 조회하지 못했습니다.");
+        if (price == null) log.warn("[accountId={}] {} 보유 현황 현재가 없음 — 평가금을 비웁니다", account.id(), ticker);
         return price;
     }
 
@@ -162,7 +165,7 @@ public class MockBrokerAdapter implements PortfolioPort, MarginPort, SellableQua
             PositionView position = latest.get();
             totalDeposit = totalDeposit.add(position.deposit());
             if (position.holdings() > 0 && position.avgPrice() != null) {
-                BigDecimal currentPrice = latestPrice(strategy.ticker());
+                BigDecimal currentPrice = latestPrice(account, strategy.ticker());
                 items.add(new PresentBalanceResult.Item(strategy.ticker(), position.holdings(), currentPrice));
             }
         }

@@ -64,18 +64,18 @@ class TossHoldingsApi implements PortfolioPort, MarginPort, SellableQuantityPort
             krwDeposit = await(krwFuture);
         }
 
-        // 4. StrategyTicker 파싱 성공·수량 > 0 항목만 보유로 남긴다 (평가금 계산은 도메인 위임)
+        // 4. StrategyTicker 파싱 성공·수량 > 0 항목만 보유로 남긴다 — 현재가가 비어도 빼지 않는다(평가금 계산은 도메인 위임)
         List<PresentBalanceResult.Item> items = List.of();
         if (holdingsResponse != null && holdingsResponse.items() != null) {
             items = holdingsResponse.items().stream()
-                    .filter(h -> h.lastPrice() != null && !h.lastPrice().isBlank())
                     .flatMap(h -> {
                         Optional<StrategyTicker> tickerOpt = StrategyTicker.tryParse(h.symbol());
                         if (tickerOpt.isEmpty()) return Stream.empty();
                         int quantity = TossResponseParser.parseIntOrZero(h.quantity());
                         if (quantity <= 0) return Stream.empty();
-                        return Stream.of(new PresentBalanceResult.Item(
-                                tickerOpt.get(), quantity, new BigDecimal(h.lastPrice())));
+                        BigDecimal price = h.lastPrice() == null || h.lastPrice().isBlank() ? null : new BigDecimal(h.lastPrice().trim());
+                        if (price == null) log.warn("[accountId={}] {} 보유 현황 현재가 없음 — 평가금을 비웁니다", account.id(), tickerOpt.get());
+                        return Stream.of(new PresentBalanceResult.Item(tickerOpt.get(), quantity, price));
                     })
                     .toList();
         }

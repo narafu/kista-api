@@ -27,7 +27,8 @@ public class StatisticsController {
 
     // 증권사 기준 잔고 조회 — 계좌 증권사(메리츠·토스·모의) 어댑터 경유, 계좌 상세가 읽는 예수금·평가금만
     @Operation(summary = "증권사 기준 잔고 조회", description = "계좌의 증권사(메리츠·토스·모의)에서 달러 예수금·원화 예수금·달러 평가금을 조회합니다. "
-            + "메리츠 예수금은 외화추정예수금과 원화 기준 예수금, 토스는 USD·KRW 매수가능금액입니다. 원화는 달러로 환산하지 않습니다.")
+            + "메리츠 예수금은 외화추정예수금과 원화 기준 예수금, 토스는 USD·KRW 매수가능금액입니다. 원화는 달러로 환산하지 않습니다. "
+            + "현재가를 모르는 종목이 있으면 평가금(posEvalUsd)은 null이고 예수금은 그대로 내립니다.")
     @ApiResponses({
             @ApiResponse(responseCode = "200", description = "조회 성공"),
             @ApiResponse(responseCode = "403", description = "내 계좌가 아님"),

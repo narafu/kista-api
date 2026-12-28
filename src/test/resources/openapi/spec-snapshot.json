@@ -4829,11 +4829,11 @@
             "type" : "number"
           },
           "posEvalUsd" : {
-            "description" : "USD 평가금 (종목별 현재가 × 보유 수량 합계)",
-            "type" : "number"
+            "description" : "USD 평가금 (종목별 현재가 × 보유 수량 합계, 현재가를 모르는 종목이 있으면 null)",
+            "type" : [ "number", "null" ]
           }
         },
-        "required" : [ "deposit", "depositKrw", "posEvalUsd" ],
+        "required" : [ "deposit", "depositKrw" ],
         "type" : "object"
       },
       "PortfolioSummaryResponse" : {
@@ -6555,7 +6555,7 @@
     },
     "/api/accounts/{accountId}/portfolio" : {
       "get" : {
-        "description" : "계좌의 증권사(메리츠·토스·모의)에서 달러 예수금·원화 예수금·달러 평가금을 조회합니다. 메리츠 예수금은 외화추정예수금과 원화 기준 예수금, 토스는 USD·KRW 매수가능금액입니다. 원화는 달러로 환산하지 않습니다.",
+        "description" : "계좌의 증권사(메리츠·토스·모의)에서 달러 예수금·원화 예수금·달러 평가금을 조회합니다. 메리츠 예수금은 외화추정예수금과 원화 기준 예수금, 토스는 USD·KRW 매수가능금액입니다. 원화는 달러로 환산하지 않습니다. 현재가를 모르는 종목이 있으면 평가금(posEvalUsd)은 null이고 예수금은 그대로 내립니다.",
         "operationId" : "getPresentBalance",
         "parameters" : [ {
           "description" : "계좌 ID",

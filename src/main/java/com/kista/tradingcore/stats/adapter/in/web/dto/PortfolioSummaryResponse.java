@@ -2,6 +2,7 @@ package com.kista.tradingcore.stats.adapter.in.web.dto;
 
 import com.kista.tradingcore.broker.domain.model.PresentBalanceResult;
 import io.swagger.v3.oas.annotations.media.Schema;
+import org.jspecify.annotations.Nullable;
 
 import java.math.BigDecimal;
 
@@ -18,8 +19,8 @@ public record PortfolioSummaryResponse(
             BigDecimal deposit,     // USD 예수금 — 원화 예수금은 depositKrw로 따로 내린다
             @Schema(description = "KRW 예수금 (원화 그대로, 토스는 KRW 매수가능금액)")
             BigDecimal depositKrw,  // KRW 예수금 — 달러로 환산하지 않는다
-            @Schema(description = "USD 평가금 (종목별 현재가 × 보유 수량 합계)")
-            BigDecimal posEvalUsd   // USD 평가금
+            @Schema(description = "USD 평가금 (종목별 현재가 × 보유 수량 합계, 현재가를 모르는 종목이 있으면 null)")
+            @Nullable BigDecimal posEvalUsd   // USD 평가금 — 일부만 더한 값을 내리지 않는다
     ) {}
 
     public static PortfolioSummaryResponse from(PresentBalanceResult balance) {
