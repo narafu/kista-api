@@ -1,6 +1,7 @@
 package com.kista.api.benchmark.adapter.out.alpaca;
 
 import com.fasterxml.jackson.annotation.JsonProperty;
+import com.kista.shared.platform.alpaca.AlpacaProperties;
 import com.kista.shared.platform.time.DailyBarSettlement;
 import com.kista.shared.platform.time.TimeZones;
 import com.kista.api.benchmark.domain.model.IndexPrice;

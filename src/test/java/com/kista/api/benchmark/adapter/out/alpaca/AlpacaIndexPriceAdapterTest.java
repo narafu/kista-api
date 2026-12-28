@@ -1,5 +1,6 @@
 package com.kista.api.benchmark.adapter.out.alpaca;
 
+import com.kista.shared.platform.alpaca.AlpacaProperties;
 import com.kista.api.benchmark.domain.model.IndexPrice;
 import org.junit.jupiter.api.Test;
 import org.springframework.http.MediaType;
@@ -21,7 +22,7 @@ class AlpacaIndexPriceAdapterTest {
 
     private final RestClient.Builder builder = RestClient.builder();
     private final AlpacaProperties properties = new AlpacaProperties(
-            "test-key", "test-secret", "https://data.test");
+            null, "test-key", "test-secret", "https://data.test"); // baseUrl(거래 API)은 지수 종가 조회가 쓰지 않는다
 
     // 기본 시각: 2024-01-06 00:00Z(뉴욕 1-05 19:00) — 뉴욕 당일 봉이 이미 확정된 시점
     private AlpacaIndexPriceAdapter buildAdapter() {
