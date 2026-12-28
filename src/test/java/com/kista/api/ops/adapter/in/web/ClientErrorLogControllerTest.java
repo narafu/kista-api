@@ -1,5 +1,6 @@
 package com.kista.api.ops.adapter.in.web;
 
+import com.kista.api.notify.application.port.output.NotifyPort;
 import com.kista.shared.platform.security.InternalTokenAuthFilter;
 import com.kista.shared.platform.security.JwtAuthFilter;
 import com.kista.shared.platform.security.SecurityConfig;
@@ -38,6 +39,7 @@ class ClientErrorLogControllerTest {
 
     @Autowired MockMvc mockMvc;
     @MockitoBean AppErrorLogPort appErrorLogPort;
+    @MockitoBean NotifyPort notifyPort;
     @MockitoBean JwtDecoder jwtDecoder;
     @MockitoBean TokenBlacklistPort tokenBlacklistPort;
 

@@ -182,4 +182,18 @@ class PrivacyServiceTest {
         assertThat(sut.addOrder(baseId, command)).isSameAs(edited);
         verify(eventPublisher, never()).publishEvent(any(Object.class)); // 관리자 수정 경고는 알림을 보내지 않는다
     }
+
+    @Test
+    void executeFidaOrder_경고는_저장한_뒤에_알리고_저장이_실패하면_알리지_않는다() {
+        FidaOrderCommand req = new FidaOrderCommand(
+                LocalDate.of(2026, 6, 30), StrategyTicker.SOXL, new BigDecimal("500.00"),
+                BigDecimal.ZERO, new BigDecimal("25.50"), 4, List.of());
+        when(validationService.inspect(any(FidaOrderCommand.class)))
+                .thenReturn(report(new PrivacyTradeValidationReport.Issue(PrivacyTradeValidationReport.Severity.WARNING, "MISSING_SELL", "SELL 주문이 없습니다")));
+        when(privacyTradePort.saveBaseWithOrders(any())).thenThrow(new IllegalStateException("저장 실패"));
+
+        assertThatThrownBy(() -> sut.executeFidaOrder(req)).hasMessage("저장 실패");
+
+        verify(eventPublisher, never()).publishEvent(any(PrivacyAlertRaisedEvent.class));
+    }
 }

@@ -16,7 +16,10 @@ interface FcmDeviceTokenJpaRepository extends JpaRepository<FcmDeviceTokenEntity
     @Query("DELETE FROM FcmDeviceTokenEntity t WHERE t.token = :token")
     void deleteByToken(@Param("token") String token);
 
-    void deleteAllByUserId(UUID userId); // 탈퇴 cascade — 파생 삭제 쿼리(@Modifying 불필요)
+    // 탈퇴 cascade·전체 세션 폐기. 벌크 삭제 — 같은 행을 동시에 지워도 0건으로 끝난다
+    @Modifying
+    @Query("DELETE FROM FcmDeviceTokenEntity t WHERE t.userId = :userId")
+    void deleteAllByUserId(@Param("userId") UUID userId);
 
     // token 유니크 제약 위 네이티브 upsert — 동시 요청 race를 애플리케이션 레벨 조회-후-저장 없이 원천 차단
     @Modifying

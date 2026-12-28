@@ -9,7 +9,6 @@ import com.kista.tradingcore.matching.domain.model.AccountBalance;
 import com.kista.shared.kernel.OrderDirection;
 import com.kista.tradingcore.privacy.domain.model.PrivacyTradeBase;
 import com.kista.tradingcore.trading.domain.model.*;
-import com.kista.shared.kernel.NotificationType;
 import com.kista.tradingcore.trading.application.port.output.*;
 import com.kista.tradingcore.broker.domain.model.CancelInstruction;
 import com.kista.tradingcore.broker.domain.model.CancelOutcome;
@@ -76,13 +75,12 @@ class TradingReporter {
 
         cyclePositionPersistor.saveCyclePosition(today, postBalance, ctx, closingPrice, privacyBase);
 
-        // TRADING_ALERT 알림 활성 여부 확인(기본값 true) 후 리포트/SSE 알림 이벤트 발행 — 실제 발송은 TradingReportNotifier에 위임
+        // 리포트/SSE 알림 이벤트 발행 — 실제 발송은 TradingReportNotifier에 위임
         TradingReport report = buildReport(today, strategy.type(), strategy.ticker(), executions);
-        boolean reportEnabled = userProfile.isNotificationEnabled(NotificationType.TRADING_ALERT);
         List<TradeLegSummary> legs = executions.stream()
                 .map(e -> new TradeLegSummary(e.direction(), e.ticker(), e.quantity(), e.price(), e.amount()))
                 .toList();
-        eventPublisher.publishEvent(new TradingReportReadyEvent(userProfile.userId(), account.id(), strategy.id(), account.nickname(), report, legs, reportEnabled));
+        eventPublisher.publishEvent(new TradingReportReadyEvent(userProfile.userId(), account.id(), strategy.id(), account.nickname(), report, legs));
         log.info("[accountId={}] 매매 리포트 이벤트 발행 완료 (executions={}건)", account.id(), executions.size());
     }
 

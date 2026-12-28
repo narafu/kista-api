@@ -14,7 +14,7 @@ final class TradingUserProfiles {
     private TradingUserProfiles() {
     }
 
-    // ID → TradingUserProfile 재조회 (EPR 역직렬화 대응) — 탈퇴(soft-delete) 사용자는 채널 없는 프로필(텔레그램 미발송)로 조용히 건너뛴다
+    // ID → TradingUserProfile 재조회 — 탈퇴(soft-delete) 사용자는 채널 없는 프로필(텔레그램 미발송)로 조용히 건너뛴다
     static TradingUserProfile requireProfile(TradingUserProfilePort userProfilePort, UUID userId) {
         return userProfilePort.findByUserId(userId)
                 .orElseGet(() -> new TradingUserProfile(userId, Map.of(), null, null));

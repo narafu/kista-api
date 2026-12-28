@@ -205,7 +205,7 @@ class TradingPriceFetcherTest {
     }
 
     @Test
-    @DisplayName("fetchPrevCloses: 공용 시세 마지막 확정 종가, 실패해도 알림 없음 — readOnly 미리보기 트랜잭션 EPR insert 500 방지")
+    @DisplayName("fetchPrevCloses: 공용 시세 마지막 확정 종가, 실패해도 알림 없음 — 미리보기 단건 재조회가 사용자 응답으로 드러낸다")
     void fetchPrevCloses_failure_noEvent() {
         when(marketData.latestCloses(anyCollection())).thenThrow(new IllegalStateException("alpaca down"));
 

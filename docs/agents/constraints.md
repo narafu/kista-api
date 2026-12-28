@@ -30,7 +30,7 @@
 - 크로스모듈 컨트롤러는 `api.app`, 그 외 컨트롤러는 모듈 `adapter/in/web`
 - 공용 인프라는 `shared.platform`, 주문생성 커널은 `tradingcore.matching`(가드: `platform_must_not_depend_on_other_modules`·`matching_must_not_depend_on_other_modules`)
 - 같은 하위 패키지 이름을 모듈마다 다른 뜻으로 재사용하지 않는다
-- `@Configuration`=`config`, 저장 트리거 리스너=`adapter/in/event`, `@Scheduled`=`adapter/in/schedule`(`application/service` 금지). 예외: `StatsResultCache`(stats 요약·곡선 결과 캐시) 무효화 `@EventListener`(EPR 행을 남기지 않으려고), 스트림 컨슈머 복구 `@Scheduled`는 `adapter/in/redis`
+- `@Configuration`=`config`, 저장 트리거 리스너=`adapter/in/event`, `@Scheduled`=`adapter/in/schedule`(`application/service` 금지). 예외: `StatsResultCache`(stats 요약·곡선 결과 캐시) 무효화 `@EventListener`, 스트림 컨슈머 복구 `@Scheduled`는 `adapter/in/redis`
 - `@Aspect` 금지(가드: `no_aspects_in_codebase`). Entity·`*JpaRepository`는 애그리게이트 `*Store` 뒤 package-private(가드: `persistence_entities_must_be_package_private`·`persistence_jpa_repositories_must_be_package_private`). UUID PK는 v7(가드: `entity_ids_must_use_uuid_v7_generator`). `@ManyToOne`엔 `@JoinColumn(name=..., nullable=false)`
 - 모듈 간 참조가 얽히면 own-type 또는 이벤트(EPR). 프로세스 경계 wire 타입만 `shared.contract`(가드: `contract_must_*`). 값 타입 복제는 (a) 순환 불가피 (b) 외부 계약 분리일 때만, (b)는 file:line 증거 필수 → 허용 원장 `decisions.md` 5절
 
@@ -39,7 +39,7 @@
 - `detail`은 내부 정보 없는 한국어 문장, IAE/ISE 리터럴은 "~니다."로 끝(가드: `ExceptionMessageFormatTest`). `ErrorCode` 상수 이름 변경·삭제 금지(kista-ui 계약)
 
 ### 트랜잭션과 외부 호출
-- `@Transactional` 안에서 외부 HTTP 금지 → `publishEvent` + `@TransactionalEventListener(AFTER_COMMIT)`(이벤트 `application/event/`, 리스너 `adapter/out/`). 저장 트리거 이벤트는 리스너를 `adapter/in/event/`에. 발행 지점이 트랜잭션 밖이면 동기 `@EventListener`
+- `@Transactional` 안에서 외부 HTTP 금지 → `publishEvent`(이벤트 `application/event/`) + 커밋 뒤 리스너. 저장은 `adapter/in/event/`의 `@DurableEventListener`(재시도), 알림은 `adapter/out/`의 `@TransactionalEventListener(fallbackExecution = true)`(유실 허용, 가드: `EventListenerConventionTest`). 트랜잭션 밖 발행은 동기 `@EventListener`
 - 브로커·시세 실패는 `BrokerCallGuard`: 중단은 `wrap`(증권사 타입 예외는 그대로, 그 외는 502 `BROKER_CALL_FAILED`), 대체값 진행은 `tryGet`. 서비스의 raw `catch (RuntimeException)`은 이벤트 발행·분기가 있을 때만. 벤더 429·한도 코드는 어댑터에서 `BrokerRateLimitException`
 
 ### 영속성
