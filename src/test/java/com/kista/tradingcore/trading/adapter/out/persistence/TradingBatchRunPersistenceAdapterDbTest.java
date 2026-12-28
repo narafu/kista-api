@@ -38,7 +38,7 @@ class TradingBatchRunPersistenceAdapterDbTest extends DataJpaTestBase {
 
     @Test
     void recordPhase_upsertsLatestPhasePerJob() {
-        adapter.recordPhase(TradingBatchJob.CLOSE, DAY, TradingBatchPhase.PLANNED);
+        adapter.recordPhase(TradingBatchJob.CLOSE, DAY, TradingBatchPhase.STARTED);
         adapter.recordPhase(TradingBatchJob.CLOSE, DAY, TradingBatchPhase.PLACED);
         adapter.recordPhase(TradingBatchJob.OPEN, DAY, TradingBatchPhase.DONE);
 
@@ -49,7 +49,7 @@ class TradingBatchRunPersistenceAdapterDbTest extends DataJpaTestBase {
 
     @Test
     void recordPhase_updatedAtFollowsClock() {
-        adapter.recordPhase(TradingBatchJob.CLOSE, DAY, TradingBatchPhase.PLANNED);
+        adapter.recordPhase(TradingBatchJob.CLOSE, DAY, TradingBatchPhase.STARTED);
         adapter.recordPhase(TradingBatchJob.CLOSE, DAY, TradingBatchPhase.PLACED); // upsert 경로도 Clock 기준
 
         Timestamp updatedAt = jdbcTemplate.queryForObject(

@@ -2,6 +2,20 @@
 
 원장·시세는 workflow-ledger-price.md, 보정 주문·cap은 workflow-capper.md, 접수·취소·기록 테이블은 workflow-orders.md.
 
+## 단계와 판정표 (`TradingBatchStep`)
+
+예약 발화·매시 보정·기동 재개·수동 실행이 모두 같은 판정표를 쓴다. 세션이 없으면(휴장) Skip. 접수 단계는 이전 phase가 `PLACING`이면 이중 접수 확인 경고를 함께 낸다.
+
+| 단계(job) | 예약 시각 | 창 | 창 전 | 창 안 | 창 뒤 | 끝나면 |
+|---|---|---|---|---|---|---|
+| `OPEN_PLACE`(OPEN) | `openAt` | `openAt` ~ min(`closeAt`−30분, 거래일 04:30 KST) | Reserve | Run(DONE이면 Skip) | Missed `[개장 재개 누락]` | DONE |
+| `CLOSE_PLACE`(CLOSE) 자동 | `closeAt`−30분 | `closeAt`−31분 ~ `closeAt`−10분 | Reserve | Run(PLACED·DONE이면 Skip) | Missed `[재개 불가]` | PLACED |
+| `CLOSE_PLACE` 수동 | — | `closeAt`−90분 ~ `closeAt`−10분 | Missed `[마감 접수 불가]` | Run(PLACED면 거절, DONE은 다시 돈다) | 창 전과 같음 | PLACED |
+| `CLOSE_REPORT`(CLOSE) | `closeAt`+20분 | `closeAt`+20분 ~ 거래일 KST 자정 | Reserve | Run(DONE이면 Skip, PLACED가 아니면 `[마감 접수 미완료]` 알림과 함께) | Missed `[마감 리포트 누락]` | DONE(대상 전원 리포트 마커가 있을 때) |
+
+- 개장 수동 실행은 자동과 같은 창이고 phase를 보지 않는다(DONE 뒤에도 다시 돈다, 슬롯이 중복을 막는다).
+- 체크포인트 값: 마감 `STARTED → PLACING → PLACED → DONE`, 개장 `STARTED → PLACING → DONE`. 상수(30·31·10·90·20분, 04:30)는 `TradingBatchStep` 한 곳에만 둔다.
+
 ## 스케쥴러 실행 흐름
 - 매매 스케쥴러(`TradingBatchScheduler` — 개장·마감 접수와 리포트의 예약·재개·수동 실행을 한 클래스가 맡고, 무엇을 할지는 판정표 `TradingBatchStep`이 정한다)는 `kista-worker`에서 실행된다(시간표 → `scheduler-time-table.md`)
 - 스케쥴러 기동: 마감 접수는 cron이 아니라 거래일마다 **실제 마감 30분 전**(`us_market_sessions.close_at` − 30분, 정규장 DST 04:30·비DST 05:30, 조기 마감일 DST 01:30·비DST 02:30)에 `TaskScheduler`로 1회 예약 실행된다. 예약은 개장 예약(OPEN_PLACE)이 발화할 때 그 거래일분을, 재기동 시 `recover()`가 오늘·다음 거래일분을 등록한다(메모리 예약이라 재기동마다 재등록 — 재개는 캘린더 기동 적재 뒤에 실행(`@Order`)하고 거래일·단계별로 실패를 격리. 같은 거래일 중복 예약 무시, 휴장·DONE이면 생략, 예약 시각이 이미 지났으면 관리자 알림. 매시 05분 `reconcile`이 오늘·내일 예약 누락·마감 시각 변경을 보정하되 접수는 예약만 하고 실행하지 않는다(실패한 접수를 자동으로 다시 돌리지 않는다). 콜백은 1분 일찍 발화해도 접수 창으로 인정하고 기다리지 않고 바로 접수). 리포트는 같은 경로로 **실제 마감 20분 뒤**에 따로 예약된다(판정표 `TradingBatchStep` CLOSE_REPORT, 장 마감 알림·체결 리포트. 접수가 끝나지 않은 날도 돌아 증권사에 접수된 주문이 있는 전략만 리포트하고 `[마감 접수 미완료]` 관리자 알림을 보낸다. 결과 불명(SUBMITTING) 주문만 남은 전략이 있으면 DONE을 남기지 않아 정정 뒤 매시 재시도가 이어받는다). 콜백은 개장 배치와 `TradingBatchSerialExecutor`로 직렬화되고 락 획득 실패 시 접수가 끝나지 않았으면(PLACED·DONE이 아니면) 관리자 알림 → `StrategyPort.findAllActive()`로 ACTIVE 사이클 목록 조회. 여기에 **정지 전략 리포트 전용 대상**이 합류한다(`findNotActiveWithReportableOrders(거래일)` — PAUSED·활성 프로필·삭제 안 됨이고 당일(KST 거래일) 접수된 주문(`external_order_id` 보유, `UNKNOWN` leg 제외, 상태 무관)이 있는 전략, 두 목록 중복은 ACTIVE 우선). 정지 전략은 계획·접수 없이 리포트 단계에서 체결 리포트만 받는다(`TradingService.reportClose` — 마커가 있으면 건너뛴다). 활성 대상이 0건이거나 시작예정일·계산 결과로 전량 제외된 날도 정지 리포트가 있으면 접수 단계가 `PLACED`를 남겨 리포트 단계가 이어받는다(휴장일엔 정지 리포트 없음). 정지 전략의 리포트는 포지션 저장과 청산 시 사이클 종료(`markEnded`)만 기록하고 rotation·사이클 완료 알림·VR 롤오버는 하지 않는다(`CyclePositionPersistor` — 재개가 `reopenCycleIfEnded`로 새 사이클을 열고, VR 롤오버는 재개 후 따라잡는다. 이미 종료된 사이클의 전략은 `findNotActiveWithReportableOrders`가 제외한다)

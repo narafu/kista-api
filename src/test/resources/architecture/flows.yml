@@ -1709,7 +1709,6 @@ lifecycles:
       마감은 STARTED → PLACING → PLACED → DONE, 개장은 PLACED 없이 STARTED → PLACING → DONE이다.
     states:
       - {id: STARTED, label: 시작}
-      - {id: PLANNED, label: 주문 저장 완료, desc: 더는 쓰지 않는다(이전 이미지가 남긴 행)}
       - {id: PLACING, label: 접수 중, desc: 여기서 끊기면 이중 접수 확인 필요}
       - {id: PLACED, label: 접수 완료, desc: 리포트 대기}
       - {id: DONE, label: 종료, terminal: true}

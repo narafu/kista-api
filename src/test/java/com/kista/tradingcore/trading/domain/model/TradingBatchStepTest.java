@@ -18,7 +18,6 @@ import java.util.function.Consumer;
 import static com.kista.tradingcore.trading.domain.model.TradingBatchPhase.DONE;
 import static com.kista.tradingcore.trading.domain.model.TradingBatchPhase.PLACED;
 import static com.kista.tradingcore.trading.domain.model.TradingBatchPhase.PLACING;
-import static com.kista.tradingcore.trading.domain.model.TradingBatchPhase.PLANNED;
 import static com.kista.tradingcore.trading.domain.model.TradingBatchPhase.STARTED;
 import static com.kista.tradingcore.trading.domain.model.TradingBatchStep.Kind.CLOSE_PLACE;
 import static com.kista.tradingcore.trading.domain.model.TradingBatchStep.Kind.CLOSE_REPORT;
@@ -47,7 +46,7 @@ class TradingBatchStepTest {
         return List.of(
                 // 기동 재개
                 row("close_noRow_beforeCutoff_resumesFullBatch", CLOSE_PLACE, WED, dst(WED), null, kst(10, 7, 4, 40), AUTOMATIC, run(false)),
-                row("close_planned_afterCutoff_alertsOnly", CLOSE_PLACE, WED, dst(WED), PLANNED, kst(10, 7, 4, 55), AUTOMATIC, missed("[재개 불가]", false)),
+                row("close_started_afterCutoff_alertsOnly", CLOSE_PLACE, WED, dst(WED), STARTED, kst(10, 7, 4, 55), AUTOMATIC, missed("[재개 불가]", false)),
                 row("close_placing_beforeCutoff_warnsThenResumes", CLOSE_PLACE, WED, dst(WED), PLACING, kst(10, 7, 4, 40), AUTOMATIC, run(true)),
                 row("close_placed_anyTimeInWindow_resumesReport", CLOSE_REPORT, WED, dst(WED), PLACED, kst(10, 7, 10, 0), AUTOMATIC, run(false)),
                 row("close_placed_anyTimeInWindow_resumesReport(접수는 건너뜀)", CLOSE_PLACE, WED, dst(WED), PLACED, kst(10, 7, 10, 0), AUTOMATIC, skip()),
@@ -134,7 +133,7 @@ class TradingBatchStepTest {
                 row("경계: 리포트 시각 전(접수 완료)", CLOSE_REPORT, WED, dst(WED), PLACED, kst(10, 7, 4, 55), AUTOMATIC, reserve(kst(10, 7, 5, 20))),
                 row("경계: 마감 15분 뒤는 아직 리포트 전", CLOSE_REPORT, WED, dst(WED), PLACED, kst(10, 7, 5, 15), AUTOMATIC, reserve(kst(10, 7, 5, 20))),
                 row("경계: 리포트 시각 전(접수 전)", CLOSE_REPORT, WED, dst(WED), null, kst(10, 7, 0, 30), AUTOMATIC, reserve(kst(10, 7, 5, 20))),
-                row("경계: 접수가 끝나지 않은 날도 접수분은 리포트", CLOSE_REPORT, WED, dst(WED), PLANNED, kst(10, 7, 5, 30), AUTOMATIC, run(true)),
+                row("경계: 접수가 끝나지 않은 날도 접수분은 리포트", CLOSE_REPORT, WED, dst(WED), STARTED, kst(10, 7, 5, 30), AUTOMATIC, run(true)),
                 row("경계: 접수 도중 끊긴 날도 접수분은 리포트", CLOSE_REPORT, WED, dst(WED), PLACING, kst(10, 7, 5, 30), AUTOMATIC, run(true)),
                 row("경계: 마감 배치가 아예 돌지 않은 날도 리포트", CLOSE_REPORT, WED, dst(WED), null, kst(10, 7, 5, 30), AUTOMATIC, run(true)),
                 row("경계: 거래일 KST 자정 직전", CLOSE_REPORT, WED, dst(WED), PLACED, kst(10, 7, 23, 59), AUTOMATIC, run(false)),

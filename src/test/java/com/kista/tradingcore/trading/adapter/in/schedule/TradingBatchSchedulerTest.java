@@ -60,7 +60,6 @@ import static com.kista.tradingcore.support.TradingFixtures.aStrategyCycle;
 import static com.kista.tradingcore.trading.domain.model.TradingBatchPhase.DONE;
 import static com.kista.tradingcore.trading.domain.model.TradingBatchPhase.PLACED;
 import static com.kista.tradingcore.trading.domain.model.TradingBatchPhase.PLACING;
-import static com.kista.tradingcore.trading.domain.model.TradingBatchPhase.PLANNED;
 import static com.kista.tradingcore.trading.domain.model.TradingBatchPhase.STARTED;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
@@ -826,9 +825,9 @@ class TradingBatchSchedulerTest {
 
     @Test
     void recover_closeCutoffPassed_alertsAndReservesReport() {
-        recoverCloseAt(kst(TUE, 4, 55), PLANNED);
+        recoverCloseAt(kst(TUE, 4, 55), STARTED);
 
-        assertThat(alerts()).containsExactly("[재개 불가] trading-close 접수 마감 경과 (phase=PLANNED, 거래일 " + TUE + ") — 마감 매매 미접수, 수동 확인 필요");
+        assertThat(alerts()).containsExactly("[재개 불가] trading-close 접수 마감 경과 (phase=STARTED, 거래일 " + TUE + ") — 마감 매매 미접수, 수동 확인 필요");
         assertThat(bookedTimes()).contains(REPORT_AT); // 이미 접수된 주문의 체결은 원장에 반영한다
         verifyNoInteractions(useCase, locks);
     }
