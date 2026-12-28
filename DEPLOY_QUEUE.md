@@ -2,7 +2,7 @@
 
 **목적: 각 PC가 자기 PC에서 한 작업을 직접 배포하되, 서로 충돌하지 않게 한다.**
 
-- 마지막 갱신: 2026-12-28 (아이맥, #16-9 완료)
+- 마지막 갱신: 2026-12-28 (아이맥, 12-29 슬롯 3개 확정)
 - 운영(origin/main): 061e51087
 - 모든 PC가 함께 고치는 문서다. 자기 PC가 맡은 배포는 3절에 직접 추가하고 갱신한다.
 - 공개 저장소다. 계좌, 전략 ID, 보유 수량, 운영 조회 결과, 고치지 않은 결함의 자세한 내용은 적지 않는다.
@@ -101,12 +101,12 @@ ui 일정: kista-ui 저장소에서 같은 명령을 실행한다.
 | 16-5 | 12-28(월) 14:17 | 맥북 | 완료 | chore/integration-db-name (6046d6f93) | integration 태스크도 `-Dkista.test-db-name`으로 테스트 DB를 바꿀 수 있게 한다. 지정하지 않으면 전과 같이 kistadb_it를 쓴다. build.gradle.kts의 테스트 태스크 한 줄과 docs/agents/local-dev.md만 바뀌고 앱 코드, 매매 동작, 마이그레이션, 스펙 변경, 짝 ui가 없다. 따로 내지 않고 #16-2, #16-4와 한 번에 push한다(슬롯 deploy/1228-toss). #16-2가 밀리면 다음 맥북 배포에 싣는다. 고유 커밋 6046d6f93. |
 | 16-8 | 12-28(월) 14:17 | 맥북 | 완료 | docs/remove-withdrawn-cleanup-plan (e1981ec6f) | 끝난 정리 절차 문서 하나(docs/superpowers/plans/2026-12-23-withdrawn-user-data-cleanup.md)를 지운다. 코드는 바뀌지 않는다. 따로 내지 않고 #16-2, #16-4, #16-5와 한 번에 push한다(슬롯 deploy/1228-toss). #16-2가 밀리면 다음 맥북 배포에 싣는다. 고유 커밋 e1981ec6f. |
 | 16-9 | 12-28(월) 15:17 | 아이맥 | 완료 | duet/fix/meritz-estimated-deposit (0822a00d7) | 계좌 상세 "증권사 기준" 예수금을 메리츠는 외화추정예수금 기준으로 보여 준다. 조회 화면에만 쓰는 값이라 주문 계산, 원장, 통계가 바뀌지 않고 마이그레이션, 스펙 변경, 짝 ui가 없다. #16-2 묶음이 정상으로 끝난 뒤 그 main 위에 만들어 단독으로 낸다. 15:35까지 시작하지 못하면 미루고 날짜를 다시 정한다. 고유 커밋 0822a00d7 하나. 슬롯 deploy/1228-deposit. |
-| 7-1 | 12-29(화) 08:47 | 아이맥 | 예정 | fix/notify-delivery (c3c1b5ca2) | 03 첫 미국 세션(12-28 밤)은 기존 알림 방식으로 관찰한다. #9, #10과 충돌하므로 그 앞에 넣는다. #8-0과 한 번에 push한다(슬롯 deploy/1229-notify). |
+| 7-1 | 12-29(화) 08:47 | 아이맥 | 예정 | fix/notify-delivery (c3c1b5ca2) | 03 첫 미국 세션(12-28 밤)은 기존 알림 방식으로 관찰한다. #9, #10과 충돌하므로 그 앞에 넣는다. #8-0과 한 번에 push한다(슬롯 deploy/1229-notify, 1a5023627). |
 | 8-0 | 12-29(화) 08:47 | 아이맥 | 예정 | feat/notification-groups의 5f2f5b232 (설계 문서 6feb185c6 포함) | #7-1 위에 쌓여 있어 같은 push에 넣는다. 짝 ui(ui #6)가 있다. |
 | 7-2 | 12-29(화) 08:47 | 아이맥 | 예정 | duet/fix/revoke-clears-push (5eb425d7a) | #5-2와 #18을 품고 있고 #7-1의 재시도가 필요하다. #7-1, #8-0과 한 번에 push한다(슬롯 deploy/1229-notify). 스펙 변경과 짝 ui가 없다. |
 | 7-3 | 12-29(화) 08:47 | 아이맥 | 예정 | fix/client-error-limit-alert (2a9cd54d2) | 화면 오류 리포트가 하루 한도에 도달하면 관리자에게 한 번 알린다. #7-1, #8-0, #7-2와 한 번에 push한다(슬롯 deploy/1229-notify). 매매 동작, 마이그레이션, 스펙 변경, 짝 ui가 없다. 고유 커밋 하나. |
-| 7 | 12-29(화) 10:17 | 아이맥 | 예정 | duet/fix/calendar-manual-open-vr-start의 e890c2b72, 704d89dbc | 03의 VrKind가 필요하다. 살아 있는 VR 주문이 전후로 같을 때만 낸다. 짝 ui(ui #3)가 있다. |
-| 8-1 | 12-29(화) 14:17 | 아이맥 | 예정 | duet/fix/market-data-checks (7bb0497ac), duet/fix/meritz-price-per-ticker의 296452042만 | 03 첫 세션을 확인한 뒤 낸다. duet/fix/price-missing-skip, duet/fix/price-fetch-retry, duet/fix/unreported-day-guard를 포함한다. #9, #11, #12, #13이 품고 있고 #15의 전제다. 슬롯 deploy/1229-price. |
+| 7 | 12-29(화) 10:17 | 아이맥 | 예정 | duet/fix/calendar-manual-open-vr-start의 e890c2b72, 704d89dbc | 03의 VrKind가 필요하다. 살아 있는 VR 주문이 전후로 같을 때만 낸다. 짝 ui(ui #3)가 있다. 슬롯 deploy/1229-vrstart (df76680cb). |
+| 8-1 | 12-29(화) 14:17 | 아이맥 | 예정 | duet/fix/market-data-checks (7bb0497ac), duet/fix/meritz-price-per-ticker의 296452042만 | 03 첫 세션을 확인한 뒤 낸다. duet/fix/price-missing-skip, duet/fix/price-fetch-retry, duet/fix/unreported-day-guard를 포함한다. #9, #11, #12, #13이 품고 있고 #15의 전제다. 슬롯 deploy/1229-price (0e9c178d7). 시세 실패·리포트 미반영 알림 문구 보완 2건(c5a44cdaf, 0e9c178d7)을 함께 담았다. |
 | 9 | 12-30(수) 10:17 | 아이맥 | 예정 | fix/infinite-recap-correction-only (484444825) | 매매 수정 통합본이다. #8-1 첫 세션을 확인한 뒤 낸다. **#11, #12, #13이 이 브랜치의 커밋 대부분(a03a6e37f까지)을 품으므로 이것이 밀리면 셋도 밀린다.** 짝 ui(ui #7의 eb749cfa)가 있다. |
 | 8-2 | 12-30(수) 14:17 | 아이맥 | 예정 | duet/fix/fear-greed-live-input (2cb001117) | 03을 품고 있고 #12가 이것을 품고 있다. #11과 한 번에 push한다(슬롯 deploy/1230-fgvr). |
 | 11 | 12-30(수) 14:17 | 아이맥 | 예정 | refactor/vr-build-orders-two-rules (a67360aef) | #3, #8-1과 #9의 커밋 대부분을 품어 #9 뒤에 낸다. 주문 결과가 바뀌지 않는 정리다. |
