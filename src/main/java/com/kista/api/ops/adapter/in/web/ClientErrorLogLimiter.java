@@ -23,13 +23,21 @@ class ClientErrorLogLimiter {
     private int minuteCount;                          // 이번 분 저장 건수
     private int dayCount;                             // 오늘 저장 건수
     private boolean warned;                           // 이번 분에 경고를 남겼는지
+    private boolean dayLimitReported;                 // 오늘 하루 한도 도달을 알렸는지
 
-    // 저장해도 되면 true. 한도를 넘으면 분당 한 번만 경고를 남긴다
-    synchronized boolean tryAcquire() {
+    enum Decision {
+        SAVE,              // 저장한다
+        DROP,              // 한도를 넘어 버린다
+        DROP_AND_ALERT     // 하루 한도 때문에 처음 버린다 — 자정까지 저장이 멈추므로 관리자에게 알린다
+    }
+
+    // 저장 여부 판정. 한도를 넘으면 분당 한 번만 경고를 남긴다
+    synchronized Decision tryAcquire() {
         LocalDateTime now = LocalDateTime.now(clock).truncatedTo(ChronoUnit.MINUTES);
         if (!now.equals(minute)) {
             if (!now.toLocalDate().equals(minute.toLocalDate())) {
                 dayCount = 0;
+                dayLimitReported = false;
             }
             minute = now;
             minuteCount = 0;
@@ -38,12 +46,17 @@ class ClientErrorLogLimiter {
         if (minuteCount < MAX_PER_MINUTE && dayCount < MAX_PER_DAY) {
             minuteCount++;
             dayCount++;
-            return true;
+            return Decision.SAVE;
         }
         if (!warned) {
             warned = true;
             log.warn("[client-errors] 저장 한도를 넘어 리포트를 버립니다: 이번 분 {}건, 오늘 {}건 저장됨", minuteCount, dayCount);
         }
-        return false;
+        // 분당 한도는 1분 뒤 풀리므로 알리지 않는다
+        if (dayCount >= MAX_PER_DAY && !dayLimitReported) {
+            dayLimitReported = true;
+            return Decision.DROP_AND_ALERT;
+        }
+        return Decision.DROP;
     }
 }
