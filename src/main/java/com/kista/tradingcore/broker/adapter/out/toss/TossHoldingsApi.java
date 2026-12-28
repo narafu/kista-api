@@ -74,7 +74,6 @@ class TossHoldingsApi implements PortfolioPort, MarginPort, SellableQuantityPort
                         int quantity = TossResponseParser.parseIntOrZero(h.quantity());
                         if (quantity <= 0) return Stream.empty();
                         BigDecimal price = h.lastPrice() == null || h.lastPrice().isBlank() ? null : new BigDecimal(h.lastPrice().trim());
-                        if (price == null) log.warn("[accountId={}] {} 보유 현황 현재가 없음 — 평가금을 비웁니다", account.id(), tickerOpt.get());
                         return Stream.of(new PresentBalanceResult.Item(tickerOpt.get(), quantity, price));
                     })
                     .toList();

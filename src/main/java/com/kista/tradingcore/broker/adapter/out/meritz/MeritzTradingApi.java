@@ -14,7 +14,6 @@ import com.kista.tradingcore.broker.domain.model.Execution;
 import com.kista.tradingcore.broker.domain.model.PresentBalanceResult;
 import com.kista.tradingcore.broker.domain.model.SellableQuantity;
 import lombok.RequiredArgsConstructor;
-import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Component;
 import org.springframework.util.LinkedMultiValueMap;
 import org.springframework.util.MultiValueMap;
@@ -30,7 +29,6 @@ import java.util.Map;
 import java.util.Objects;
 
 // 메리츠 해외주식 계좌 조회 — 잔고·주문가능금액·증거금·판매가능수량·보유현황·체결 내역
-@Slf4j
 @Component
 @RequiredArgsConstructor
 class MeritzTradingApi implements PortfolioPort, MarginPort, SellableQuantityPort, ExecutionPort {
@@ -111,7 +109,6 @@ class MeritzTradingApi implements PortfolioPort, MarginPort, SellableQuantityPor
             if (wholeOf(qty) == 0) return; // 전략 종목 밖·1주 미만은 제외
             BigDecimal price = rows.stream()
                     .map(h -> MeritzResponse.decimal(h.currentPrice())).filter(Objects::nonNull).findFirst().orElse(null);
-            if (price == null) log.warn("[accountId={}] {} 보유 현황 현재가 없음 — 평가금을 비웁니다", account.id(), ticker);
             items.add(new PresentBalanceResult.Item(ticker, wholeOf(qty), price));
         });
         // 예수금 — USD는 외화잔고의 추정예수금, KRW는 주문가능금액 응답 KRW 행의 기준 예수금(원화 그대로)

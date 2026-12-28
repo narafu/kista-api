@@ -4,6 +4,7 @@ import com.kista.tradingcore.broker.application.port.output.*;
 import com.kista.tradingcore.broker.domain.model.*;
 import com.kista.shared.kernel.Broker;
 import com.kista.shared.kernel.StrategyTicker;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.context.annotation.Primary;
 import org.springframework.stereotype.Component;
 
@@ -18,6 +19,7 @@ import java.util.stream.Collectors;
 // 공통 6개 Port 라우터 — account.broker()로 증권사별 BrokerCapabilities 묶음을 골라 위임
 // @Primary라 소비처는 Port 인터페이스만 주입한다 (벤더 API도 같은 Port를 구현하지만 라우터가 우선)
 // 묶음은 각 벤더 Config의 @Bean BrokerCapabilities — 증권사 추가 = API 클래스 + 묶음 빈 하나
+@Slf4j
 @Primary
 @Component
 class BrokerRouter implements PortfolioPort, MarginPort, SellableQuantityPort,
@@ -41,7 +43,12 @@ class BrokerRouter implements PortfolioPort, MarginPort, SellableQuantityPort,
 
     @Override
     public PresentBalanceResult getPresentBalance(BrokerAccountRef account) {
-        return of(account).portfolio().getPresentBalance(account);
+        PresentBalanceResult balance = of(account).portfolio().getPresentBalance(account);
+        // 현재가 누락은 증권사와 무관하게 여기서 한 번만 남긴다
+        if (!balance.tickersWithoutPrice().isEmpty()) {
+            log.warn("[accountId={}] {} {} 보유 현황 현재가 없음 — 평가금을 비웁니다", account.id(), account.broker(), balance.tickersWithoutPrice());
+        }
+        return balance;
     }
 
     @Override

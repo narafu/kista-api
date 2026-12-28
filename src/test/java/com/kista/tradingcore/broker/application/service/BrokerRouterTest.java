@@ -3,11 +3,15 @@ package com.kista.tradingcore.broker.application.service;
 import com.kista.tradingcore.broker.application.port.output.*;
 import com.kista.tradingcore.broker.domain.model.OrderInstruction;
 import com.kista.tradingcore.broker.domain.model.BrokerAccountRef;
+import com.kista.tradingcore.broker.domain.model.PresentBalanceResult;
 import com.kista.shared.kernel.Broker;
 import com.kista.shared.kernel.StrategyTicker;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
+import org.springframework.boot.test.system.CapturedOutput;
+import org.springframework.boot.test.system.OutputCaptureExtension;
 
 import java.math.BigDecimal;
 import java.util.List;
@@ -28,13 +32,15 @@ class BrokerRouterTest {
     BrokerPricePort tossPrice = mock(BrokerPricePort.class);
     BrokerOrderCorrectionPort meritzOrders = mock(BrokerOrderCorrectionPort.class);
     BrokerOrderCorrectionPort tossOrders = mock(BrokerOrderCorrectionPort.class);
+    PortfolioPort tossPortfolio = mock(PortfolioPort.class);
     BrokerRouter router;
 
     @BeforeEach
     void setUp() {
         router = new BrokerRouter(List.of(
                 capabilities(Broker.MERITZ, meritzOrders, meritzPrice),
-                capabilities(Broker.TOSS, tossOrders, tossPrice)));
+                new BrokerCapabilities(Broker.TOSS, tossPortfolio, mock(MarginPort.class),
+                        mock(SellableQuantityPort.class), tossOrders, mock(ExecutionPort.class), tossPrice)));
     }
 
     // 라우팅만 검증 — 나머지 포트는 빈 mock
@@ -54,6 +60,21 @@ class BrokerRouterTest {
 
         assertThat(router.currentPrices(meritzRef, tickers)).containsEntry(StrategyTicker.SOXL, new BigDecimal("9"));
         assertThat(router.currentPrices(tossRef, tickers)).containsEntry(StrategyTicker.SOXL, new BigDecimal("20"));
+    }
+
+    @Test
+    @ExtendWith(OutputCaptureExtension.class)
+    @DisplayName("getPresentBalance: 현재가 없는 종목을 계좌와 함께 한 번 경고하고 결과는 그대로 돌려준다")
+    void presentBalanceWarnsMissingPrice(CapturedOutput output) {
+        BrokerAccountRef tossRef = ref(Broker.TOSS);
+        PresentBalanceResult balance = new PresentBalanceResult(List.of(
+                new PresentBalanceResult.Item(StrategyTicker.SOXL, 3, new BigDecimal("10")),
+                new PresentBalanceResult.Item(StrategyTicker.TQQQ, 2, null)), BigDecimal.ZERO, BigDecimal.ZERO);
+        when(tossPortfolio.getPresentBalance(tossRef)).thenReturn(balance);
+
+        assertThat(router.getPresentBalance(tossRef)).isSameAs(balance);
+
+        assertThat(output).containsOnlyOnce("[accountId=" + tossRef.id() + "] TOSS [TQQQ] 보유 현황 현재가 없음");
     }
 
     @Test
