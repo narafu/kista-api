@@ -68,6 +68,7 @@ public record PortfolioSummaryResponse(
                         item.evalAmountUsd(), item.profitLossUsd(), item.profitRate(), item.exchangeCode()
                 ))
                 .toList();
+        // USD 평가금 = 포지션 USD 평가액 합계
         BigDecimal posEvalUsd = balance.items().stream()
                 .map(Item::evalAmountUsd).reduce(ZERO, BigDecimal::add);
         // USD 평가손익 = 포지션 USD 손익 합계
