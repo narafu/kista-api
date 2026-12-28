@@ -16,10 +16,12 @@ import com.kista.tradingcore.trading.domain.model.BatchContext;
 import com.kista.tradingcore.trading.domain.model.TradingAccount;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.jspecify.annotations.Nullable;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Component;
 
 import java.math.BigDecimal;
+import java.time.Duration;
 import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.Collection;
@@ -38,6 +40,11 @@ import java.util.stream.Collectors;
 @RequiredArgsConstructor
 @Slf4j
 class TradingPriceFetcher {
+
+    static final Duration RETRY_DELAY = Duration.ofSeconds(1); // 현재가 재조회 전 대기 — 일시 장애가 풀릴 시간(배치 접수 창은 분 단위라 영향 없음)
+
+    private static final int FAILURE_CAUSE_MAX = 200;        // 알림에 넣는 실패 원인 최대 길이(응답 본문이 길게 붙는 경우)
+    private static final int PREV_SESSION_LOOKBACK_DAYS = 10; // 직전 세션을 찾는 달력일 범위(연휴 포함)
 
     private final BrokerPricePort brokerPricePort; // 계좌 증권사 현재가(currentPrices) — 관리자 시세를 거치지 않는다
     private final MarketDataClient marketData; // 전일종가·확정종가 공용 시세
@@ -89,7 +96,7 @@ class TradingPriceFetcher {
 
         // 현재가·전일종가 실패를 한 메시지로 통지 — 해당 없는 부분은 생략
         List<String> parts = new ArrayList<>();
-        currentFailureMessage(currents).ifPresent(parts::add);
+        currentFailureMessage(currents, "현재가 조회 실패").ifPresent(parts::add);
         if (!prevFailed.isEmpty()) parts.add(names(prevFailed) + " 전일종가 조회 실패(현재가로 대체)");
         publishAlert(parts);
 
@@ -105,7 +112,8 @@ class TradingPriceFetcher {
     // 증권사 접수 직전 계좌별 현재가 재조회 — prevClose는 필요 없다(cap 판단은 현재가만 사용)
     Map<PriceKey, BigDecimal> reloadPlacementPrices(List<TradingCandidatePlanner.CycleState> states) throws InterruptedException {
         List<AccountPrices> currents = fetchPerAccount(states.stream().map(TradingCandidatePlanner.CycleState::ctx).toList());
-        currentFailureMessage(currents).ifPresent(message -> publishAlert(List.of(message)));
+        // 시작 조회와 다른 문구 — 같은 장애가 같은 문장으로 두 번 오지 않게, 이 실패는 배치 시작가로 접수된다는 것을 밝힌다
+        currentFailureMessage(currents, "접수 직전 현재가 재조회 실패(배치 시작가로 접수)").ifPresent(message -> publishAlert(List.of(message)));
         Map<PriceKey, BigDecimal> prices = new HashMap<>();
         currents.forEach(account -> account.prices().forEach((ticker, price) ->
                 prices.put(new PriceKey(account.accountId(), ticker), price)));
@@ -119,29 +127,58 @@ class TradingPriceFetcher {
         return BrokerCallGuard.tryGet("전일종가 조회", () -> marketData.latestCloses(tickers)).orElse(Map.of());
     }
 
+    // 정규장 확정 종가 조회 결과 — 봉이 없는 종목은 키가 없다. failure: 조회 자체가 실패한 원인(봉이 없을 뿐이면 null)
+    record ClosingPrices(Map<StrategyTicker, BigDecimal> closes, @Nullable String failure) {}
+
     // 정규장 확정 종가 (마감 리포트 전용) — 그 세션의 확정 일봉 종가. 봉이 없는 종목은 키가 없다(현재가로 대체하지 않는다)
-    // 알림 없음 — 누락 처리·알림은 호출부(마감 리포트)가 정한다
-    Map<StrategyTicker, BigDecimal> fetchClosingPrices(List<StrategyTicker> tickers, LocalDate kstTradeDate) {
+    // 알림 없음 — 누락 처리·알림은 호출부(마감 리포트)가 정한다. 실패 원인은 돌려줘 호출부 알림이 "종가 없음"과 "조회 실패"를 가르게 한다
+    ClosingPrices fetchClosingPrices(List<StrategyTicker> tickers, LocalDate kstTradeDate) {
         LocalDate usSessionDate = marketCalendarPort.usSessionDateOf(kstTradeDate);
-        Map<StrategyTicker, BrokerCandle> bars = BrokerCallGuard.tryGet("확정종가 조회",
-                () -> marketData.confirmedBars(tickers, usSessionDate)).orElse(Map.of());
+        Map<StrategyTicker, BrokerCandle> bars;
+        try {
+            bars = marketData.confirmedBars(tickers, usSessionDate);
+        } catch (RuntimeException e) {
+            log.warn("[확정종가 조회] 세션 {} 실패: {}", usSessionDate, e.toString());
+            return new ClosingPrices(Map.of(), failureCause(e));
+        }
         Map<StrategyTicker, BigDecimal> closes = new HashMap<>();
-        bars.forEach((ticker, bar) -> {
-            if (bar != null && bar.close() != null) closes.put(ticker, bar.close());
-        });
-        return closes;
+        if (bars != null) {
+            bars.forEach((ticker, bar) -> {
+                if (bar != null && bar.close() != null) closes.put(ticker, bar.close());
+            });
+        }
+        return new ClosingPrices(closes, null);
     }
 
-    // 전일종가 1회 일괄 조회 — 예외면 전 종목 실패로 보고 빈 맵(호출부가 현재가로 대체·알림)
+    // 알림용 원인 한 줄 — 감싼 예외면 원인 메시지까지(예: "시세 조회에 실패했습니다. (403 Forbidden)")
+    private static String failureCause(RuntimeException e) {
+        String message = e.getMessage() != null ? e.getMessage() : e.getClass().getSimpleName();
+        Throwable cause = e.getCause();
+        String text = cause != null && cause.getMessage() != null ? message + " (" + cause.getMessage() + ")" : message;
+        return text.length() > FAILURE_CAUSE_MAX ? text.substring(0, FAILURE_CAUSE_MAX) + "…" : text;
+    }
+
+    // 전일종가 1회 일괄 조회 — 달력의 직전 세션 봉만 쓴다(그 봉이 없으면 키가 없어 호출부가 현재가로 대체·알림).
+    // 달력에서 직전 세션을 못 찾을 때(연도 미적재 등)만 세션 전 마지막 봉으로 물러선다. 예외면 전 종목 실패로 보고 빈 맵
     private Map<StrategyTicker, BigDecimal> fetchPrevClosesBefore(List<StrategyTicker> tickers, LocalDate kstTradeDate) {
         if (tickers.isEmpty()) return Map.of();
         LocalDate usSessionDate = marketCalendarPort.usSessionDateOf(kstTradeDate);
-        try {
-            return marketData.closesBefore(tickers, usSessionDate);
-        } catch (RuntimeException e) {
-            log.warn("전일종가 조회 실패(세션 {}): {}", usSessionDate, e.getMessage());
-            return Map.of();
+        Optional<LocalDate> prevSession = previousUsSession(usSessionDate);
+        if (prevSession.isEmpty()) {
+            log.warn("직전 세션을 달력에서 찾지 못함(세션 {}) — 세션 전 마지막 봉을 전일종가로 쓴다", usSessionDate);
         }
+        return BrokerCallGuard.tryGet("전일종가 조회", () -> prevSession
+                .map(day -> marketData.closesOn(tickers, day))
+                .orElseGet(() -> marketData.closesBefore(tickers, usSessionDate))).orElse(Map.of());
+    }
+
+    // usSessionDate 직전 개장 세션 — PREV_SESSION_LOOKBACK_DAYS 안에 없으면 empty
+    private Optional<LocalDate> previousUsSession(LocalDate usSessionDate) {
+        for (int back = 1; back <= PREV_SESSION_LOOKBACK_DAYS; back++) {
+            LocalDate day = usSessionDate.minusDays(back);
+            if (marketCalendarPort.isUsSessionOpen(day)) return Optional.of(day);
+        }
+        return Optional.empty();
     }
 
     // 계좌별로 그 계좌 전략의 종목만 모아 조회 — 같은 종목이라도 계좌마다 따로, 계좌 사이는 병렬
@@ -159,9 +196,22 @@ class TradingPriceFetcher {
         return parallelRunner.runAll(tasks);
     }
 
-    // 한 계좌 currentPrices 1회 — 예외면 그 계좌 종목 전부 실패, null 값도 실패. 다른 출처로 대체하지 않는다
-    private AccountPrices fetchAccount(UUID accountId, BrokerAccountRef ref, List<StrategyTicker> tickers) {
+    // 한 계좌 현재가 — 빠진 종목만 RETRY_DELAY 뒤 같은 증권사에 한 번 더 묻는다(연결 끊김·타임아웃·5xx 같은 일시 장애 흡수).
+    // 그래도 없으면 그 종목은 실패다. 다른 출처로 대체하지 않는다(decisions.md "공용 시세는 Alpaca, 주문 경로의 현재가는 계좌 증권사")
+    private AccountPrices fetchAccount(UUID accountId, BrokerAccountRef ref, List<StrategyTicker> tickers) throws InterruptedException {
         Map<StrategyTicker, BigDecimal> prices = new HashMap<>();
+        fetchInto(prices, accountId, ref, tickers);
+        List<StrategyTicker> missing = tickers.stream().filter(t -> !prices.containsKey(t)).toList();
+        if (!missing.isEmpty()) {
+            Thread.sleep(RETRY_DELAY);
+            log.info("[accountId={}] 현재가 재조회: {}", accountId, names(missing));
+            fetchInto(prices, accountId, ref, missing);
+        }
+        return new AccountPrices(accountId, tickers, prices);
+    }
+
+    // currentPrices 1회 — 예외면 요청 종목 전부 실패, null 값도 실패
+    private void fetchInto(Map<StrategyTicker, BigDecimal> prices, UUID accountId, BrokerAccountRef ref, List<StrategyTicker> tickers) {
         try {
             Map<StrategyTicker, BigDecimal> fetched = brokerPricePort.currentPrices(ref, tickers);
             if (fetched != null) {
@@ -173,11 +223,10 @@ class TradingPriceFetcher {
         } catch (RuntimeException e) {
             log.warn("[accountId={}] 현재가 조회 실패: {}", accountId, e.getMessage());
         }
-        return new AccountPrices(accountId, tickers, prices);
     }
 
-    // 현재가 실패 문구 — "현재가 조회 실패: 계좌 N개 [SOXL, TQQQ]", 실패 없으면 empty
-    private static Optional<String> currentFailureMessage(Collection<AccountPrices> currents) {
+    // 현재가 실패 문구 — "<label>: 계좌 N개 [SOXL, TQQQ]", 실패 없으면 empty
+    private static Optional<String> currentFailureMessage(Collection<AccountPrices> currents, String label) {
         Set<StrategyTicker> failedTickers = new LinkedHashSet<>();
         int failedAccounts = 0;
         for (AccountPrices account : currents) {
@@ -186,8 +235,10 @@ class TradingPriceFetcher {
             failedAccounts++;
             failedTickers.addAll(failed);
         }
-        return failedAccounts == 0 ? Optional.empty()
-                : Optional.of("현재가 조회 실패: 계좌 " + failedAccounts + "개 " + names(failedTickers));
+        if (failedAccounts == 0) return Optional.empty();
+        String message = label + ": 계좌 " + failedAccounts + "개 " + names(failedTickers);
+        // 모든 계좌가 실패한 날은 가격이 필요한 전략이 하나도 주문하지 않는다 — 배치는 정상 완료로 끝나므로 알림에서 드러낸다
+        return Optional.of(failedAccounts == currents.size() ? message + " — 재조회 후에도 모든 계좌 실패" : message);
     }
 
     // 문구가 있으면 TradingErrorEvent 1건으로 묶어 발행 — 종목·계좌 수만큼 알림이 반복되는 것 방지

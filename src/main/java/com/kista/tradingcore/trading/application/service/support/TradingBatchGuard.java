@@ -34,6 +34,16 @@ public class TradingBatchGuard {
         }
     }
 
+    // 사용자에게 계좌·종목을 붙인 고정 문구 1건 — 단계 실패가 아니라 배치가 일부러 건너뛴 경우(관리자 알림은 호출부가 따로 묶어 보낸다)
+    public void notifyUser(BatchContext ctx, String message) {
+        try {
+            eventPublisher.publishEvent(new TradingErrorEvent(ctx.userProfile().userId(),
+                    "[%s %s] %s".formatted(ctx.account().nickname(), ctx.strategy().ticker(), message)));
+        } catch (Exception notifyEx) {
+            log.warn("[strategyId={}] 사용자 알림 실패: {}", ctx.strategy().id(), notifyEx.getMessage());
+        }
+    }
+
     // 관리자에겐 원문, 사용자에겐 고정 문구 — 원문엔 증권사 응답 바디·요청 URL 등 내부 정보가 실린다
     void notifyErrorSafely(String phase, BatchContext ctx, Exception e) {
         try {
