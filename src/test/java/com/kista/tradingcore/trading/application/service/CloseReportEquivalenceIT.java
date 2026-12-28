@@ -159,6 +159,7 @@ class CloseReportEquivalenceIT {
 
         // 시세: 전일 종가·확정 종가 — (b)는 missingCloseCalls만큼 확정 봉을 비운다
         when(marketData.closesBefore(anyCollection(), any())).thenAnswer(inv -> priceMap(inv.getArgument(0), PREV_CLOSE));
+        when(marketData.closesOn(anyCollection(), any())).thenAnswer(inv -> priceMap(inv.getArgument(0), PREV_CLOSE));
         when(marketData.latestCloses(anyCollection())).thenAnswer(inv -> priceMap(inv.getArgument(0), PREV_CLOSE));
         when(marketData.requireConfirmedClose(any(), any())).thenReturn(CLOSE);
         // DCA 규칙 지표용 일봉 — 직전 US 세션(오늘 - 2일)으로 끝나는 연속 봉

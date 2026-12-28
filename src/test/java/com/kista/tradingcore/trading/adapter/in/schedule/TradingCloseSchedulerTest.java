@@ -564,6 +564,23 @@ class TradingCloseSchedulerTest {
         verify(schedulerLockService, never()).takeOver(any(), any(), any());
     }
 
+    // 보류 리포트가 그 거래일 KST 자정을 넘기면(창 밖, PLACED 그대로) 매시 보류 알림이 멈춘다 — 미반영 사실을 1회 알린다
+    @Test
+    void reconcile_afterCutoffWithDeferredReport_alertsOnce() {
+        Instant afterMidnight = DATE.plusDays(1).atTime(0, 5).atZone(TimeZones.KST).toInstant();
+        reconcileAt(afterMidnight, TradingBatchPhase.PLACED);
+        scheduler.reconcile(); // 다음 매시 보정 — 같은 거래일은 다시 알리지 않는다
+
+        verify(errorReportPort, times(1)).reportError(argThat(e -> e.getMessage().contains("[마감 리포트 미반영] " + DATE)));
+    }
+
+    @Test
+    void reconcile_afterCutoffWithReportDone_doesNotAlert() {
+        reconcileAt(DATE.plusDays(1).atTime(0, 5).atZone(TimeZones.KST).toInstant(), TradingBatchPhase.DONE);
+
+        verify(errorReportPort, never()).reportError(argThat(e -> e.getMessage().contains("[마감 리포트 미반영]")));
+    }
+
     @Test
     void reconcile_deferredReportPending_doesNotScheduleTwice() {
         reconcileAt(RETRY_FROM, TradingBatchPhase.PLACED);
