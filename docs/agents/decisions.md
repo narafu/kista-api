@@ -394,6 +394,7 @@ DB 제약 위반은 미매핑 500 + 오류 보고로 둔다. 이유: 예상한 �
 - `StrategyRefLite`(broker): `MockSimulationDataPort` 확장용 초경량 뷰.
 - `StrategyCreationRequest`(trading.domain.creation, 원시값 5개): 리졸버 4종이 19필드 `RegisterStrategyCommand` 대신 필요한 필드만 받는다.
 - `FidaPlannedOrder`(privacy, 4필드): `Order`(15필드) 대신 FIDA 송수신 필드만 둔다.
+- `InvestmentPoint`(api.benchmark, 날짜·지수): trading-core `InvestmentPoint`에서 구간 수익률을 뺀 것. 변환은 `InvestmentSeries.from()`.
 - `StrategyRef`(api.benchmark, id/type/ticker): `InvestmentSeries.selectedStrategy`와 `BenchmarkComparison.strategy`가 공유한다.
 - `NotificationRecipient`(api.notify, User 6필드): notify가 User를 모르게 한다. 변환은 `NotificationRecipients.from(User)`.
 - `TradingAccount`(trading, Account 4필드): 변환 `from(Account)`. 가드 `trading_batch_path_must_not_carry_account_aggregate`.
@@ -472,7 +473,7 @@ DB 제약 위반은 미매핑 500 + 오류 보고로 둔다. 이유: 예상한 �
 이유: 시크릿은 sops + age로 kista-infra가 관리한다. 재검토 조건: 없음. (2026-11-11, cross-repo 결정 3·6)
 
 ### 락 테이블과 종료 대기 상한은 상수, 계좌별 병렬도만 설정으로 남긴다
-이유: 락 테이블(`SchedulerLockService`)을 바꾸면 이전 프로세스의 락이 보이지 않아 이중 실행되고, 종료 대기 150초(`TradingBatchShutdownCoordinator`)는 compose `stop_grace_period`와 쌍이라 따로 바꾸면 안 된다. `app.trading.parallel-per-account`(기본 2)는 0이면 순차 실행으로 되돌리는 비상용 설정이라 `@Value`로 둔다. 평소에는 어디에도 지정하지 않는다. 재검토 조건: 없음. (2026-12-23, 설정 검토)
+이유: 락 테이블(`SchedulerLockService`)을 바꾸면 이전 프로세스의 락이 보이지 않아 이중 실행되고, 종료 대기 150초(`TradingBatchShutdownCoordinator`)는 compose `stop_grace_period`와 쌍이라 따로 바꾸면 안 된다. `app.trading.parallel-per-account`(기본 2, `application.yml`)는 0이면 순차 실행으로 되돌리는 비상용 설정이라 `@Value`로 둔다. 평소에는 환경변수로 덮지 않는다. 재검토 조건: 없음. (2026-12-23, 설정 검토)
 
 ## 8. 되돌릴 수 없는 운영 사실
 

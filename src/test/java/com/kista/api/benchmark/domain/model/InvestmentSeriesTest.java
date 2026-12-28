@@ -39,10 +39,8 @@ class InvestmentSeriesTest {
         assertThat(series.points()).hasSize(2);
         assertThat(series.points().get(0).baseDate()).isEqualTo(LocalDate.of(2026, 1, 1));
         assertThat(series.points().get(0).investmentIndex()).isEqualByComparingTo("1.10");
-        assertThat(series.points().get(0).periodReturn()).isEqualByComparingTo("0.10");
         assertThat(series.points().get(1).baseDate()).isEqualTo(LocalDate.of(2026, 2, 1));
         assertThat(series.points().get(1).investmentIndex()).isEqualByComparingTo("1.25");
-        assertThat(series.points().get(1).periodReturn()).isEqualByComparingTo("0.05");
         assertThat(series.effectiveFrom()).isEqualTo(LocalDate.of(2026, 1, 5));
         assertThat(series.effectiveTo()).isEqualTo(LocalDate.of(2026, 2, 20));
         assertThat(series.currency()).isEqualTo(Currency.KRW);

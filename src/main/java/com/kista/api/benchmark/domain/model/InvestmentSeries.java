@@ -17,7 +17,7 @@ public record InvestmentSeries(
 
     public static InvestmentSeries from(InvestmentPointsResult r) {
         List<InvestmentPoint> points = r.points().stream()
-                .map(p -> new InvestmentPoint(p.baseDate(), p.investmentIndex(), p.periodReturn()))
+                .map(p -> new InvestmentPoint(p.baseDate(), p.investmentIndex()))
                 .toList();
         // Strategy 필드 중 벤치마크 화면이 쓰는 id/type/ticker만 싣는다
         StrategyRef strategy = r.selectedStrategy() == null ? null

@@ -56,7 +56,7 @@ class BenchmarkServiceTest {
             STRATEGY_ID, StrategyType.INFINITE, StrategyTicker.SOXL);
 
     private static InvestmentPoint point(String date, String index) {
-        return new InvestmentPoint(LocalDate.parse(date), new BigDecimal(index), null);
+        return new InvestmentPoint(LocalDate.parse(date), new BigDecimal(index));
     }
 
     // benchmark 모델로 쓴 시리즈를 trading-core 조회 결과로 되돌려 서비스 스텁에 쓴다(전략은 id/type/ticker만 채운다)
@@ -64,7 +64,7 @@ class BenchmarkServiceTest {
             List<InvestmentPoint> points, LocalDate from, LocalDate to, StrategyRef strategy, Currency currency) {
         return new InvestmentPointsResult(
                 points.stream().map(p -> new com.kista.tradingcore.stats.domain.model.InvestmentPoint(
-                        p.baseDate(), p.investmentIndex(), p.periodReturn())).toList(),
+                        p.baseDate(), p.investmentIndex(), null)).toList(),
                 from, to,
                 strategy == null ? null : aStrategy()
                         .id(strategy.id())

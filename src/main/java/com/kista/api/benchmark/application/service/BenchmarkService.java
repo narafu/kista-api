@@ -79,7 +79,7 @@ public class BenchmarkService {
             if (!investmentByDate.isEmpty() && surveyDate.isAfter(investmentByDate.lastKey())) continue;
             var asOf = investmentByDate.floorEntry(surveyDate);
             if (asOf == null) continue; // 투자 시작 전 조사일은 스킵
-            snappedPoints.add(new InvestmentPoint(surveyDate, asOf.getValue().investmentIndex(), null));
+            snappedPoints.add(new InvestmentPoint(surveyDate, asOf.getValue().investmentIndex()));
         }
 
         // 라벨은 구간 마지막 행(가장 최근 이름) — KB가 지역명을 바꿔도 옛 이름이 보이지 않게. 행이 없으면 카탈로그 지역명

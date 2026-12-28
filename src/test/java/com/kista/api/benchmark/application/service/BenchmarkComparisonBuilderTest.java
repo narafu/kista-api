@@ -24,7 +24,7 @@ class BenchmarkComparisonBuilderTest {
             BenchmarkAssetType.HOUSING, "1100000000", "서울", null, "서울 아파트 매매가격지수", null);
 
     private static InvestmentPoint point(LocalDate date, String indexUsd) {
-        return new InvestmentPoint(date, new BigDecimal(indexUsd), null);
+        return new InvestmentPoint(date, new BigDecimal(indexUsd));
     }
 
     private static Map<LocalDate, BigDecimal> prices(LocalDate d1, String v1, LocalDate d2, String v2) {
