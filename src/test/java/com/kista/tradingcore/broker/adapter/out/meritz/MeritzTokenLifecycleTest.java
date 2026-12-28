@@ -2,9 +2,7 @@ package com.kista.tradingcore.broker.adapter.out.meritz;
 
 import com.kista.shared.kernel.Broker;
 import com.kista.tradingcore.broker.adapter.out.internal.CallIntervalGate;
-import com.kista.tradingcore.broker.adapter.out.internal.DbTokenCoordinator;
 import com.kista.tradingcore.broker.adapter.out.internal.IssuedToken;
-import com.kista.tradingcore.broker.adapter.out.persistence.BrokerTokenStore;
 import com.kista.tradingcore.broker.domain.model.BrokerAccountRef;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import org.junit.jupiter.api.BeforeEach;
@@ -21,14 +19,10 @@ import tools.jackson.databind.json.JsonMapper;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
-import java.time.OffsetDateTime;
 import java.time.ZoneId;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Optional;
 import java.util.UUID;
-import java.util.concurrent.ConcurrentHashMap;
-import java.util.concurrent.ConcurrentMap;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -52,7 +46,7 @@ class MeritzTokenLifecycleTest {
 
     @BeforeEach
     void setUp() {
-        authApi = new ScriptedAuthApi(new DbTokenCoordinator(new InMemoryTokenStore(), clock), clock);
+        authApi = new ScriptedAuthApi(new MeritzTokenCache(clock), clock);
     }
 
     @Test
@@ -146,6 +140,29 @@ class MeritzTokenLifecycleTest {
     }
 
     @Test
+    @DisplayName("키 교체로 같은 계좌의 appKey가 바뀌면 옛 토큰을 쓰지 않고 새로 발급한다")
+    void rotated_app_key_issues_new_token() {
+        authApi.willIssue("old", 3600).willIssue("new", 3600);
+        authApi.getToken(ACCOUNT);
+
+        BrokerAccountRef rotated = new BrokerAccountRef(ACCOUNT.id(), "new-app-key", "secret", null, null, Broker.MERITZ);
+        assertThat(authApi.getToken(rotated)).isEqualTo("new");
+        assertThat(authApi.issueCount()).isEqualTo(2);
+    }
+
+    @Test
+    @DisplayName("키 교체로 같은 appKey에 시크릿만 바뀌면 새 시크릿으로 다시 발급한다")
+    void rotated_secret_issues_new_token() {
+        authApi.willIssue("old", 3600).willIssue("new", 3600);
+        authApi.getToken(ACCOUNT);
+
+        BrokerAccountRef rotated = new BrokerAccountRef(ACCOUNT.id(), "app-key", "new-secret", null, null, Broker.MERITZ);
+        assertThat(authApi.getToken(rotated)).isEqualTo("new");
+        assertThat(authApi.getToken(rotated)).isEqualTo("new");
+        assertThat(authApi.issueCount()).isEqualTo(2);
+    }
+
+    @Test
     @DisplayName("요청이 EGW00123으로 거절되면 1회 재발급한 토큰으로 다시 보낸다")
     void rejected_request_is_resent_once_with_reissued_token() {
         authApi.willIssue("t1", 3600).willIssue("t2", 3600);
@@ -192,8 +209,8 @@ class MeritzTokenLifecycleTest {
         private final AtomicInteger issued = new AtomicInteger();
         private volatile boolean slowNext;
 
-        ScriptedAuthApi(DbTokenCoordinator coordinator, Clock clock) {
-            super(null, JsonMapper.builder().build(), coordinator, clock);
+        ScriptedAuthApi(MeritzTokenCache tokenCache, Clock clock) {
+            super(null, JsonMapper.builder().build(), tokenCache, clock);
         }
 
         ScriptedAuthApi willIssue(String token, long expiresInSeconds) {
@@ -230,31 +247,6 @@ class MeritzTokenLifecycleTest {
             } catch (InterruptedException e) {
                 Thread.currentThread().interrupt();
             }
-        }
-    }
-
-    // 저장 방식을 옮기기 전 기준선 — DB 대신 메모리에서 BrokerTokenStore 계약만 흉내 낸다
-    private static final class InMemoryTokenStore extends BrokerTokenStore {
-        private record Entry(String token, OffsetDateTime expiresAt) {}
-        private final ConcurrentMap<UUID, Entry> store = new ConcurrentHashMap<>();
-
-        InMemoryTokenStore() {
-            super(null);
-        }
-
-        @Override
-        public Optional<String> findValidToken(UUID accountId, OffsetDateTime threshold) {
-            return Optional.ofNullable(store.get(accountId)).filter(e -> e.expiresAt().isAfter(threshold)).map(Entry::token);
-        }
-
-        @Override
-        public void saveToken(UUID accountId, String accessToken, OffsetDateTime expiresAt) {
-            store.put(accountId, new Entry(accessToken, expiresAt));
-        }
-
-        @Override
-        public void invalidateToken(UUID accountId, String rejectedAccessToken, OffsetDateTime invalidatedAt) {
-            store.computeIfPresent(accountId, (k, e) -> e.token().equals(rejectedAccessToken) ? null : e);
         }
     }
 

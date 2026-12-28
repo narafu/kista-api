@@ -46,7 +46,7 @@ CLOSED 모듈의 NamedInterface는 타입 단위 `api`(바깥이 쓰는 타입�
 stats·ops가 부르는 읽기 메서드만 둔다. trading 안에서는 포트를 쓰지 않고 `*Store`를 직접 주입한다. 바깥에 새 조회가 필요하면 포트에 그 메서드만 더한다.
 이유: `MarketCalendarPort`와 같다. 바깥이 adapter/out 구현을 직접 참조하지 않게 한다. 재검토 조건: 바깥이 주입할 trading 읽기 서비스로 바꿀 때. (2026-12-24, fable 02 T6 + 01 단계 C)
 
-### 바깥이 주입하는 단일 구현 포트 유지(`UserPort`·`UserSettingsPort`·`AdminNotificationSettingsPort`·`UserSummaryPort`·`AccountPort`·`AccountTokenEvictionPort`·`PrivacyTradePort`)
+### 바깥이 주입하는 단일 구현 포트 유지(`UserPort`·`UserSettingsPort`·`AdminNotificationSettingsPort`·`UserSummaryPort`·`AccountPort`·`PrivacyTradePort`)
 이유: `MarketCalendarPort`와 같다. 선언 모듈 밖에서 주입하므로 지우면 바깥이 adapter/out 구현을 직접 참조한다. 모듈 안에서만 쓰던 포트는 지우고 구현(`*Store`·외부 연동 어댑터)을 직접 주입한다. `TelegramBotInfoPort`·`FearGreedIndexPort`는 구현이 다른 모듈에 있는 포트 역전이라 가드가 구현 위치로 판정해 통과시킨다. 재검토 조건: 바깥이 주입할 읽기 서비스가 생길 때. (2026-12-24, fable 01 단계 C)
 
 ### 브로커 capability 포트는 유지한다
@@ -560,8 +560,8 @@ users 행은 남기고 개인정보 컬럼만 비운다(가계부·감사 로그
 ### Supabase 프로젝트는 2026-08-14에 영구 삭제됐다
 롤백 경로가 없다. 백업은 kista-infra Object Storage뿐이다.
 
-### Toss 토큰은 client_id 키 메모리 캐시, Meritz는 broker_tokens 유지
-이유: Toss는 같은 client_id 재발급이 이전 토큰을 무효화하지만, 호출은 거의 모두 단일 worker에서 일어나 Redis 분산 lease·fencing이 필요 없다(04 D-2). 예외는 탈퇴 때 web이 미체결 주문을 취소하는 경로 하나이고, 이때 무효가 된 worker 토큰은 다음 호출의 401 복구가 다시 발급한다(→ `vendors/toss.md` "토큰·인증"). 연결 테스트도 같은 키로 넣어 운영 토큰 무효화를 흡수한다(B7). Meritz의 "재발급은 같은 토큰" 실측을 이 세션이 다시 확인할 수 없어 04 11절 기본값대로 `DbTokenCoordinator`·`broker_tokens`를 남겼다. 재검토 조건: 사용자가 메리츠 연속 발급 2회의 토큰이 같다고 확인하면 메리츠도 메모리로 옮기고 다음 배포에 `broker_tokens`를 지운다. 웹에서 브로커를 부르는 설계(05 단계 C)를 시작하면 이 캐시를 다시 본다. (2026-12-12)
+### 증권사 토큰은 appKey 키 메모리 캐시, 메리츠·토스 캐시는 따로 둔다
+이유: Toss는 같은 client_id 재발급이 이전 토큰을 무효화하지만, 호출은 거의 모두 단일 worker에서 일어나 Redis 분산 lease·fencing이 필요 없다(04 D-2). 예외는 탈퇴 때 web이 미체결 주문을 취소하는 경로 하나이고, 이때 무효가 된 worker 토큰은 다음 호출의 401 복구가 다시 발급한다(→ `vendors/toss.md` "토큰·인증"). 연결 테스트도 같은 키로 넣어 운영 토큰 무효화를 흡수한다(B7). 메리츠는 2026-12-29 실계좌에서 같은 앱키 연속 발급 2회의 토큰·`expires_date`가 같은 것을 확인해 `DbTokenCoordinator`·`broker_tokens` 저장을 `MeritzTokenCache`로 옮겼다. JVM마다 따로 발급해도 서로 끊지 않는다. 캐시를 합치지 않는 까닭은 공통부가 키별 락·더블체크 몇 줄뿐이고, 갈리는 곳(토스의 전파 대기·`forceReissue`·검증 토큰 보호, 만료 여유 5분과 1분, 짧은 만료를 거부할지 캐시만 안 할지)이 바로 각 증권사의 재발급 규칙이라 한쪽을 바꿀 때 다른 쪽이 따라 바뀌면 안 되기 때문이다(2곳 중복 기준에도 못 미친다). `trading.broker_tokens`는 이전 이미지 롤백용으로 한 배포 동안 남기고 다음 배포에 지운다. 재검토 조건: 메리츠 재발급이 이전 토큰을 끊는다는 근거가 나오면, 웹에서 브로커를 부르는 설계(05 단계 C)를 시작하면, 세 번째 증권사가 같은 캐시를 필요로 하면. (2026-12-12, 메리츠 2026-12-29)
 
 ### VR 롤오버 승계 평가익은 판 사이클의 실현으로 옮긴다
 이유: 개장 시가 원가만 쓰면 롤오버로 넘긴 평가익이 끝난 사이클의 미실현에 영구히 남아, 보유가 0이어도 미실현이 남았다. 같은 전략의 사이클을 생성순으로 이어, 보유를 넘기고 끝난 사이클이 실현으로 잡지 않은 몫을 다음 사이클의 원가에서 뺀다. 등록 전 이익은 여전히 실현에 넣지 않는다. 총손익·사이클 성과 목록·평균 수익률은 바뀌지 않고 요약의 실현·미실현 비율만 바뀐다. 재검토 조건: 없음. (2026-12-20 사용자 결정 "실현으로 넘기기", 성과 메뉴 검토 F1)

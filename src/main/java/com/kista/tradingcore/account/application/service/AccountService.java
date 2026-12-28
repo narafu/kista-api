@@ -1,7 +1,6 @@
 package com.kista.tradingcore.account.application.service;
 
 import com.kista.tradingcore.broker.application.port.output.BrokerConnectionTestPort;
-import com.kista.tradingcore.broker.application.port.output.AccountTokenEvictionPort;
 import com.kista.tradingcore.broker.application.service.BrokerConnectionTesters;
 import com.kista.tradingcore.broker.domain.model.BrokerAccountVerification;
 import com.kista.shared.kernel.ApiKeyExpirySource;
@@ -43,7 +42,6 @@ public class AccountService {
     private final AccountPort accountPort;
     private final BrokerConnectionTesters connectionTesters; // 증권사별 연결테스트 라우터
     private final BrokerEnabledPort brokerEnabledPort; // 증권사 신규 등록 허용 여부 (root ops RuntimeSettingsService가 구현)
-    private final AccountTokenEvictionPort accountTokenEvictionPort; // 키 교체·탈퇴 시 증권사 토큰 캐시(Meritz DB) 제거
     private final AccountOpenOrderCancelPort openOrderCancelPort; // 계좌 삭제 전 미체결 주문 취소 (trading이 구현)
     private final AccountDeletionWriter deletionWriter; // 계좌 삭제 DB 쓰기 (취소 HTTP를 트랜잭션 밖에 두기 위해 분리)
     private final Clock clock; // API 키 만료일 계산·입력 검증 기준 시각
@@ -155,7 +153,6 @@ public class AccountService {
         };
         Account saved = saveUnique(latest.withCredentials(
                 cmd.appKey(), cmd.secretKey(), latest.brokerAccountCode(), apiKeyExpiresAt));
-        accountTokenEvictionPort.evict(List.of(accountId)); // 옛 키로 발급된 Meritz 토큰 캐시 제거(Toss는 client_id 키라 새 키가 곧 새 캐시)
         log.info("[accountId={}] 계좌 키 교체: broker={}", accountId, account.broker());
         return saved;
     }
@@ -171,11 +168,8 @@ public class AccountService {
         log.info("[accountId={}] 계좌 삭제: requesterId={}", accountId, requesterId);
     }
 
-    // 사용자 탈퇴 정리 — 증권사 토큰 하드 삭제 + 계좌 일괄 소프트 삭제 (호출자 트랜잭션 합류)
+    // 사용자 탈퇴 정리 — 계좌 일괄 소프트 삭제 (호출자 트랜잭션 합류). 증권사 토큰은 앱키 키 메모리 캐시라 지울 것이 없다
     public void deleteAllByUserId(UUID userId) {
-        // 소프트 삭제 후엔 @SQLRestriction이 계좌를 숨기므로 토큰 대상 ID를 먼저 확보한다
-        List<UUID> accountIds = accountPort.findByUserId(userId).stream().map(Account::id).toList();
-        accountTokenEvictionPort.evict(accountIds);
         accountPort.deleteByUserId(userId);
     }
 

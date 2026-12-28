@@ -1,8 +1,6 @@
 package com.kista.tradingcore.broker.adapter.out.meritz;
 
 import com.kista.shared.support.FixedClockTestConfig;
-import com.kista.tradingcore.broker.adapter.out.internal.DbTokenCoordinator;
-import com.kista.tradingcore.broker.adapter.out.persistence.BrokerTokenStore;
 import com.kista.tradingcore.broker.domain.model.BrokerAccountVerification;
 import com.kista.tradingcore.broker.domain.model.BrokerCredentialException;
 import com.kista.tradingcore.broker.domain.model.BrokerPermissionDeniedException;
@@ -32,6 +30,7 @@ import static org.assertj.core.api.Assertions.within;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.springframework.test.web.client.match.MockRestRequestMatchers.*;
 import static org.springframework.test.web.client.response.MockRestResponseCreators.withStatus;
 
@@ -42,7 +41,7 @@ class MeritzAuthApiTest {
     private static final Clock CLOCK = FixedClockTestConfig.FIXED;
     private static final DateTimeFormatter FMT = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss");
 
-    @Mock DbTokenCoordinator coordinator;
+    @Mock MeritzTokenCache tokenCache;
 
     private MockRestServiceServer server;
     private MeritzAuthApi authApi;
@@ -51,7 +50,7 @@ class MeritzAuthApiTest {
     void setUp() {
         RestClient.Builder builder = RestClient.builder().baseUrl(BASE);
         server = MockRestServiceServer.bindTo(builder).build();
-        authApi = new MeritzAuthApi(builder.build(), JsonMapper.builder().build(), coordinator, CLOCK);
+        authApi = new MeritzAuthApi(builder.build(), JsonMapper.builder().build(), tokenCache, CLOCK);
     }
 
     private void tokenResponse(String expiresDate) {
@@ -90,7 +89,7 @@ class MeritzAuthApiTest {
 
     @Test
     void token_without_any_expiry_is_issued_with_zero_seconds_so_it_is_not_cached() {
-        // 만료 정보가 둘 다 없으면 만료를 지어내지 않는다 — 0초로 넘겨 DbTokenCoordinator가 저장하지 않게 한다
+        // 만료 정보가 둘 다 없으면 만료를 지어내지 않는다 — 0초로 넘겨 MeritzTokenCache가 저장하지 않게 한다
         tokenResponseBody("{\"access_token\":\"tok\",\"token_type\":\"Bearer\"}");
 
         var issued = authApi.issue("key", "sec");
@@ -126,12 +125,23 @@ class MeritzAuthApiTest {
     }
 
     @Test
+    void blank_app_key_is_credential_exception_before_cache() {
+        com.kista.tradingcore.broker.domain.model.BrokerAccountRef blank = new com.kista.tradingcore.broker.domain.model.BrokerAccountRef(
+                UUID.randomUUID(), " ", "sec", null, null, com.kista.shared.kernel.Broker.MERITZ);
+
+        assertThatThrownBy(() -> authApi.getToken(blank)).isInstanceOf(BrokerCredentialException.class);
+        assertThatThrownBy(() -> authApi.recoverToken(blank, "tok")).isInstanceOf(BrokerCredentialException.class);
+        verifyNoInteractions(tokenCache);
+    }
+
+    @Test
     void verify_credentials_only_issues_token() {
         tokenResponse(LocalDateTime.now(CLOCK).plusHours(12).format(FMT));
 
         authApi.verifyCredentials("key", "sec");
 
-        server.verify(); // 토큰 발급만 하고 어느 계좌 캐시에도 저장하지 않는다
+        server.verify(); // 토큰 발급만 하고 캐시에는 넣지 않는다
+        verifyNoInteractions(tokenCache);
     }
 
     @Test

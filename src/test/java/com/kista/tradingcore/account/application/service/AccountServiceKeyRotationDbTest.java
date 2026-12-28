@@ -9,7 +9,6 @@ import com.kista.tradingcore.account.application.port.output.BrokerEnabledPort;
 import com.kista.tradingcore.account.domain.model.Account;
 import com.kista.tradingcore.account.domain.model.UpdateCredentialsCommand;
 import com.kista.tradingcore.broker.application.port.output.BrokerConnectionTestPort;
-import com.kista.tradingcore.broker.application.port.output.AccountTokenEvictionPort;
 import com.kista.tradingcore.broker.application.service.BrokerConnectionTesters;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.parallel.Execution;
@@ -69,7 +68,7 @@ class AccountServiceKeyRotationDbTest extends DataJpaTestBase {
             BrokerConnectionTestPort tester = mock(BrokerConnectionTestPort.class);
             when(testers.of(Broker.MERITZ)).thenReturn(tester);
             AccountService service = new AccountService(racing, testers, mock(BrokerEnabledPort.class),
-                    mock(AccountTokenEvictionPort.class), mock(AccountOpenOrderCancelPort.class), mock(AccountDeletionWriter.class),
+                    mock(AccountOpenOrderCancelPort.class), mock(AccountDeletionWriter.class),
                     java.time.Clock.systemUTC());
 
             assertThatThrownBy(() -> service.updateCredentials(b.id(), userId, new UpdateCredentialsCommand(keyA, "sk2", null)))

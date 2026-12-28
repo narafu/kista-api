@@ -92,5 +92,5 @@ class ApplicationContextLoadTest {
         assertThat(env.getProperty("spring.modulith.events.completion-mode")).isEqualTo("delete");
     }
 
-    private static final int JPA_REPOSITORIES = 40; // 실측값 — root 24 + 매매 엔진 16
+    private static final int JPA_REPOSITORIES = 39; // 실측값 — root 24 + 매매 엔진 15
 }

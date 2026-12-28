@@ -5,8 +5,6 @@ import com.kista.shared.kernel.Broker;
 import com.kista.shared.kernel.OrderDirection;
 import com.kista.shared.kernel.OrderType;
 import com.kista.shared.kernel.StrategyTicker;
-import com.kista.tradingcore.broker.adapter.out.internal.DbTokenCoordinator;
-import com.kista.tradingcore.broker.adapter.out.persistence.BrokerTokenStore;
 import com.kista.tradingcore.broker.domain.model.BrokerAccountRef;
 import com.kista.tradingcore.broker.domain.model.CancelInstruction;
 import com.kista.tradingcore.broker.domain.model.OrderInstruction;
@@ -25,13 +23,9 @@ import tools.jackson.databind.json.JsonMapper;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.time.LocalDate;
-import java.time.OffsetDateTime;
 import java.time.ZoneId;
 import java.util.List;
-import java.util.Optional;
 import java.util.UUID;
-import java.util.concurrent.ConcurrentHashMap;
-import java.util.concurrent.ConcurrentMap;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.junit.jupiter.api.Assumptions.assumeTrue;
@@ -58,11 +52,9 @@ class MeritzLiveIT {
     void setUp() {
         String appKey = System.getenv("MERITZ_APP_KEY");
         String secret = System.getenv("MERITZ_APP_SECRET");
-        // 메모리 토큰 캐시 — DB 없이 DbTokenCoordinator 재사용
-        BrokerTokenStore cache = new InMemoryTokenCache();
         RestClient rest = new MeritzConfig().meritzRestClient("https://openapi.imeritz.com:9443");
         JsonMapper mapper = JsonMapper.builder().build();
-        authApi = new MeritzAuthApi(rest, mapper, new DbTokenCoordinator(cache, CLOCK), CLOCK);
+        authApi = new MeritzAuthApi(rest, mapper, new MeritzTokenCache(CLOCK), CLOCK);
         http = new MeritzHttpClient(rest, authApi, mapper, new SimpleMeterRegistry());
         MeritzExchangeRegistry registry = new MeritzExchangeRegistry();
         trading = new MeritzTradingApi(http);
@@ -194,30 +186,5 @@ class MeritzLiveIT {
     private static boolean cancelReflected(MeritzOrderApi.OrderRow r) {
         String q = r.todayCancelable();
         return q != null && !q.isBlank() && MeritzResponse.wholeQuantity(q) == 0;
-    }
-
-    // DB를 쓰지 않는 메모리 토큰 저장소 — repository가 null이라 DbTokenCoordinator가 부르는 메서드는 모두 override한다
-    private static final class InMemoryTokenCache extends BrokerTokenStore {
-        private record Entry(String token, OffsetDateTime expiresAt) {}
-        private final ConcurrentMap<UUID, Entry> store = new ConcurrentHashMap<>();
-
-        InMemoryTokenCache() {
-            super(null);
-        }
-
-        @Override
-        public Optional<String> findValidToken(UUID accountId, OffsetDateTime threshold) {
-            return Optional.ofNullable(store.get(accountId)).filter(e -> e.expiresAt().isAfter(threshold)).map(Entry::token);
-        }
-
-        @Override
-        public void saveToken(UUID accountId, String accessToken, OffsetDateTime expiresAt) {
-            store.put(accountId, new Entry(accessToken, expiresAt));
-        }
-
-        @Override
-        public void invalidateToken(UUID accountId, String rejectedAccessToken, OffsetDateTime invalidatedAt) {
-            store.computeIfPresent(accountId, (k, e) -> e.token().equals(rejectedAccessToken) ? null : e);
-        }
     }
 }

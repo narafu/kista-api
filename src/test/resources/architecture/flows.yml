@@ -647,14 +647,14 @@ flows:
         title: 미체결 취소·사이클·전략·계좌 정리
         desc: >-
           리스너가 먼저 계좌마다 전략을 PAUSED로 기록하고 증권사 미체결 주문을 취소한다(트랜잭션 밖, 실패는 관리자 알림 후 계속).
-          이어 한 트랜잭션에서 루트만 정리한다 — strategy 소프트 삭제(사이클·포지션·버전은 전략을 따라 보이지 않는다), 계좌의 증권사 토큰 삭제 후 계좌 소프트 삭제,
+          이어 한 트랜잭션에서 루트만 정리한다 — strategy 소프트 삭제(사이클·포지션·버전은 전략을 따라 보이지 않는다), 계좌 소프트 삭제(증권사 토큰은 앱키 키 메모리 캐시라 지우지 않는다),
           주문(orders)은 보존한다.
         code: [TradingUserCascadeListener#onUserDeleted, AccountOpenOrderCancelPort#cancelOpenOrders,
-               UserTradingDataEraseService#erase, AccountService#deleteAllByUserId, AccountTokenEvictionPort#evict]
+               UserTradingDataEraseService#erase, AccountService#deleteAllByUserId]
         fail: >-
           정리 중 실패하면 트랜잭션 전체가 롤백되고(전략은 이미 PAUSED) public.event_publication이 FAILED로 남아
           worker가 10분마다 재발행한다(처리 중 프로세스가 죽어 멈춘 것도 30분 뒤 FAILED로 바꿔 포함한다, 처음 발견 회차에 관리자 알림, 각 단계는 이미 지운 행을 건너뛰어 멱등).
-        state: "strategy PAUSED · strategy·accounts deleted_at 설정 · broker_tokens·Toss Redis 토큰 삭제"
+        state: "strategy PAUSED · strategy·accounts deleted_at 설정"
 
       - id: purge
         lane: worker
@@ -815,9 +815,9 @@ flows:
         desc: >-
           계좌 화면에서 새 키·시크릿을 입력하면 PUT /api/accounts/{id}/credentials가 소유권을 확인하고, 증권사 연결 테스트를 통과해야 저장한다.
           Toss는 같은 계좌(accountSeq·계좌번호 모두 일치)인지까지 확인하고, 메리츠는 새 키가 다른 계좌에 이미 있으면 거부하며(토스·메리츠는 입력값 또는 교체 시점 + 1년으로 키 만료일도 갱신한다).
-          저장 후 옛 키로 발급된 Meritz 토큰 캐시(broker_tokens)를 지운다. Toss는 client_id 키 메모리 캐시라 지울 것이 없다 — 연결 테스트가 새 키로 발급한 토큰을 그 키 캐시에 넣어 다음 호출이 그대로 쓴다. 신규 등록이 꺼진 증권사도 키 교체는 할 수 있다. 모의계좌는 키가 없어 불가.
-        code: [AccountController#updateCredentials, AccountService#updateCredentials, BrokerConnectionTesters#of, AccountTokenEvictionPort#evict]
-        state: "accounts.app_key·secret_key·api_key_expires_at 갱신 · broker_tokens 토큰 삭제"
+          증권사 토큰은 앱키 키 메모리 캐시라 지울 것이 없다 — 새 앱키는 새 캐시 키이고, 메리츠는 같은 앱키에 시크릿만 바뀌어도 캐시 미스로 보고 새로 발급한다. Toss는 연결 테스트가 새 키로 발급한 토큰을 그 키 캐시에 넣어 다음 호출이 그대로 쓴다. 신규 등록이 꺼진 증권사도 키 교체는 할 수 있다. 모의계좌는 키가 없어 불가.
+        code: [AccountController#updateCredentials, AccountService#updateCredentials, BrokerConnectionTesters#of]
+        state: "accounts.app_key·secret_key·api_key_expires_at 갱신"
         fail: 키 오류 422(BROKER_CREDENTIAL_INVALID·BROKER_PERMISSION_DENIED), 다른 계좌 키는 400(Toss)·409(메리츠 DUPLICATE_ACCOUNT), 모의계좌 400, 남의 계좌 403.
 
       - id: delete
@@ -827,10 +827,10 @@ flows:
         desc: >-
           EditAccountForm의 "계좌 삭제" 확인 대화상자에서 영구 삭제를 누르면 DELETE /api/accounts/{id}가 먼저 이 계좌 전략들을 PAUSED로 바꾸고 미체결 주문을 정리한다
           (PLANNED는 삭제, PLACED는 증권사 취소 — 전략 삭제와 같은 규칙). 일시 장애로 취소에 실패한 주문이 있으면 삭제하지 않는다(자격증명 오류 실패는 막지 않음).
-          이어서 증권사 토큰을 지우고 계좌를 삭제 처리(소프트 삭제 — 계좌번호·앱키·시크릿은 NULL로 비운다)한 뒤, 커밋 후 이벤트를 받아 별도 트랜잭션에서 그 계좌의 전략을 삭제 처리한다(사이클·포지션은 전략을 따라 보이지 않는다)
+          이어서 계좌를 삭제 처리(소프트 삭제 — 계좌번호·앱키·시크릿은 NULL로 비운다)한 뒤, 커밋 후 이벤트를 받아 별도 트랜잭션에서 그 계좌의 전략을 삭제 처리한다(사이클·포지션은 전략을 따라 보이지 않는다)
           (실패하면 재시도 대상으로 남는다). 주문 이력(orders)은 보존한다.
         code: [AccountController#delete, AccountService#delete, AccountOpenOrderCanceller#cancelOpenOrders, AccountDeletionWriter#delete, AccountCascadeListener#onAccountDeleted]
-        state: "orders PLANNED 삭제·PLACED → CANCELLED · broker_tokens·Toss Redis 토큰 삭제 · accounts → 삭제됨 · 뒤이어 strategy → 삭제됨"
+        state: "orders PLANNED 삭제·PLACED → CANCELLED · accounts → 삭제됨 · 뒤이어 strategy → 삭제됨"
         fail: 증권사 취소에 실패한 주문이 있으면 400(삭제 안 됨·전략은 PAUSED 유지, 관리자 알림). 내 계좌가 아니면 403, 없으면 404.
 
   result:

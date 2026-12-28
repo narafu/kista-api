@@ -2,7 +2,6 @@ package com.kista.tradingcore.broker.adapter.out.meritz;
 
 import com.kista.shared.kernel.Broker;
 import com.kista.shared.platform.time.TimeZones;
-import com.kista.tradingcore.broker.adapter.out.internal.DbTokenCoordinator;
 import com.kista.tradingcore.broker.adapter.out.internal.IssuedToken;
 import com.kista.tradingcore.broker.adapter.out.internal.RecoveredToken;
 import com.kista.tradingcore.broker.application.port.output.BrokerConnectionTestPort;
@@ -41,15 +40,17 @@ class MeritzAuthApi implements BrokerConnectionTestPort {
 
     private final RestClient meritzRestClient;          // baseUrl 고정 (MeritzConfig)
     private final ObjectMapper objectMapper;            // 응답 본문 파싱
-    private final DbTokenCoordinator tokenCoordinator;  // 계좌별 토큰 캐시와 발급 락
+    private final MeritzTokenCache tokenCache;          // appKey별 토큰 메모리 캐시와 발급 락
     private final Clock clock; // 현재 시각 기준 — 테스트에서 Clock.fixed 주입
 
     String getToken(BrokerAccountRef account) {
-        return tokenCoordinator.obtain(account.id(), () -> issue(account.appKey(), account.secretKey()));
+        requireCredentials(account.appKey(), account.secretKey()); // 캐시 키가 appKey라 빈 키는 캐시 앞에서 막는다
+        return tokenCache.obtain(account.appKey(), account.secretKey(), () -> issue(account.appKey(), account.secretKey()));
     }
 
     RecoveredToken recoverToken(BrokerAccountRef account, String rejectedToken) {
-        return tokenCoordinator.recover(account.id(), rejectedToken, () -> issue(account.appKey(), account.secretKey()));
+        requireCredentials(account.appKey(), account.secretKey());
+        return tokenCache.recover(account.appKey(), account.secretKey(), rejectedToken, () -> issue(account.appKey(), account.secretKey()));
     }
 
     // 만료는 expires_date(최초 발급 기준 절대시각)로 계산 — 재발급은 같은 토큰·같은 expires_date를 돌려주므로 expires_in(43200 고정)은 신뢰 불가.
@@ -69,7 +70,7 @@ class MeritzAuthApi implements BrokerConnectionTestPort {
 
     @Override
     public void verifyCredentials(String appKey, String secretKey) {
-        issueToken(appKey, secretKey); // 토큰 발급 성공 여부만 확인 — 어느 계좌 캐시에도 저장하지 않는다
+        issueToken(appKey, secretKey); // 토큰 발급 성공 여부만 확인 — 캐시에 넣지 않는다
     }
 
     @Override
@@ -101,7 +102,7 @@ class MeritzAuthApi implements BrokerConnectionTestPort {
 
     // POST /oauth2/token — 실패 코드는 error_code 또는 rsp_cd, HTTP 403/500 어느 쪽이든 본문으로 판정
     private Token issueToken(String appKey, String secretKey) {
-        if (appKey == null || appKey.isBlank() || secretKey == null || secretKey.isBlank()) throw new BrokerCredentialException();
+        requireCredentials(appKey, secretKey);
         MultiValueMap<String, String> form = new LinkedMultiValueMap<>();
         form.add("grant_type", "client_credentials");
         form.add("client_id", appKey);
@@ -130,6 +131,10 @@ class MeritzAuthApi implements BrokerConnectionTestPort {
         log.warn("Meritz 토큰 발급 실패: code={}", code); // 본문엔 토큰이 없지만 메시지 원문은 로그에 남기지 않는다
         if (MeritzResponse.INVALID_CLIENT.equals(code)) throw new BrokerCredentialException();
         throw new MeritzApiException(code, "Meritz 토큰 발급 실패: code=" + code, null, false);
+    }
+
+    private static void requireCredentials(String appKey, String secretKey) {
+        if (appKey == null || appKey.isBlank() || secretKey == null || secretKey.isBlank()) throw new BrokerCredentialException();
     }
 
     // 토큰 만료 시각 — expires_date(KST 절대시각, 스펙 밖 필드지만 실측 응답에 있음) 우선, 없으면 expires_in(초) 폴백, 둘 다 없으면 null

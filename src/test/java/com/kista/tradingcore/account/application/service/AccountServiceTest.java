@@ -13,7 +13,6 @@ import com.kista.tradingcore.account.domain.model.UpdateCredentialsCommand;
 import com.kista.tradingcore.account.application.port.output.AccountPort;
 import com.kista.tradingcore.account.application.port.output.BrokerEnabledPort;
 import com.kista.tradingcore.broker.application.port.output.BrokerConnectionTestPort;
-import com.kista.tradingcore.broker.application.port.output.AccountTokenEvictionPort;
 import com.kista.tradingcore.broker.domain.model.BrokerAccountVerification;
 import com.kista.tradingcore.support.TradingFixtures;
 import com.kista.shared.kernel.Broker;
@@ -21,7 +20,6 @@ import com.kista.shared.platform.time.TimeZones;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
-import org.mockito.InOrder;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.context.ApplicationEventPublisher;
@@ -48,7 +46,6 @@ class AccountServiceTest {
     @Mock BrokerConnectionTestPort connectionTester;  // 라우터가 반환하는 실제 포트 mock
     @Mock BrokerEnabledPort brokerEnabledPort;
     @Mock ApplicationEventPublisher eventPublisher;
-    @Mock AccountTokenEvictionPort accountTokenEvictionPort;
     @Mock AccountOpenOrderCancelPort openOrderCancelPort; // 삭제 전 미체결 주문 취소 (trading 구현)
     AccountService accountService;
     // 2026-11-10T15:30Z = KST 2026-11-11 00:30 — UTC 날짜와 KST 날짜가 갈리는 시각
@@ -57,8 +54,8 @@ class AccountServiceTest {
     @BeforeEach
     void setUpService() {
         // deletionWriter는 실제 인스턴스에 mock 포트를 위임 — 삭제 DB 쓰기·이벤트 발행을 그대로 검증
-        accountService = new AccountService(accountPort, connectionTesters, brokerEnabledPort, accountTokenEvictionPort,
-                openOrderCancelPort, new AccountDeletionWriter(accountPort, accountTokenEvictionPort, eventPublisher), clock);
+        accountService = new AccountService(accountPort, connectionTesters, brokerEnabledPort,
+                openOrderCancelPort, new AccountDeletionWriter(accountPort, eventPublisher), clock);
     }
 
     private final UUID userId = UUID.randomUUID();
@@ -265,7 +262,6 @@ class AccountServiceTest {
         accountService.delete(accountId, userId);
 
         verify(accountPort).delete(accountId);
-        verify(accountTokenEvictionPort).evict(List.of(accountId));
         verify(eventPublisher).publishEvent(new AccountDeletedEvent(accountId, userId));
     }
 
@@ -446,18 +442,12 @@ class AccountServiceTest {
     }
 
     @Test
-    void deleteAllByUserId_deletesTokensBeforeSoftDeletingAccounts() {
+    void deleteAllByUserId_softDeletesAccounts() {
         UUID userId = UUID.randomUUID();
-        Account a1 = TradingFixtures.stockAccount(UUID.randomUUID(), userId);
-        Account a2 = TradingFixtures.stockAccount(UUID.randomUUID(), userId);
-        when(accountPort.findByUserId(userId)).thenReturn(List.of(a1, a2));
 
         accountService.deleteAllByUserId(userId);
 
-        InOrder inOrder = inOrder(accountPort, accountTokenEvictionPort);
-        inOrder.verify(accountPort).findByUserId(userId);
-        inOrder.verify(accountTokenEvictionPort).evict(List.of(a1.id(), a2.id()));
-        inOrder.verify(accountPort).deleteByUserId(userId);
+        verify(accountPort).deleteByUserId(userId); // 증권사 토큰은 앱키 키 메모리 캐시라 따로 지우지 않는다
     }
 
     @Test
@@ -470,7 +460,6 @@ class AccountServiceTest {
 
         assertThatThrownBy(() -> accountService.updateCredentials(accountId, userId, new UpdateCredentialsCommand("new-ak", "new-sk", null)))
                 .isInstanceOf(org.springframework.dao.DataIntegrityViolationException.class);
-        verifyNoInteractions(accountTokenEvictionPort);
     }
 
     @Test
@@ -483,7 +472,6 @@ class AccountServiceTest {
 
         assertThatThrownBy(() -> accountService.updateCredentials(accountId, userId, new UpdateCredentialsCommand("new-ak", "new-sk", null)))
                 .isInstanceOf(Account.DuplicateAccountException.class);
-        verifyNoInteractions(accountTokenEvictionPort);
     }
 
     // TradingFixtures.tossAccount의 저장값
@@ -502,21 +490,18 @@ class AccountServiceTest {
         assertThatThrownBy(() -> accountService.updateCredentials(accountId, userId, new UpdateCredentialsCommand("bad", "bad", null)))
                 .isInstanceOf(com.kista.tradingcore.broker.domain.model.BrokerCredentialException.class);
         verify(accountPort, never()).save(any());
-        verifyNoInteractions(accountTokenEvictionPort);
     }
 
     @Test
-    @DisplayName("키 수정: Toss 계좌도 저장 뒤 토큰 캐시(Redis 포함)를 지운다")
-    void updateCredentials_toss_savesAndEvictsTokenCache() {
+    @DisplayName("키 수정: Toss 계좌는 저장된 계좌와 같은지 확인한 새 키로 저장한다")
+    void updateCredentials_toss_savesVerifiedCredentials() {
         when(accountPort.requireOwnedAccount(accountId, userId)).thenReturn(TradingFixtures.tossAccount(accountId, userId)); // brokerAccountCode "1"
         when(connectionTesters.of(Broker.TOSS)).thenReturn(connectionTester);
         when(accountPort.save(any())).thenAnswer(inv -> inv.getArgument(0));
 
         accountService.updateCredentials(accountId, userId, new UpdateCredentialsCommand("cid", "cs", null));
 
-        InOrder order = inOrder(accountPort, accountTokenEvictionPort);
-        order.verify(accountPort).save(any());
-        order.verify(accountTokenEvictionPort).evict(List.of(accountId));
+        verify(accountPort).save(argThat(a -> "cid".equals(a.appKey()) && "cs".equals(a.secretKey())));
         verify(connectionTester).verifyRegistered("cid", "cs", TOSS_REGISTERED); // 저장된 계좌번호·accountSeq로 같은 계좌인지 확인
     }
 
