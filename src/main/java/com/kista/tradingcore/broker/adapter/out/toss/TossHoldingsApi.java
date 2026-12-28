@@ -4,7 +4,6 @@ import com.kista.tradingcore.broker.application.port.output.MarginPort;
 import com.kista.tradingcore.broker.application.port.output.PortfolioPort;
 import com.kista.tradingcore.broker.application.port.output.SellableQuantityPort;
 import com.fasterxml.jackson.annotation.JsonProperty;
-import com.kista.tradingcore.broker.adapter.out.marketdata.FrankfurterExchangeRateClient;
 import com.kista.tradingcore.broker.domain.model.BrokerAccountRef;
 import com.kista.tradingcore.broker.domain.model.SellableQuantity;
 import com.kista.tradingcore.broker.domain.model.PresentBalanceResult;
@@ -35,11 +34,8 @@ class TossHoldingsApi implements PortfolioPort, MarginPort, SellableQuantityPort
 
     private final TossHttpClient tossHttpClient;
 
-    private final FrankfurterExchangeRateClient referenceRateClient; // 잔고 원화 환산용 공용 기준율
-
-    TossHoldingsApi(TossHttpClient tossHttpClient, FrankfurterExchangeRateClient referenceRateClient) {
+    TossHoldingsApi(TossHttpClient tossHttpClient) {
         this.tossHttpClient = tossHttpClient;
-        this.referenceRateClient = referenceRateClient;
     }
 
     // ── TossMarginPort ─────────────────────────────────────────────────────────
@@ -51,47 +47,39 @@ class TossHoldingsApi implements PortfolioPort, MarginPort, SellableQuantityPort
 
     @Override
     public PresentBalanceResult getPresentBalance(BrokerAccountRef account) {
-        // 1~4. 보유 종목·USD·KRW 예수금·환율 4개 독립 HTTP 호출을 virtual thread로 병렬 실행
+        // 1~3. 보유 종목·USD·KRW 예수금 3개 독립 HTTP 호출을 virtual thread로 병렬 실행
         HoldingsResponse holdingsResponse;
         BigDecimal deposit;
         BigDecimal krwDeposit;
-        BigDecimal rate;
         try (ExecutorService executor = Executors.newVirtualThreadPerTaskExecutor()) {
             Future<TossResult<HoldingsResponse>> holdingsFuture = executor.submit(() -> tossHttpClient.get(
                     HOLDINGS_PATH, account, new LinkedMultiValueMap<>(),
                     new ParameterizedTypeReference<TossResult<HoldingsResponse>>() {}));
             Future<BigDecimal> usdFuture = executor.submit(() -> fetchBuyingPower(account, "USD"));
             Future<BigDecimal> krwFuture = executor.submit(() -> fetchBuyingPower(account, "KRW"));
-            Future<BigDecimal> rateFuture = executor.submit(() -> fetchUsdToKrwRate(account));
 
             TossResult<HoldingsResponse> holdingsWrapper = await(holdingsFuture);
             holdingsResponse = holdingsWrapper != null ? holdingsWrapper.result() : null;
             deposit = await(usdFuture);
             krwDeposit = await(krwFuture);
-            rate = await(rateFuture);
         }
 
-        // 5. StrategyTicker 파싱 성공·수량 > 0 항목만 원시 보유값으로 추출 (계산은 도메인 위임)
-        List<PresentBalanceResult.TossHolding> holdings = List.of();
+        // 4. StrategyTicker 파싱 성공·수량 > 0 항목만 보유로 남긴다 (평가금 계산은 도메인 위임)
+        List<PresentBalanceResult.Item> items = List.of();
         if (holdingsResponse != null && holdingsResponse.items() != null) {
-            holdings = holdingsResponse.items().stream()
+            items = holdingsResponse.items().stream()
                     .filter(h -> h.lastPrice() != null && !h.lastPrice().isBlank())
                     .flatMap(h -> {
                         Optional<StrategyTicker> tickerOpt = StrategyTicker.tryParse(h.symbol());
                         if (tickerOpt.isEmpty()) return Stream.empty();
                         int quantity = TossResponseParser.parseIntOrZero(h.quantity());
                         if (quantity <= 0) return Stream.empty();
-                        return Stream.of(new PresentBalanceResult.TossHolding(
-                                tickerOpt.get(), quantity,
-                                new BigDecimal(h.averagePurchasePrice()),
-                                new BigDecimal(h.lastPrice())
-                        ));
+                        return Stream.of(new PresentBalanceResult.Item(
+                                tickerOpt.get(), quantity, new BigDecimal(h.lastPrice())));
                     })
                     .toList();
         }
-
-        // 6. KRW 환산·총자산·수익률 집계는 도메인 팩토리에 위임
-        return PresentBalanceResult.aggregateToss(holdings, deposit, krwDeposit, rate);
+        return new PresentBalanceResult(items, deposit, krwDeposit);
     }
 
     // currency 파라미터로 매수가능금액 단건 조회
@@ -106,16 +94,6 @@ class TossHoldingsApi implements PortfolioPort, MarginPort, SellableQuantityPort
             throw new TossApiException("Toss 매수가능금액 응답 없음: currency=" + currencyCode, null);
         }
         return new BigDecimal(wrapper.result().cashBuyingPower());
-    }
-
-    // USD/KRW 참고 환율(1 USD = ? KRW) — 실패하면 잔고 전체를 막지 않고 0(원화 환산 생략 경로)
-    private BigDecimal fetchUsdToKrwRate(BrokerAccountRef account) {
-        try {
-            return referenceRateClient.usdKrw().rate();
-        } catch (RuntimeException e) {
-            log.warn("[accountId={}] 환율 조회 실패 — 원화 환산 없이 잔고를 반환합니다: {}", account.id(), e.getMessage());
-            return BigDecimal.ZERO;
-        }
     }
 
     // ── TossSellableQuantityPort ───────────────────────────────────────────────
@@ -157,7 +135,6 @@ class TossHoldingsApi implements PortfolioPort, MarginPort, SellableQuantityPort
     record HoldingItem(
         @JsonProperty("symbol") String symbol,                              // 종목 코드 (예: SOXL)
         @JsonProperty("quantity") String quantity,                          // 보유 수량 (문자열)
-        @JsonProperty("averagePurchasePrice") String averagePurchasePrice,  // 평균 매입가 (문자열)
         @JsonProperty("lastPrice") String lastPrice                         // 현재가 (문자열, 정보성)
     ) {}
 

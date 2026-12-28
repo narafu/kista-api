@@ -154,7 +154,7 @@ public class MockBrokerAdapter implements PortfolioPort, MarginPort, SellableQua
     @Override
     public PresentBalanceResult getPresentBalance(BrokerAccountRef account) {
         List<StrategyRefLite> strategies = mockSimulationDataPort.findStrategiesByAccountId(account.id());
-        List<PresentBalanceResult.TossHolding> holdings = new ArrayList<>();
+        List<PresentBalanceResult.Item> items = new ArrayList<>();
         BigDecimal totalDeposit = BigDecimal.ZERO;
         for (StrategyRefLite strategy : strategies) {
             Optional<PositionView> latest = mockSimulationDataPort.findLatestPosition(strategy.id());
@@ -163,11 +163,10 @@ public class MockBrokerAdapter implements PortfolioPort, MarginPort, SellableQua
             totalDeposit = totalDeposit.add(position.deposit());
             if (position.holdings() > 0 && position.avgPrice() != null) {
                 BigDecimal currentPrice = latestPrice(strategy.ticker());
-                holdings.add(new PresentBalanceResult.TossHolding(strategy.ticker(), position.holdings(), position.avgPrice(), currentPrice));
+                items.add(new PresentBalanceResult.Item(strategy.ticker(), position.holdings(), currentPrice));
             }
         }
-        // 모의계좌는 KRW 환전 개념이 없음 — krwDeposit=0, rate=0으로 집계(문서화된 근사치, DB 스냅샷 기반)
-        // rate=0이면 aggregateToss()가 hasRate=false 경로로 0으로 나누지 않고 안전하게 처리
-        return PresentBalanceResult.aggregateToss(holdings, totalDeposit, BigDecimal.ZERO, BigDecimal.ZERO);
+        // 모의계좌는 원화 예수금이 없다 — USD 원장 예수금 합만(DB 스냅샷 기반 근사치)
+        return new PresentBalanceResult(items, totalDeposit, BigDecimal.ZERO);
     }
 }

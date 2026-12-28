@@ -1,8 +1,6 @@
 package com.kista.tradingcore.broker.adapter.out.toss;
 
-import com.kista.tradingcore.broker.adapter.out.marketdata.FrankfurterExchangeRateClient;
 import com.kista.tradingcore.broker.domain.model.BrokerAccountRef;
-import com.kista.tradingcore.broker.domain.model.ReferenceExchangeRate;
 import com.kista.shared.kernel.Currency;
 import com.kista.tradingcore.broker.domain.model.PresentBalanceResult;
 import com.kista.shared.kernel.Broker;
@@ -17,7 +15,6 @@ import org.junit.jupiter.api.parallel.ExecutionMode;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import java.math.BigDecimal;
-import java.time.LocalDate;
 import java.util.List;
 import java.util.UUID;
 import java.util.concurrent.CyclicBarrier;
@@ -30,7 +27,6 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
-import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.when;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -41,7 +37,6 @@ import static org.mockito.Mockito.verify;
 class TossHoldingsApiTest {
 
     @Mock TossHttpClient tossHttpClient;
-    @Mock FrankfurterExchangeRateClient referenceRateClient;
     TossHoldingsApi tossHoldingsApi;
 
     static final BrokerAccountRef ACCOUNT = new BrokerAccountRef(
@@ -51,10 +46,7 @@ class TossHoldingsApiTest {
 
     @BeforeEach
     void setUp() {
-        tossHoldingsApi = new TossHoldingsApi(tossHttpClient, referenceRateClient);
-        // 잔고 환산용 기준율 기본값 — 개별 테스트가 필요하면 재정의
-        lenient().when(referenceRateClient.usdKrw())
-            .thenReturn(new ReferenceExchangeRate(new BigDecimal("1400"), LocalDate.of(2026, 1, 5), "FRANKFURTER"));
+        tossHoldingsApi = new TossHoldingsApi(tossHttpClient);
     }
 
     private void stubNoAccountHeader() {}
@@ -104,10 +96,10 @@ class TossHoldingsApiTest {
     }
 
     @Test
-    @DisplayName("getPresentBalance: holdings·USD·KRW·환율 4개 호출이 병렬 실행된다")
-    void getPresentBalance_fourCallsRunInParallel() throws Exception {
-        // 4개 독립 호출이 모두 barrier에 동시 도달해야만 진행 — 순차 실행이면 타임아웃으로 실패
-        CyclicBarrier barrier = new CyclicBarrier(4);
+    @DisplayName("getPresentBalance: holdings·USD·KRW 3개 호출이 병렬 실행된다")
+    void getPresentBalance_threeCallsRunInParallel() throws Exception {
+        // 3개 독립 호출이 모두 barrier에 동시 도달해야만 진행 — 순차 실행이면 타임아웃으로 실패
+        CyclicBarrier barrier = new CyclicBarrier(3);
 
         when(tossHttpClient.get(eq("/api/v1/holdings"), any(), any(), any(ParameterizedTypeReference.class)))
             .thenAnswer(inv -> {
@@ -123,30 +115,9 @@ class TossHoldingsApiTest {
                 String amount = "USD".equals(currency) ? "100.00" : "140000";
                 return new TossResult<>(new TossHoldingsApi.BuyableAmountResponse(amount));
             });
-        when(referenceRateClient.usdKrw()).thenAnswer(inv -> {
-            barrier.await(2, TimeUnit.SECONDS);
-            return new ReferenceExchangeRate(new BigDecimal("1400"), LocalDate.of(2026, 1, 5), "FRANKFURTER");
-        });
-
         PresentBalanceResult result = tossHoldingsApi.getPresentBalance(ACCOUNT);
 
         assertThat(result).isNotNull();
-    }
-
-    @Test
-    @DisplayName("getPresentBalance: 환율 조회 실패는 잔고를 막지 않고 rate 0(원화 환산 생략)으로 계산한다")
-    void getPresentBalance_rateFailure_fallsBackToZeroRate() {
-        when(tossHttpClient.get(eq("/api/v1/holdings"), any(), any(), any(ParameterizedTypeReference.class)))
-            .thenReturn(new TossResult<>(new TossHoldingsApi.HoldingsResponse(List.of(
-                new TossHoldingsApi.HoldingItem("SOXL", "10", "100", "110")))));
-        when(tossHttpClient.get(eq("/api/v1/buying-power"), any(), any(), any(ParameterizedTypeReference.class)))
-            .thenReturn(new TossResult<>(new TossHoldingsApi.BuyableAmountResponse("100.00")));
-        when(referenceRateClient.usdKrw()).thenThrow(new IllegalStateException("환율 장애"));
-
-        PresentBalanceResult result = tossHoldingsApi.getPresentBalance(ACCOUNT);
-
-        assertThat(result.items()).singleElement().satisfies(i -> assertThat(i.holdings()).isEqualTo(10));
-        assertThat(result.exchangeRateKrwPerUsd()).isEqualByComparingTo("0");
     }
 
     @Test
@@ -154,8 +125,8 @@ class TossHoldingsApiTest {
     void getPresentBalance_depositsAndEvaluation() {
         when(tossHttpClient.get(eq("/api/v1/holdings"), any(), any(), any(ParameterizedTypeReference.class)))
             .thenReturn(new TossResult<>(new TossHoldingsApi.HoldingsResponse(List.of(
-                new TossHoldingsApi.HoldingItem("SOXL", "10", "100", "110.25"),
-                new TossHoldingsApi.HoldingItem("TQQQ", "3", "50", "55.335")))));
+                new TossHoldingsApi.HoldingItem("SOXL", "10", "110.25"),
+                new TossHoldingsApi.HoldingItem("TQQQ", "3", "55.335")))));
         when(tossHttpClient.get(eq("/api/v1/buying-power"), any(), any(), any(ParameterizedTypeReference.class)))
             .thenAnswer(inv -> {
                 @SuppressWarnings("unchecked")
@@ -168,17 +139,15 @@ class TossHoldingsApiTest {
 
         assertThat(result.depositUsd()).isEqualByComparingTo("321.45");
         assertThat(result.depositKrw()).isEqualByComparingTo("98765");
-        // SOXL 10 × 110.25 = 1102.50, TQQQ 3 × 55.335 = 166.005 → 166.01
-        assertThat(result.items()).extracting(PresentBalanceResult.Item::evalAmountUsd)
-            .usingComparatorForType(BigDecimal::compareTo, BigDecimal.class)
-            .containsExactly(new BigDecimal("1102.50"), new BigDecimal("166.01"));
+        // SOXL 10 × 110.25 = 1102.50, TQQQ 3 × 55.335 = 166.005 → 166.01 — 합 1268.51
+        assertThat(result.evaluationUsd()).isEqualByComparingTo("1268.51");
     }
 
     @Test
     @DisplayName("판매 가능 수량은 미체결 매도를 빼지 않은 보유 수량 — /sellable-quantity(순수량)를 쓰면 배정이 PLACED SELL을 이중 차감한다")
     void getSellableQuantity_returnsHoldingQuantityNotNetSellable() {
         // 실측(2026-10-17): 보유 30·미체결 매도 1일 때 /sellable-quantity=29 — 포트 계약(Toss ovrs_cblc_qty·Mock과 동일)은 총량 30
-        var item = new TossHoldingsApi.HoldingItem("SOXL", "30", "101", "100.33");
+        var item = new TossHoldingsApi.HoldingItem("SOXL", "30", "100.33");
         when(tossHttpClient.get(eq("/api/v1/holdings"), any(), any(), any(ParameterizedTypeReference.class)))
             .thenReturn(new TossResult<>(new TossHoldingsApi.HoldingsResponse(List.of(item))));
 
@@ -199,8 +168,8 @@ class TossHoldingsApiTest {
     @Test
     @DisplayName("소수 수량 보유는 정수 내림 — 1주 미만 종목은 보유 현황에서 제외")
     void fractionalQuantity_isFlooredInsteadOfFailing() {
-        var soxl = new TossHoldingsApi.HoldingItem("SOXL", "10.5", "101", "100.33");
-        var tqqq = new TossHoldingsApi.HoldingItem("TQQQ", "0.3", "50", "55");
+        var soxl = new TossHoldingsApi.HoldingItem("SOXL", "10.5", "100.33");
+        var tqqq = new TossHoldingsApi.HoldingItem("TQQQ", "0.3", "55");
         when(tossHttpClient.get(eq("/api/v1/holdings"), any(), any(), any(ParameterizedTypeReference.class)))
             .thenReturn(new TossResult<>(new TossHoldingsApi.HoldingsResponse(List.of(soxl, tqqq))));
         when(tossHttpClient.get(eq("/api/v1/buying-power"), any(), any(), any(ParameterizedTypeReference.class)))

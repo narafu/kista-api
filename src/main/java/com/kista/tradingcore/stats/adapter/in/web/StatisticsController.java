@@ -25,13 +25,17 @@ public class StatisticsController {
 
     private final AccountStatisticsService accountStatistics;
 
-    // 체결기준현재잔고 조회 — 브로커 어댑터 경유(Toss: 보유종목+예수금 직접 산출)
-    @Operation(summary = "현재 잔고 조회", description = "브로커 어댑터 경유(Toss: 보유종목+예수금 직접 산출) — 체결 기준 현재 보유 종목별 잔고 및 평가손익 조회.")
+    // 증권사 기준 잔고 조회 — 계좌 증권사(메리츠·토스·모의) 어댑터 경유, 계좌 상세가 읽는 예수금·평가금만
+    @Operation(summary = "증권사 기준 잔고 조회", description = "계좌의 증권사(메리츠·토스·모의)에서 달러 예수금·원화 예수금·달러 평가금을 조회합니다. "
+            + "메리츠 예수금은 외화추정예수금과 원화 기준 예수금, 토스는 USD·KRW 매수가능금액입니다. 원화는 달러로 환산하지 않습니다.")
     @ApiResponses({
             @ApiResponse(responseCode = "200", description = "조회 성공"),
             @ApiResponse(responseCode = "403", description = "내 계좌가 아님"),
             @ApiResponse(responseCode = "404", description = "계좌를 찾을 수 없음"),
-            @ApiResponse(responseCode = "503", description = "브로커 API 호출 실패")
+            @ApiResponse(responseCode = "422", description = "증권사 키가 유효하지 않거나 권한 부족"),
+            @ApiResponse(responseCode = "429", description = "증권사 호출 한도 초과"),
+            @ApiResponse(responseCode = "502", description = "증권사 호출의 예상 밖 실패(BROKER_CALL_FAILED)"),
+            @ApiResponse(responseCode = "503", description = "증권사 API 장애")
     })
     @GetMapping("/portfolio")
     public PortfolioSummaryResponse getPresentBalance(

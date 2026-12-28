@@ -4828,89 +4828,22 @@
             "description" : "KRW 예수금 (원화 그대로, 토스는 KRW 매수가능금액)",
             "type" : "number"
           },
-          "evalProfitUsdSum" : {
-            "description" : "USD 평가손익 합계",
-            "type" : "number"
-          },
-          "exchangeRateKrwPerUsd" : {
-            "description" : "환율 (1 USD = ? KRW)",
-            "type" : "number"
-          },
           "posEvalUsd" : {
-            "description" : "USD 평가금 (포지션 evalAmountUsd 합계)",
-            "type" : "number"
-          },
-          "totalAsset" : {
-            "description" : "총자산 (KRW)",
-            "type" : "number"
-          },
-          "totalEvalProfit" : {
-            "description" : "총평가손익 (KRW)",
-            "type" : "number"
-          },
-          "totalReturnRate" : {
-            "description" : "총수익률 (%)",
+            "description" : "USD 평가금 (종목별 현재가 × 보유 수량 합계)",
             "type" : "number"
           }
         },
-        "required" : [ "deposit", "depositKrw", "evalProfitUsdSum", "exchangeRateKrwPerUsd", "posEvalUsd", "totalAsset", "totalEvalProfit", "totalReturnRate" ],
+        "required" : [ "deposit", "depositKrw", "posEvalUsd" ],
         "type" : "object"
       },
       "PortfolioSummaryResponse" : {
         "properties" : {
-          "positions" : {
-            "description" : "종목별 잔고 목록",
-            "items" : {
-              "$ref" : "#/components/schemas/PositionDto"
-            },
-            "type" : "array"
-          },
           "summary" : {
             "$ref" : "#/components/schemas/PortfolioSummaryDto",
-            "description" : "계좌 전체 요약"
+            "description" : "계좌 증권사 기준 요약"
           }
         },
-        "required" : [ "positions", "summary" ],
-        "type" : "object"
-      },
-      "PositionDto" : {
-        "properties" : {
-          "avgPrice" : {
-            "description" : "평균단가 (USD)",
-            "type" : "number"
-          },
-          "currentPrice" : {
-            "description" : "현재가 (USD)",
-            "type" : "number"
-          },
-          "evalAmountUsd" : {
-            "description" : "외화평가금액",
-            "type" : "number"
-          },
-          "exchangeCode" : {
-            "description" : "해외거래소코드",
-            "example" : "AMEX",
-            "type" : [ "string", "null" ]
-          },
-          "holdings" : {
-            "description" : "잔고수량",
-            "type" : "number"
-          },
-          "profitLossUsd" : {
-            "description" : "평가손익 (USD)",
-            "type" : "number"
-          },
-          "profitRate" : {
-            "description" : "평가손익률 (%)",
-            "type" : "number"
-          },
-          "ticker" : {
-            "description" : "종목코드",
-            "enum" : [ "MAGX", "USD", "TQQQ", "SOXL", "UPRO", "QLD", "BITO", "EETH" ],
-            "type" : "string"
-          }
-        },
-        "required" : [ "avgPrice", "currentPrice", "evalAmountUsd", "holdings", "profitLossUsd", "profitRate", "ticker" ],
+        "required" : [ "summary" ],
         "type" : "object"
       },
       "PositionSnapshot" : {
@@ -6622,7 +6555,7 @@
     },
     "/api/accounts/{accountId}/portfolio" : {
       "get" : {
-        "description" : "브로커 어댑터 경유(Toss: 보유종목+예수금 직접 산출) — 체결 기준 현재 보유 종목별 잔고 및 평가손익 조회.",
+        "description" : "계좌의 증권사(메리츠·토스·모의)에서 달러 예수금·원화 예수금·달러 평가금을 조회합니다. 메리츠 예수금은 외화추정예수금과 원화 기준 예수금, 토스는 USD·KRW 매수가능금액입니다. 원화는 달러로 환산하지 않습니다.",
         "operationId" : "getPresentBalance",
         "parameters" : [ {
           "description" : "계좌 ID",
@@ -6666,6 +6599,36 @@
             },
             "description" : "계좌를 찾을 수 없음"
           },
+          "422" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/PortfolioSummaryResponse"
+                }
+              }
+            },
+            "description" : "증권사 키가 유효하지 않거나 권한 부족"
+          },
+          "429" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/PortfolioSummaryResponse"
+                }
+              }
+            },
+            "description" : "증권사 호출 한도 초과"
+          },
+          "502" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/PortfolioSummaryResponse"
+                }
+              }
+            },
+            "description" : "증권사 호출의 예상 밖 실패(BROKER_CALL_FAILED)"
+          },
           "503" : {
             "content" : {
               "*/*" : {
@@ -6674,10 +6637,10 @@
                 }
               }
             },
-            "description" : "브로커 API 호출 실패"
+            "description" : "증권사 API 장애"
           }
         },
-        "summary" : "현재 잔고 조회",
+        "summary" : "증권사 기준 잔고 조회",
         "tags" : [ "통계" ]
       }
     },

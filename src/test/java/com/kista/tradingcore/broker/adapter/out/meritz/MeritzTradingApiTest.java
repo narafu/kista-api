@@ -135,10 +135,10 @@ class MeritzTradingApiTest {
 
         PresentBalanceResult r = api.getPresentBalance(ACCOUNT);
 
-        // 10 + 1.5 = 11.5주 → 정수 11주, 평단은 수량 가중 (10×100 + 1.5×90) / 11.5
+        // 10 + 1.5 = 11.5주 → 정수 11주, 현재가는 값이 있는 첫 행
         assertThat(r.items()).singleElement().satisfies(i -> {
             assertThat(i.holdings()).isEqualTo(11);
-            assertThat(i.avgPrice()).isEqualByComparingTo(new java.math.BigDecimal("1135").divide(new java.math.BigDecimal("11.5"), 6, java.math.RoundingMode.HALF_UP));
+            assertThat(i.currentPrice()).isEqualByComparingTo("100");
         });
     }
 
@@ -153,14 +153,12 @@ class MeritzTradingApiTest {
         assertThat(r.items()).singleElement().satisfies(i -> {
             assertThat(i.ticker()).isEqualTo(StrategyTicker.SOXL);
             assertThat(i.holdings()).isEqualTo(417);
-            assertThat(i.evalAmountUsd()).isEqualByComparingTo("34068.90");
         });
-        assertThat(r.exchangeRateKrwPerUsd()).isEqualByComparingTo("1325.5");
+        // 평가금 = 417주 × 81.70
+        assertThat(r.evaluationUsd()).isEqualByComparingTo("34068.90");
         // USD는 추정예수금(결제 전 매수 대금을 뺀 금액)만, KRW 예수금은 환산하지 않고 원화 그대로
         assertThat(r.depositUsd()).isEqualByComparingTo("6000.00");
         assertThat(r.depositKrw()).isEqualByComparingTo("19609");
-        // 총자산(KRW)도 추정예수금 기준 — (34068.90 + 6000) × 1325.5 + 19609
-        assertThat(r.totalAsset()).isEqualByComparingTo("53130936");
     }
 
     @Test

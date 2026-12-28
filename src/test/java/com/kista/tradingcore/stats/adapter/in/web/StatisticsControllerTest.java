@@ -43,23 +43,21 @@ class StatisticsControllerTest {
     @Test
     void portfolio_returns_200_with_result() throws Exception {
         PresentBalanceResult result = new PresentBalanceResult(
-                List.of(new PresentBalanceResult.Item(StrategyTicker.SOXL, 3, new BigDecimal("20.00"), new BigDecimal("25.50"),
-                        new BigDecimal("76.50"), new BigDecimal("16.50"), new BigDecimal("27.50"), "AMEX")),
-                new BigDecimal("1000.00"), new BigDecimal("50.00"), new BigDecimal("5.0"),
-                new BigDecimal("7926.03"), new BigDecimal("120000"), new BigDecimal("1450")
-        );
+                List.of(new PresentBalanceResult.Item(StrategyTicker.SOXL, 3, new BigDecimal("25.50"))),
+                new BigDecimal("7926.03"), new BigDecimal("120000"));
         when(accountStatistics.getPresentBalance(eq(ACCOUNT_ID), any()))
                 .thenReturn(result);
 
         mockMvc.perform(get("/api/accounts/" + ACCOUNT_ID + "/portfolio")
                         .with(authentication(userToken(DEV_USER_UUID))))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.summary.totalAsset").value(1000.00))
                 // 예수금은 통화별로 따로 내리고, 쓰지 않는 USD 총자산 칸은 없다
                 .andExpect(jsonPath("$.summary.deposit").value(7926.03))
                 .andExpect(jsonPath("$.summary.depositKrw").value(120000))
                 .andExpect(jsonPath("$.summary.posEvalUsd").value(76.50))
-                .andExpect(jsonPath("$.summary.totalAssetActual").doesNotExist());
+                // 화면이 읽는 세 값만 내린다
+                .andExpect(jsonPath("$.summary.length()").value(3))
+                .andExpect(jsonPath("$.positions").doesNotExist());
     }
 
     @Test

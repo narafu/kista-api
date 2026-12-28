@@ -11,7 +11,8 @@
 - 구성: adapter/out/toss/   ← TossHttpClient/TossConfig/TossAuthApi/TossHoldingsApi/TossOrderApi/TossPriceApi/TossResponseParser/TossResult
 - TossTokenCache(계좌 access token 메모리 캐시 — client_id(appKey) 키, JVM-local 키별 락, 만료 5분 전 폐기, 최근 발급 2초 보호 구간)
 - TossHoldingsApi(Portfolio·Margin·SellableQuantity)·TossOrderApi(BrokerOrderCorrection·Execution)·TossPriceApi(BrokerPrice)가 Port를 직접 구현하고, `TossConfig.tossCapabilities`가 `BrokerCapabilities` 묶음으로 등록한다
-- Toss 공용 시세·환율 경로는 없다(계좌 토큰만 쓴다). 공용 환율은 Frankfurter, DCA 일봉은 공용 시세(`MarketDataClient.dailyCandles`)다.
+- Toss 공용 시세·환율 경로는 없다(계좌 토큰만 쓴다). DCA 일봉은 공용 시세(`MarketDataClient.dailyCandles`)다.
+- 보유 현황(`TossHoldingsApi.getPresentBalance`)은 `/api/v1/holdings`(종목·`quantity`·`lastPrice`)와 `/api/v1/buying-power?currency=USD|KRW`(`cashBuyingPower`) 3건을 병렬로 부른다. 예수금은 USD·KRW 매수가능금액을 통화별로 그대로 내리고 환율·평단은 쓰지 않는다.
 - DCA 주문 가격: Toss: 매수는 캡가(지정가) 기준으로 보정하고, 매도는 0.01 규칙을 적용한다.
 
 ### 계좌번호 포맷

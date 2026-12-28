@@ -38,7 +38,6 @@ class MeritzTradingApi implements PortfolioPort, MarginPort, SellableQuantityPor
     private static final String ESTIMATE_PATH = "/trading/v1/overseas/orders/estimate";
     private static final String HISTORY_PATH = "/trading/v1/overseas/orders/history";
 
-    private static final int AVG_PRICE_SCALE = 6; // 평균단가 자릿수 — 스펙 avrg_unpr 소수 6자리
     private final MeritzHttpClient http;
 
     @JsonIgnoreProperties(ignoreUnknown = true)
@@ -46,15 +45,13 @@ class MeritzTradingApi implements PortfolioPort, MarginPort, SellableQuantityPor
             @JsonProperty("rmnd_clcd") String balanceClass,       // 잔고구분 1 일반 / 2 소수 / 3 대출 — 같은 종목이 구분별 행으로 온다
             @JsonProperty("ovrs_stck_symb_iscd") String symbol,   // 종목코드(접미사 없는 심볼)
             @JsonProperty("rmnd_dqty") String holdings,           // 잔고수량 — "417.0000000000" 소수 표기
-            @JsonProperty("avrg_unpr") String avgPrice,           // 평균단가
             @JsonProperty("psnt_prc") String currentPrice) {}     // 현재가
 
     @JsonIgnoreProperties(ignoreUnknown = true)
     record CurrencyRow(
             @JsonProperty("crcd") String currency,
             @JsonProperty("frcr_amt") String deposit,             // 외화예수금 — 결제일(D) 기준, 결제 전 매수·매도 정산금 미반영
-            @JsonProperty("estm_frcr_amt") String estimatedDeposit, // 외화추정예수금 — 결제 예정 정산금 반영(메리츠 앱 출금가능금액과 같은 기준)
-            @JsonProperty("vltn_exrt") String rate) {             // 평가환율
+            @JsonProperty("estm_frcr_amt") String estimatedDeposit) { // 외화추정예수금 — 결제 예정 정산금 반영(메리츠 앱 출금가능금액과 같은 기준)
 
         // 보유 현황 예수금은 추정예수금 — 매수 직후 결제 전 대금이 남아 있는 것처럼 보이지 않게 한다. 응답에 없으면 외화예수금
         String estimatedOrSettled() {
@@ -101,28 +98,25 @@ class MeritzTradingApi implements PortfolioPort, MarginPort, SellableQuantityPor
 
     @Override
     public PresentBalanceResult getPresentBalance(BrokerAccountRef account) {
-        // 종목별로 잔고구분 행을 합친다 — 수량은 합산 후 정수 내림, 평단은 수량 가중 평균
+        // 종목별로 잔고구분 행을 합친다 — 수량은 합산 후 정수 내림, 현재가는 값이 있는 첫 행
         Map<StrategyTicker, List<HoldingRow>> bySymbol = new LinkedHashMap<>();
         for (HoldingRow h : holdings(account)) {
             StrategyTicker.tryParse(h.symbol()).ifPresent(t -> bySymbol.computeIfAbsent(t, _ -> new ArrayList<>()).add(h));
         }
-        List<PresentBalanceResult.TossHolding> holdings = new ArrayList<>();
+        List<PresentBalanceResult.Item> items = new ArrayList<>();
         bySymbol.forEach((ticker, rows) -> {
             BigDecimal qty = rows.stream().map(h -> orZero(h.holdings())).reduce(BigDecimal.ZERO, BigDecimal::add);
             if (wholeOf(qty) == 0) return; // 전략 종목 밖·1주 미만은 제외
-            BigDecimal cost = rows.stream().map(h -> orZero(h.holdings()).multiply(orZero(h.avgPrice())))
-                    .reduce(BigDecimal.ZERO, BigDecimal::add);
-            holdings.add(new PresentBalanceResult.TossHolding(ticker, wholeOf(qty),
-                    cost.divide(qty, AVG_PRICE_SCALE, RoundingMode.HALF_UP), rows.stream()
+            items.add(new PresentBalanceResult.Item(ticker, wholeOf(qty), rows.stream()
                     .map(h -> MeritzResponse.decimal(h.currentPrice())).filter(Objects::nonNull).findFirst().orElse(null)));
         });
+        // 예수금 — USD는 외화잔고의 추정예수금, KRW는 주문가능금액 응답 KRW 행의 기준 예수금(원화 그대로)
         CurrencyRow usd = http.rowList(http.get(CURRENCIES_PATH, account, new LinkedMultiValueMap<>()), CurrencyRow.class)
                 .stream().filter(c -> "USD".equals(c.currency())).findFirst().orElse(null);
         EstimateRow krw = estimateRow(account, "KRW");
-        return PresentBalanceResult.aggregateToss(holdings,
+        return new PresentBalanceResult(items,
                 orZero(usd == null ? null : usd.estimatedOrSettled()),
-                orZero(krw == null ? null : krw.deposit()),
-                orZero(usd == null ? null : usd.rate()));
+                orZero(krw == null ? null : krw.deposit()));
     }
 
     // cntg_cls_code=0(전체) 조회 후 체결수량>0만 — 체결만(1)이 부분체결 후 만료 건을 주는지 미실측

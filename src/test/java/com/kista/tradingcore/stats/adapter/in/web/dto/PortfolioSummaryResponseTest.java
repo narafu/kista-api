@@ -18,10 +18,10 @@ class PortfolioSummaryResponseTest {
     @DisplayName("현재가가 모두 있으면 평가금은 종목별 금액을 달러 자릿수로 반올림한 뒤 더한 값이다")
     void summary_keepsDepositsAndRoundsEachPositionBeforeSum() {
         // 1주 × 10.005 → 10.01, 1주 × 20.005 → 20.01 — 합한 뒤 반올림하면 30.01이라 순서가 드러난다
-        PresentBalanceResult balance = PresentBalanceResult.aggregateToss(List.of(
-                        new PresentBalanceResult.TossHolding(StrategyTicker.SOXL, 1, new BigDecimal("9"), new BigDecimal("10.005")),
-                        new PresentBalanceResult.TossHolding(StrategyTicker.TQQQ, 1, new BigDecimal("19"), new BigDecimal("20.005"))),
-                new BigDecimal("7926.03"), new BigDecimal("123456"), new BigDecimal("1450"));
+        PresentBalanceResult balance = new PresentBalanceResult(List.of(
+                        new PresentBalanceResult.Item(StrategyTicker.SOXL, 1, new BigDecimal("10.005")),
+                        new PresentBalanceResult.Item(StrategyTicker.TQQQ, 1, new BigDecimal("20.005"))),
+                new BigDecimal("7926.03"), new BigDecimal("123456"));
 
         PortfolioSummaryResponse.SummaryDto summary = PortfolioSummaryResponse.from(balance).summary();
 
@@ -33,8 +33,7 @@ class PortfolioSummaryResponseTest {
     @Test
     @DisplayName("보유가 없으면 평가금은 0이다")
     void summary_noHoldings_zeroEvaluation() {
-        PresentBalanceResult balance = PresentBalanceResult.aggregateToss(List.of(),
-                new BigDecimal("500.00"), BigDecimal.ZERO, BigDecimal.ZERO);
+        PresentBalanceResult balance = new PresentBalanceResult(List.of(), new BigDecimal("500.00"), BigDecimal.ZERO);
 
         PortfolioSummaryResponse.SummaryDto summary = PortfolioSummaryResponse.from(balance).summary();
 

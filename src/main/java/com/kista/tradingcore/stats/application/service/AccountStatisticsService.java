@@ -46,7 +46,7 @@ public class AccountStatisticsService {
     private final MarketDataClient marketData;   // 공용 시세 — 전일 종가
     private final Clock clock; // 현재 시각 기준 — 테스트에서 Clock.fixed 주입
 
-    // 체결기준현재잔고 — Toss: 보유종목+예수금 직접 산출
+    // 증권사 기준 잔고 — 종목별 보유와 통화별 예수금(계좌 증권사 어댑터 경유)
     public PresentBalanceResult getPresentBalance(UUID accountId, UUID requesterId) {
         Account account = accountPort.requireOwnedAccount(accountId, requesterId);
         return BrokerCallGuard.wrap("잔고 조회", () ->

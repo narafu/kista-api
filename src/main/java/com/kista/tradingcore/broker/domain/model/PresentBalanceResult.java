@@ -3,98 +3,37 @@ import com.kista.shared.kernel.Currency;
 import com.kista.shared.kernel.StrategyTicker;
 
 import java.math.BigDecimal;
-import java.math.RoundingMode;
 import java.util.List;
 import org.springframework.modulith.NamedInterface;
 
+// 증권사 보유 현황 — 종목별 보유와 통화별 예수금. 화면 평가금은 evaluationUsd()로 계산한다
 @NamedInterface("api")
 public record PresentBalanceResult(
-        List<Item> items,              // output1: 종목별 잔고
-        BigDecimal totalAsset,      // output3: tot_asst_amt (총자산 — KRW)
-        BigDecimal totalEvalProfit,    // output3: tot_evlu_pfls_amt (총평가손익 — KRW)
-        BigDecimal totalReturnRate,    // output3: evlu_erng_rt1 (총수익률 %)
-        BigDecimal depositUsd,      // USD 예수금 — 원화 환산분 미포함 (Meritz: 외화추정예수금, Toss: USD 매수가능금액)
-        BigDecimal depositKrw,      // KRW 예수금 — 원화 그대로 (Meritz: 기준 예수금, Toss: KRW 매수가능금액, Mock: 0)
-        BigDecimal exchangeRateKrwPerUsd  // 환율 (1 USD = ? KRW, TOSS: 실값)
+        List<Item> items,      // 종목별 보유 — 전략 종목·1주 이상만
+        BigDecimal depositUsd, // USD 예수금 — 원화 환산분 미포함 (Meritz: 외화추정예수금, Toss: USD 매수가능금액, Mock: 원장 예수금 합)
+        BigDecimal depositKrw  // KRW 예수금 — 원화 그대로 (Meritz: 기준 예수금, Toss: KRW 매수가능금액, Mock: 0)
 ) {
+    public PresentBalanceResult {
+        items = List.copyOf(items);
+        // 예수금은 통화 자릿수로 맞춘다 — 원화를 달러로 환산해 섞지 않는다(환율에 따라 달러 예수금이 흔들린다)
+        depositUsd = Currency.USD.round(depositUsd);
+        depositKrw = Currency.KRW.round(depositKrw);
+    }
+
     @NamedInterface("api")
     public record Item(
-            StrategyTicker ticker,             // pdno: 종목코드
-            int holdings,              // cblc_qty13: 잔고수량
-            BigDecimal avgPrice,       // avg_unpr3: 평균단가
-            BigDecimal currentPrice,   // ovrs_now_pric1: 현재가
-            BigDecimal evalAmountUsd,  // frcr_evlu_amt2: 외화평가금액
-            BigDecimal profitLossUsd,  // evlu_pfls_amt2: 평가손익
-            BigDecimal profitRate,     // evlu_pfls_rt1: 평가손익율 %
-            String exchangeCode        // ovrs_excg_cd: 해외거래소코드
-    ) {}
-
-    // Toss 어댑터가 추출한 원시 보유 종목 값 — KRW 환산·수익률 계산은 aggregateToss()가 담당
-    public record TossHolding(
-            StrategyTicker ticker,          // 종목코드
-            int holdings,           // 보유 수량
-            BigDecimal avgPrice,    // 평균 매입가 (USD)
-            BigDecimal currentPrice // 현재가 (USD)
-    ) {}
-
-    private static final BigDecimal HUNDRED = new BigDecimal("100");
-
-    // Toss 전용 집계 팩토리 — 종목별 평가·손익·수익률 및 KRW 환산 총자산·총수익률 계산
-    public static PresentBalanceResult aggregateToss(
-            List<TossHolding> holdings,
-            BigDecimal deposit,
-            BigDecimal krwDeposit,
-            BigDecimal rate
+            StrategyTicker ticker,   // 종목
+            int holdings,            // 보유 수량(정수 주)
+            BigDecimal currentPrice  // 현재가 (USD)
     ) {
-        // 종목별 외화평가금액·평가손익·수익률 산출
-        List<Item> items = holdings.stream()
-                .map(h -> {
-                    BigDecimal evalAmountUsd = Currency.USD.round(
-                            h.currentPrice().multiply(BigDecimal.valueOf(h.holdings())));
-                    BigDecimal profitLossUsd = Currency.USD.round(
-                            h.currentPrice().subtract(h.avgPrice()).multiply(BigDecimal.valueOf(h.holdings())));
-                    BigDecimal profitRate = h.avgPrice().compareTo(BigDecimal.ZERO) > 0
-                            ? h.currentPrice().subtract(h.avgPrice())
-                              .divide(h.avgPrice(), 4, RoundingMode.HALF_UP)
-                              .multiply(HUNDRED)
-                              .setScale(2, RoundingMode.HALF_UP)
-                            : BigDecimal.ZERO;
-                    return new Item(
-                            h.ticker(), h.holdings(), h.avgPrice(), h.currentPrice(),
-                            evalAmountUsd, profitLossUsd, profitRate, "AMEX"
-                    );
-                })
-                .toList();
+        // 종목 평가금 — 현재가 × 수량을 달러 자릿수로 반올림
+        BigDecimal evaluationUsd() {
+            return Currency.USD.round(currentPrice.multiply(BigDecimal.valueOf(holdings)));
+        }
+    }
 
-        // KRW 기준 합산
-        BigDecimal totalEvalUsd = items.stream().map(Item::evalAmountUsd)
-                .reduce(BigDecimal.ZERO, BigDecimal::add);
-        BigDecimal totalProfitUsd = items.stream().map(Item::profitLossUsd)
-                .reduce(BigDecimal.ZERO, BigDecimal::add);
-        BigDecimal totalPurchaseUsd = items.stream()
-                .map(item -> item.avgPrice().multiply(BigDecimal.valueOf(item.holdings())))
-                .reduce(BigDecimal.ZERO, BigDecimal::add);
-
-        boolean hasRate = rate.compareTo(BigDecimal.ZERO) > 0;
-        // totalAssetKrw = (포지션USD + USD예수금) × 환율 + KRW예수금
-        BigDecimal totalAssetKrw = Currency.KRW.round(hasRate
-                ? totalEvalUsd.add(deposit).multiply(rate).add(krwDeposit)
-                : krwDeposit);
-        // totalEvalProfitKrw = 평가손익USD × 환율
-        BigDecimal totalEvalProfitKrw = hasRate
-                ? Currency.KRW.round(totalProfitUsd.multiply(rate))
-                : BigDecimal.ZERO;
-        // totalReturnRate = 평가손익KRW / 매입금액KRW × 100
-        BigDecimal totalPurchaseKrw = hasRate
-                ? Currency.KRW.round(totalPurchaseUsd.multiply(rate))
-                : BigDecimal.ZERO;
-        BigDecimal totalReturnRate = totalPurchaseKrw.compareTo(BigDecimal.ZERO) > 0
-                ? totalEvalProfitKrw.divide(totalPurchaseKrw, 4, RoundingMode.HALF_UP)
-                  .multiply(HUNDRED).setScale(2, RoundingMode.HALF_UP)
-                : BigDecimal.ZERO;
-
-        // 예수금은 통화별로 그대로 둔다 — 원화를 달러로 환산해 섞으면 환율에 따라 달러 예수금이 흔들린다
-        return new PresentBalanceResult(items, totalAssetKrw, totalEvalProfitKrw, totalReturnRate,
-                Currency.USD.round(deposit), Currency.KRW.round(krwDeposit), rate);
+    // USD 평가금 — 종목별 금액을 먼저 반올림한 뒤 더한다(합한 뒤 반올림하지 않는다). 보유가 없으면 0
+    public BigDecimal evaluationUsd() {
+        return items.stream().map(Item::evaluationUsd).reduce(BigDecimal.ZERO, BigDecimal::add);
     }
 }
