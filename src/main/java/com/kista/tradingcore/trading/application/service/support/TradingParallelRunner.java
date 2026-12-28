@@ -22,7 +22,7 @@ public class TradingParallelRunner {
 
     private final int maxConcurrentPerGroup; // 그룹별 동시 실행 상한 — 0 이하면 순차 인라인 실행(단위 테스트·긴급 롤백용)
 
-    public TradingParallelRunner(@Value("${app.trading.parallel-per-account:2}") int maxConcurrentPerGroup) {
+    public TradingParallelRunner(@Value("${app.trading.parallel-per-account}") int maxConcurrentPerGroup) {
         this.maxConcurrentPerGroup = maxConcurrentPerGroup;
     }
 

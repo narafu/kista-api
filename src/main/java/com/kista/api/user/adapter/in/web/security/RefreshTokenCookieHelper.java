@@ -18,10 +18,10 @@ public class RefreshTokenCookieHelper {
     private static final String COOKIE_NAME = "refresh_token";
     private static final String COOKIE_PATH = "/"; // proxy가 모든 경로에서 RT를 읽어 자동 갱신할 수 있도록
 
-    @Value("${app.cookie.secure:true}")
+    @Value("${app.cookie.secure}")
     private boolean secure;
 
-    @Value("${app.cookie.same-site:Lax}")
+    @Value("${app.cookie.same-site}")
     private String sameSite;
 
     // RT를 HttpOnly 쿠키로 발급
