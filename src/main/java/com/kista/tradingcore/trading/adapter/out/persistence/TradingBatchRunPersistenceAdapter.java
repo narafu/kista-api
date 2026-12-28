@@ -2,6 +2,7 @@ package com.kista.tradingcore.trading.adapter.out.persistence;
 
 import com.kista.tradingcore.trading.application.port.output.TradingBatchRunPort;
 import com.kista.tradingcore.trading.domain.model.Order;
+import com.kista.tradingcore.trading.domain.model.OrderStatus;
 import com.kista.tradingcore.trading.domain.model.TradingBatchJob;
 import com.kista.tradingcore.trading.domain.model.TradingBatchPhase;
 import com.kista.tradingcore.trading.domain.model.UnreportedDay;
@@ -61,22 +62,27 @@ class TradingBatchRunPersistenceAdapter implements TradingBatchRunPort {
     }
 
     // 하한은 첫 리포트 마커 날짜 — 마커 도입 전 거래일은 마커가 없어도 리포트된 날이라 제외한다
+    // 접수 주문(번호 있음)이 있고 마커가 없는 날은 다시 리포트할 날(reportable)이다. 결과 불명(SUBMITTING) 주문이 남은 날은 마커가 있어도
+    // 체결됐는지 몰라 원장을 믿을 수 없으므로 함께 돌려준다 — 정정(PLACED·FAILED)하면 빠지거나 다시 리포트할 날이 된다.
+    // 결과 불명 주문은 끝난 사이클의 것도 본다 — 그날 리포트가 사이클을 닫거나 롤오버했으면 새 사이클 시드에 그 체결이 빠져 있을 수 있다
     @Override
     public List<UnreportedDay> findUnreportedBefore(LocalDate tradeDate) {
         return jdbcTemplate.query("""
-                SELECT DISTINCT c.strategy_id, o.trade_date
+                SELECT c.strategy_id, o.trade_date, bool_or(o.external_order_id IS NOT NULL AND r.strategy_id IS NULL AND c.end_date IS NULL) AS reportable
                 FROM trading.orders o
                 JOIN trading.strategy_cycle c ON c.id = o.strategy_cycle_id
                 JOIN trading.strategy s ON s.id = c.strategy_id
+                LEFT JOIN trading.trading_batch_report r ON r.trade_date = o.trade_date AND r.strategy_id = c.strategy_id
                 WHERE o.trade_date >= (SELECT MIN(trade_date) FROM trading.trading_batch_report)
                   AND o.trade_date < ?
-                  AND o.external_order_id IS NOT NULL AND o.order_leg <> ?
-                  AND c.end_date IS NULL AND s.deleted_at IS NULL
-                  AND NOT EXISTS (SELECT 1 FROM trading.trading_batch_report r
-                                  WHERE r.trade_date = o.trade_date AND r.strategy_id = c.strategy_id)
+                  AND o.order_leg <> ?
+                  AND s.deleted_at IS NULL
+                  AND ((o.external_order_id IS NOT NULL AND r.strategy_id IS NULL AND c.end_date IS NULL) OR o.status = ?)
+                GROUP BY c.strategy_id, o.trade_date
                 ORDER BY o.trade_date, c.strategy_id
-                """, (rs, _) -> new UnreportedDay(rs.getObject("strategy_id", UUID.class), rs.getObject("trade_date", LocalDate.class)),
-                tradeDate, Order.UNKNOWN_LEG);
+                """, (rs, _) -> new UnreportedDay(rs.getObject("strategy_id", UUID.class), rs.getObject("trade_date", LocalDate.class),
+                        rs.getBoolean("reportable")),
+                tradeDate, Order.UNKNOWN_LEG, OrderStatus.SUBMITTING.name());
     }
 
     @Override

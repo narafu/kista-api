@@ -126,8 +126,9 @@ class TradingService {
         });
     }
 
-    // 지난 거래일 리포트가 끝나지 않은 전략은 그날 체결이 원장(cycle_position)에 없다. 낡은 원장으로 수량·예산을 잡지 않도록 계획에서 뺀다(fail-closed).
-    // 재리포트(TradingCloseScheduler 매시 보정)가 그날을 끝내면 다음 배치부터 다시 계획한다
+    // 지난 거래일 리포트가 끝나지 않았거나 결과 불명(SUBMITTING) 주문이 남은 전략은 그날 체결이 원장(cycle_position)에 없거나 있는지 모른다.
+    // 낡은 원장으로 수량·예산을 잡지 않도록 계획에서 뺀다(fail-closed). 재리포트(TradingCloseScheduler 매시 보정)가 그날을 끝내거나
+    // 관리자가 결과 불명 주문을 정정하면 다음 배치부터 다시 계획한다
     private List<BatchContext> excludeUnreportedDays(List<BatchContext> contexts, LocalDate tradeDate) {
         if (contexts.isEmpty()) return contexts;
         Map<Boolean, List<BatchContext>> behind = splitByUnreported(contexts, tradeDate);
@@ -136,7 +137,7 @@ class TradingService {
         excluded.forEach(ctx -> batchGuard.notifyUser(ctx, "지난 거래일 체결이 아직 장부에 반영되지 않아 이번 주문을 내지 않았습니다. 관리자가 확인 중입니다."));
         List<String> names = excluded.stream().map(ctx -> ctx.account().nickname() + " " + ctx.strategy().ticker()).toList();
         log.warn("지난 거래일 리포트 미완료 — 거래일 {} 계획 제외 {}", tradeDate, names);
-        eventPublisher.publishEvent(new TradingErrorEvent(null, "[리포트 미반영 전략 제외] 지난 거래일 마감 리포트가 끝나지 않아 거래일 "
+        eventPublisher.publishEvent(new TradingErrorEvent(null, "[리포트 미반영 전략 제외] 지난 거래일 마감 리포트가 끝나지 않았거나 접수 결과 불명 주문이 남아 거래일 "
                 + tradeDate + " 배치에서 " + names.size() + "개 전략을 뺐습니다: " + names));
         return behind.get(false);
     }

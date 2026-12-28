@@ -151,23 +151,42 @@ FROM trading.orders WHERE status = 'SUBMITTING' ORDER BY updated_at;
 UPDATE trading.orders SET status = 'PLACED', external_order_id = '<증권사 주문번호>' WHERE id = '<id>' AND status = 'SUBMITTING'; -- 접수됨
 UPDATE trading.orders SET status = 'FAILED' WHERE id = '<id>' AND status = 'SUBMITTING';                                          -- 미접수(같은 날 재실행이 leg를 다시 만든다)
 ```
-- 리포트가 이미 지난 거래일에 PLACED로 정정했고 실제 체결됐다면, 그날 리포트 마커(`trading_batch_report`)가 있을 때만 관리자 수동 체결 보정으로 포지션을 반영한다. 마커가 없으면 다음 매시 :05 자동 재리포트가 반영하므로 보정하지 않는다(이중 반영). 접수 도중 끊긴 날도 같다 — 정정만 하면 매시 :05 리포트가 이어받는다.
+- 지난 거래일 주문이 SUBMITTING으로 남아 있는 동안 그 전략은 계획에서 빠지고 투자금 변경·보관이 막힌다(미리포트로 본다. 그날 사이클이 끝났어도 같다).
+- 진행 중 사이클이고 그날 리포트 마커(`trading_batch_report`)가 없으면(접수를 끝내지 못한 날) PLACED로 정정만 한다 — 다음 매시 :05 자동 재리포트가 체결을 반영한 뒤 풀린다. 보정하면 이중 반영이다. FAILED로 정정하면 그날 다른 접수 주문이 없을 때 바로 풀린다.
+- 마커가 있으면(접수가 끝난 날 — 결과 불명 주문만 빼고 리포트됨) 정정하는 순간 제외가 풀린다. 실제 체결됐다면 아래 "미리포트 거래일 수동 해제 런북"의 0·1단계(시간대, 일시중지)를 먼저 하고 정정 → 수동 체결 보정(주문번호 없이) → 확인 → 재개 순서로 한다. 미접수(FAILED)로 정정한 날은 보정할 것이 없다.
+- 그 주문의 사이클이 끝났으면(그날이든 뒤든, 청산·롤오버) 정정해도 자동 재리포트가 없고 정정하는 순간 제외가 풀린다. 수동 보정은 현재 사이클에만 들어간다. 실제 체결됐다면 일시중지 뒤 정정하고, 현재 사이클 최신 포지션을 증권사 보유 수량·예수금과 비교해 차이를 수동 체결 보정으로 맞춘다(체결일은 현재 사이클 시작일 이후만 받는다). 열린 사이클이 없으면(청산 뒤 정지) 보정이 거절되므로, 재개해 새 사이클이 생긴 뒤 다음 배치 전에 맞춘다.
 
 ### 미리포트 거래일 수동 해제 런북
-지난 거래일 리포트가 매시 재시도에도 계속 실패하는 전략(`[리포트 미반영 전략 제외]` 반복)만 해당한다. 원인을 고칠 수 있으면 기다린다 — 다음 매시 :05에 자동으로 풀린다.
+지난 거래일 리포트가 매시 재시도에도 계속 실패하는 전략(`[리포트 미반영 전략 제외]` 반복)만 해당한다. 원인을 고칠 수 있으면 기다린다 — 다음 매시 :05에 자동으로 풀린다. 결과 불명 주문만 남은 날(1번 SELECT의 `reportable = false`)은 위 "SUBMITTING 잔류 주문 정정 런북"으로 푼다.
+
+마커를 넣는 순간 계획 제외가 풀린다. 보정 전에 배치가 돌거나 보정을 잊으면 낡은 원장으로 주문하므로 순서를 지킨다.
+0. 매매 배치가 돌지 않는 KST 08:00~21:00에, 매시 :05 재시도와 겹치지 않게 :10~:55 사이에 한다.
+1. 화면에서 전략을 일시중지한다. 정지된 전략은 계획되지 않아 아래 단계 사이에 배치가 돌아도 주문이 나가지 않는다.
+2. 1번 SELECT로 대상을 확인하고, 증권사에서 그날 체결을 확인한다. 여러 날이 밀렸으면 오래된 날부터 3~4를 한 날씩 한다. 그날 SUBMITTING 주문도 남아 있으면 먼저 위 런북으로 PLACED·FAILED로 정정한다 — 남아 있으면 마커를 넣어도 미리포트가 풀리지 않아 보정이 거절된다.
+3. 2번으로 마커를 기록한다(그날 자동 재리포트 중단).
+4. 체결이 있으면 곧바로 관리자 수동 체결 보정으로 넣는다(주문번호 없이 — 번호를 넣으면 우리 주문과 겹쳐 거절된다). 체결이 0건이면 마커만 둔다. 번호 없는 보정은 중복 검사가 없다 — 응답이 없거나 오류가 나도 다시 보내지 말고 3번 SELECT로 포지션 행이 늘었는지 먼저 본다.
+5. 1번을 다시 돌려 그 전략이 빠졌는지, 3번으로 최신 포지션이 증권사 보유 수량·예수금과 맞는지 본 뒤 재개한다.
 ```sql
 -- 1. 대상 확인(TradingBatchRunPort.findUnreportedBefore와 같은 조건)
-SELECT DISTINCT c.strategy_id, o.trade_date FROM trading.orders o JOIN trading.strategy_cycle c ON c.id = o.strategy_cycle_id
+SELECT c.strategy_id, o.trade_date, bool_or(o.external_order_id IS NOT NULL AND r.strategy_id IS NULL AND c.end_date IS NULL) AS reportable,
+       bool_or(o.status = 'SUBMITTING') AS has_submitting -- 코드에는 없는 확인용 열
+FROM trading.orders o JOIN trading.strategy_cycle c ON c.id = o.strategy_cycle_id
 JOIN trading.strategy s ON s.id = c.strategy_id AND s.deleted_at IS NULL
-WHERE o.external_order_id IS NOT NULL AND o.order_leg <> 'UNKNOWN' AND c.end_date IS NULL
+LEFT JOIN trading.trading_batch_report r ON r.trade_date = o.trade_date AND r.strategy_id = c.strategy_id
+WHERE o.order_leg <> 'UNKNOWN'
   AND o.trade_date >= (SELECT MIN(trade_date) FROM trading.trading_batch_report) AND o.trade_date < (now() AT TIME ZONE 'Asia/Seoul')::date
-  AND NOT EXISTS (SELECT 1 FROM trading.trading_batch_report r WHERE r.trade_date = o.trade_date AND r.strategy_id = c.strategy_id);
--- 2. 증권사에서 그날 체결을 확인한 뒤 마커 기록(자동 재리포트 중단)
+  AND ((o.external_order_id IS NOT NULL AND r.strategy_id IS NULL AND c.end_date IS NULL) OR o.status = 'SUBMITTING')
+GROUP BY c.strategy_id, o.trade_date ORDER BY o.trade_date;
+-- 2. 마커 기록
 INSERT INTO trading.trading_batch_report (trade_date, strategy_id) VALUES ('<거래일>', '<strategy_id>');
+-- 3. 최신 포지션(보정 전후 비교 — 보정 청산으로 사이클이 닫혀도 보이게 사이클 종료를 보지 않는다)
+SELECT p.created_at, c.end_date, p.holdings, p.avg_price, p.deposit FROM trading.cycle_position p JOIN trading.strategy_cycle c ON c.id = p.strategy_cycle_id
+WHERE c.strategy_id = '<strategy_id>' ORDER BY p.created_at DESC LIMIT 3;
 ```
-3. 곧바로 관리자 수동 체결 보정으로 그날 체결을 넣는다(주문번호 없이 — 번호를 넣으면 우리 주문과 겹쳐 거절된다). 다음 배치 전에 끝내지 않으면 낡은 원장으로 주문한다.
 
-**자동 재리포트를 처음 배포하기 전 1회:** 옛 코드는 리포트가 실패한 날에도 DONE을 남겼고, 그런 날을 마커 없이 수동 보정했다면 배포 뒤 첫 매시 :05에 같은 체결이 다시 더해진다. 배포 전에 1번 SELECT를 돌려, 나온 (거래일, 전략) 중 이미 수동 보정한 것은 배포 전에 2번으로 마커를 넣는다(보정은 다시 하지 않는다). 나머지는 자동 재리포트에 맡긴다.
+**자동 재리포트를 처음 배포하기 전 1회(#13, 이미 했으면 건너뛴다):** 옛 코드는 리포트가 실패한 날에도 DONE을 남겼고, 그런 날을 마커 없이 수동 보정했다면 배포 뒤 첫 매시 :05에 같은 체결이 다시 더해진다. 배포 전에 1번 SELECT를 돌려, `reportable = true`인 (거래일, 전략) 중 이미 수동 보정한 것은 배포 전에 2번으로 마커를 넣는다(보정은 다시 하지 않는다). 나머지는 자동 재리포트에 맡긴다.
+
+**결과 불명 주문 판정을 처음 배포하기 전 1회:** 배포하면 지난 거래일 SUBMITTING이 남은 전략은 바로 계획에서 빠진다. 배포 전에 매매 창 밖에서 1번 SELECT의 `has_submitting = true` 행을 위 SUBMITTING 런북으로 정정한다. 그날 마커가 없는데 그 전략의 뒤 거래일 마커가 이미 있으면(옛 코드가 계획에서 빼지 않은 날) PLACED로 정정해 자동 재리포트에 맡기지 않는다 — 뒤 거래일 위에 그날이 다시 리포트된다. 일시중지 → 2번 마커 → 정정 → 체결이 있으면 번호 없이 수동 보정 → 3번 확인 → 재개 순서로 한다.
 
 ### 주식 분할·병합 런북
 원장은 분할을 자동 반영하지 않는다(TQQQ·SOXL 등 분할 공시 확인은 수동). 분할 적용일 첫 개장 전에 그 종목의 전략마다 한다. 투자금 추가·인출로 흉내 내지 않는다(VR은 V가 커지고, 인출은 평단이 그대로다).

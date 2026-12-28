@@ -117,9 +117,10 @@ public class TradingCloseScheduler {
     }
 
     // 끝나지 않은 마감 리포트 재시도 — 오늘 몫(DONE 아님: 확정 종가 보류·전략별 실패·접수 중단)과 지난 거래일 미리포트를 다음 배치 전에 원장에 반영하려고 매시 한 번 예약한다
+    // 결과 불명 주문의 정정을 기다리는 날만 남았으면 다시 리포트할 게 없어 예약하지 않는다
     private synchronized void retryDeferredReport(LocalDate today) {
         try {
-            if (!isReportUnfinished(today) && batchRunPort.findUnreportedBefore(today).isEmpty()) return;
+            if (!isReportUnfinished(today) && batchRunPort.findUnreportedBefore(today).stream().noneMatch(UnreportedDay::reportable)) return;
             if (reportRetry != null && !reportRetry.isDone()) return;
             log.info("끝나지 않은 마감 리포트 재시도 예약 — 기준일 {}", today);
             scheduleReportRetry(today, clock.instant());
@@ -410,8 +411,10 @@ public class TradingCloseScheduler {
     // 지난 거래일 미리포트 전략만 오래된 날부터 다시 리포트한다 — 그 전략은 계획에서 빠져 있어 뒤 거래일 체결과 순서가 섞이지 않는다.
     // 그날의 배치 단계는 보지 않는다(전략별 실패로 DONE이 남았거나 마감 접수 전에 끊긴 날도 대상).
     // 넘긴 전략만 끝나도 그날은 DONE이 된다 — 지난 날은 단계가 아니라 주문·마커로 판정하므로, 결과 불명 주문은 번호를 정정하면 다시 잡힌다
+    // 정정을 기다리는 날(reportable=false)은 리포트할 접수 주문이 없어 넘긴다 — 그 전략의 뒤 거래일은 reportClose가 미룬다(순서 보존)
     private void reportUnreportedPastDays(LocalDate tradeDate) throws InterruptedException {
         Map<LocalDate, Set<UUID>> strategyIdsByDay = batchRunPort.findUnreportedBefore(tradeDate).stream()
+                .filter(UnreportedDay::reportable)
                 .collect(Collectors.groupingBy(UnreportedDay::tradeDate, TreeMap::new,
                         Collectors.mapping(UnreportedDay::strategyId, Collectors.toSet())));
         for (var day : strategyIdsByDay.entrySet()) {

@@ -2004,7 +2004,7 @@ class StrategyServiceTest {
         when(batchRunPort.hasUnreportedBefore(LocalDate.now(FIXED), STRATEGY_ID)).thenReturn(true);
 
         assertThatThrownBy(() -> strategyService.archive(STRATEGY_ID, USER_ID))
-                .isInstanceOf(IllegalStateException.class).hasMessage("지난 거래일에 접수된 주문이 마감 반영된 뒤 종료할 수 있습니다.");
+                .isInstanceOf(IllegalStateException.class).hasMessage("지난 거래일 주문이 마감 반영되거나 접수 결과가 정정된 뒤 종료할 수 있습니다.");
         verify(strategyPort, never()).archiveIfPaused(any());
     }
 }

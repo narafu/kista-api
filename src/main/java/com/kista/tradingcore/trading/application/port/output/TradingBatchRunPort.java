@@ -24,7 +24,7 @@ public interface TradingBatchRunPort {
     void markReported(LocalDate tradeDate, UUID strategyId);
 
     // tradeDate보다 앞선 미리포트 거래일(오래된 순) — "지난 거래일 체결이 원장에 있는가" 판정의 단일 출처.
-    // 진행 중 사이클의 증권사 접수 주문만 보고, 주문 상태(PLACED·FILLED)와 배치 단계(CLOSE DONE)는 보지 않는다
+    // 진행 중 사이클의 증권사 접수 주문(마커 없음)과 결과 불명(SUBMITTING) 주문(마커·사이클 종료와 무관)을 보고, 배치 단계(CLOSE DONE)는 보지 않는다
     List<UnreportedDay> findUnreportedBefore(LocalDate tradeDate);
 
     // 그 전략에 tradeDate보다 앞선 미리포트 거래일이 있는지

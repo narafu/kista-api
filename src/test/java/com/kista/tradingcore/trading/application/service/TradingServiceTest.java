@@ -2411,7 +2411,7 @@ class TradingServiceTest {
     // 지난 거래일 리포트가 끝나지 않아 그날 체결이 원장에 없는 전략은 계획하지 않는다 — 낡은 원장으로 주문하지 않게
     @Test
     void executeBatch_unreportedPastDay_excludesStrategyAndAlerts() throws InterruptedException {
-        when(batchRunPort.findUnreportedBefore(TODAY)).thenReturn(List.of(new UnreportedDay(STRATEGY.id(), TODAY.minusDays(1))));
+        when(batchRunPort.findUnreportedBefore(TODAY)).thenReturn(List.of(new UnreportedDay(STRATEGY.id(), TODAY.minusDays(1), true)));
         stubStartSnapshots(ACCOUNT_REF, Map.of(StrategyTicker.SOXL, new PriceSnapshot(PRICE, PRICE)));
         when(marketCalendarPort.isMarketOpen(any())).thenReturn(true);
 
@@ -2426,10 +2426,23 @@ class TradingServiceTest {
                 && USER.userId().equals(tee.userId()) && tee.message().contains("장부에 반영되지 않아")));
     }
 
+    // 결과 불명 주문의 정정을 기다리는 날(reportable=false)도 계획에서 뺀다 — 체결됐는지 몰라 원장을 믿을 수 없다
+    @Test
+    void executeBatch_pastDayAwaitingCorrection_excludesStrategy() throws InterruptedException {
+        when(batchRunPort.findUnreportedBefore(TODAY)).thenReturn(List.of(new UnreportedDay(STRATEGY.id(), TODAY.minusDays(1), false)));
+        stubStartSnapshots(ACCOUNT_REF, Map.of(StrategyTicker.SOXL, new PriceSnapshot(PRICE, PRICE)));
+        when(marketCalendarPort.isMarketOpen(any())).thenReturn(true);
+
+        service.placeClose(List.of(new BatchContext(STRATEGY, STRATEGY_CYCLE, ACCOUNT, USER)), TODAY);
+
+        verify(cycleHistoryPort, never()).findLatestOneByStrategyId(any());
+        verify(brokerOrderPort, never()).place(any(), any());
+    }
+
     // 다른 전략만 미리포트면 이 전략은 평소대로 계획한다
     @Test
     void executeBatch_unreportedPastDay_otherStrategyStillPlans() throws InterruptedException {
-        when(batchRunPort.findUnreportedBefore(TODAY)).thenReturn(List.of(new UnreportedDay(UUID.randomUUID(), TODAY.minusDays(1))));
+        when(batchRunPort.findUnreportedBefore(TODAY)).thenReturn(List.of(new UnreportedDay(UUID.randomUUID(), TODAY.minusDays(1), true)));
         stubStartSnapshots(ACCOUNT_REF, Map.of(StrategyTicker.SOXL, new PriceSnapshot(PRICE, PRICE)));
         when(marketCalendarPort.isMarketOpen(any())).thenReturn(true);
         when(cycleHistoryPort.findLatestOneByStrategyId(STRATEGY.id())).thenReturn(Optional.of(NORMAL_HISTORY));
@@ -3405,13 +3418,26 @@ class TradingServiceTest {
     @Test
     void reportClose_unreportedPastDay_defersReportAndRollover() throws InterruptedException {
         List<BatchContext> contexts = stubActiveReportTarget();
-        when(batchRunPort.findUnreportedBefore(TODAY)).thenReturn(List.of(new UnreportedDay(STRATEGY.id(), TODAY.minusDays(1))));
+        when(batchRunPort.findUnreportedBefore(TODAY)).thenReturn(List.of(new UnreportedDay(STRATEGY.id(), TODAY.minusDays(1), true)));
 
         assertThat(service.reportClose(contexts, TODAY, false, true)).containsExactly(StrategyTicker.SOXL);
 
         verify(tossExecutionPort, never()).getExecutions(any(), any(), any(), any());
         verify(vrRolloverService, never()).rollIfDue(any(), any(), any());
         verify(batchRunPort, never()).recordPhase(TradingBatchJob.CLOSE, TODAY, TradingBatchPhase.DONE);
+    }
+
+    // 정정을 기다리는 지난 거래일(reportable=false)도 같다 — 나중에 정정한 그날이 뒤 거래일 위에 리포트되지 않게 뒤 거래일을 미룬다
+    @Test
+    void reportClose_pastDayAwaitingCorrection_defersReportAndRollover() throws InterruptedException {
+        List<BatchContext> contexts = stubActiveReportTarget();
+        when(batchRunPort.findUnreportedBefore(TODAY)).thenReturn(List.of(new UnreportedDay(STRATEGY.id(), TODAY.minusDays(1), false)));
+
+        assertThat(service.reportClose(contexts, TODAY, false, true)).containsExactly(StrategyTicker.SOXL);
+
+        verify(tossExecutionPort, never()).getExecutions(any(), any(), any(), any());
+        verify(vrRolloverService, never()).rollIfDue(any(), any(), any());
+        verify(batchRunPort, never()).markReported(TODAY, STRATEGY.id());
     }
 
     @Test

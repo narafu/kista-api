@@ -141,7 +141,7 @@ public class StrategyService {
     private void requireOrdersReported(UUID strategyId, Account account) {
         ZonedDateTime now = ZonedDateTime.now(clock);
         if (batchRunPort.hasUnreportedBefore(now.withZoneSameInstant(TimeZones.KST).toLocalDate(), strategyId)) {
-            throw new IllegalStateException("지난 거래일에 접수된 주문이 마감 반영된 뒤 종료할 수 있습니다.");
+            throw new IllegalStateException("지난 거래일 주문이 마감 반영되거나 접수 결과가 정정된 뒤 종료할 수 있습니다.");
         }
         for (LocalDate date : SessionTradeDates.tradeDateCandidates(now)) {
             boolean hasPlaced = orderPort.findByStrategyId(strategyId, date, date).stream()

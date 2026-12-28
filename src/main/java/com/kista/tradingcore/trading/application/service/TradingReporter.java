@@ -188,13 +188,14 @@ class TradingReporter {
     }
 
     // 접수 결과 불명(SUBMITTING) 잔류 — 체결 매칭(PLACED만)에서 빠져 실제 체결 시 포지션이 어긋나므로 런북 정정·수동 체결 보정을 알린다
+    // 정정할 때까지 다음 거래일부터 그 전략은 계획에서 빠진다(TradingBatchRunPort.findUnreportedBefore)
     private void warnLeftoverSubmitting(LocalDate today, BatchContext ctx) {
         List<UUID> leftoverIds = orderPort.findSubmittingByCycleAndDate(ctx.currentCycle().id(), today).stream()
                 .map(s -> s.order().id()).toList();
         if (leftoverIds.isEmpty()) return;
         log.error("[accountId={}] 리포트 시점 SUBMITTING 잔류 — 리포트 제외: {}", ctx.account().id(), leftoverIds);
         eventPublisher.publishEvent(new TradingErrorEvent(null,
-                "[접수 결과 불명 — 리포트 제외] %s %s 거래일 %s orderId=%s — 증권사 확인 후 런북 정정, 체결분은 수동 체결 보정"
+                "[접수 결과 불명 — 리포트 제외] %s %s 거래일 %s orderId=%s — 증권사 확인 후 런북 정정, 체결분은 수동 체결 보정. 정정 전까지 이 전략은 주문하지 않습니다"
                         .formatted(ctx.account().nickname(), ctx.strategy().ticker(), today, leftoverIds)));
     }
 }

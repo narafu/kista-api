@@ -202,9 +202,9 @@ flows:
         lane: worker
         to: [broker, db, telegram]
         title: 지난 거래일 미리포트 재시도
-        desc: 진행 중 사이클에 접수 주문이 있는데 리포트 마커가 없는 지난 거래일이 있으면, 매시 05분 보정과 다음 리포트가 오래된 날부터 그 전략만 다시 리포트한다(그날 배치 단계는 보지 않는다). 끝날 때까지 그 전략은 개장·마감 계획에서 빠지고 뒤 거래일 리포트와 VR 롤오버도 미뤄진다.
+        desc: 진행 중 사이클에 접수 주문이 있는데 리포트 마커가 없는 지난 거래일이 있으면, 매시 05분 보정과 다음 리포트가 오래된 날부터 그 전략만 다시 리포트한다(그날 배치 단계는 보지 않는다). 끝날 때까지 그 전략은 개장·마감 계획에서 빠지고 뒤 거래일 리포트와 VR 롤오버도 미뤄진다. 접수 결과 불명(SUBMITTING) 주문이 남은 지난 거래일도 마커와 관계없이 같은 식으로 막고, 다시 리포트할 접수 주문이 없으면 재시도하지 않고 정정을 기다린다.
         code: [TradingCloseScheduler#reportUnreportedPastDays, TradingCloseScheduler#alertUnreportedPastDay, TradingBatchRunPort#findUnreportedBefore, TradingService#excludeUnreportedDays]
-        fail: 자정을 넘기면 관리자에게 미반영을 1회 알린다. 다시 실패하면 관리자에게만 알리고 다음 매시 보정이 또 시도한다. 계속 실패하면 런북으로 마커를 넣고 수동 보정한다.
+        fail: 자정을 넘기면 관리자에게 미반영을 1회 알린다. 다시 실패하면 관리자에게만 알리고 다음 매시 보정이 또 시도한다. 계속 실패하면 런북으로 전략을 일시중지하고 마커를 넣은 뒤 수동 보정한다. 결과 불명 주문은 런북으로 정정하면 풀린다.
 
       - id: cancel-unfilled
         lane: worker

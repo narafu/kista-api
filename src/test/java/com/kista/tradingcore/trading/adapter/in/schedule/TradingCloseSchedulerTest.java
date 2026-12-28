@@ -612,7 +612,7 @@ class TradingCloseSchedulerTest {
         Strategy missing = TradingFixtures.aStrategy().build();
         Strategy healthy = TradingFixtures.aStrategy().build();
         when(batchRunPort.findUnreportedBefore(today)).thenReturn(List.of(
-                new UnreportedDay(missing.id(), DATE.minusDays(1)), new UnreportedDay(missing.id(), DATE)));
+                new UnreportedDay(missing.id(), DATE.minusDays(1), true), new UnreportedDay(missing.id(), DATE, true)));
         when(strategyPort.findAllActive(ACTIVE_USER_IDS)).thenReturn(List.of(missing, healthy));
         when(contextFactory.buildAll(any())).thenReturn(List.of());
 
@@ -626,6 +626,41 @@ class TradingCloseSchedulerTest {
         order.verify(useCase).reportClose(List.of(), DATE.minusDays(1), false, true);
         order.verify(useCase).reportClose(List.of(), DATE, false, true);
         verify(contextFactory, times(2)).buildAll(List.of(missing));
+    }
+
+    // 오늘 리포트가 끝났고 결과 불명 주문의 정정을 기다리는 날만 남으면 다시 리포트할 게 없다 — 재시도를 예약하지 않는다
+    @Test
+    void reconcile_pastDayAwaitingCorrectionOnly_schedulesNoRetry() {
+        LocalDate today = DATE.plusDays(1);
+        when(batchRunPort.findUnreportedBefore(today)).thenReturn(List.of(new UnreportedDay(UUID.randomUUID(), DATE, false)));
+
+        Instant at = today.atTime(0, 5).atZone(TimeZones.KST).toInstant();
+        reconcileAt(at, TradingBatchPhase.DONE);
+
+        verify(taskScheduler, never()).schedule(any(Runnable.class), eq(at));
+    }
+
+    // 재리포트는 다시 리포트할 날만 — 정정을 기다리는 날의 전략은 리포트하지 않는다
+    @Test
+    void reconcile_unreportedPastDays_skipsDaysAwaitingCorrection() throws InterruptedException {
+        LocalDate today = DATE.plusDays(1);
+        Strategy missing = TradingFixtures.aStrategy().build();
+        Strategy waiting = TradingFixtures.aStrategy().build();
+        when(batchRunPort.findUnreportedBefore(today)).thenReturn(List.of(
+                new UnreportedDay(waiting.id(), DATE.minusDays(1), false), new UnreportedDay(missing.id(), DATE, true)));
+        when(strategyPort.findAllActive(ACTIVE_USER_IDS)).thenReturn(List.of(missing, waiting));
+        when(contextFactory.buildAll(any())).thenReturn(List.of());
+
+        Instant at = today.atTime(0, 5).atZone(TimeZones.KST).toInstant();
+        reconcileAt(at, TradingBatchPhase.DONE);
+        ArgumentCaptor<Runnable> callback = ArgumentCaptor.forClass(Runnable.class);
+        verify(taskScheduler).schedule(callback.capture(), eq(at));
+        callback.getValue().run();
+
+        verify(useCase).reportClose(List.of(), DATE, false, true);
+        verify(useCase, never()).reportClose(any(), eq(DATE.minusDays(1)), anyBoolean(), anyBoolean());
+        verify(contextFactory).buildAll(List.of(missing));
+        verify(contextFactory, never()).buildAll(List.of(waiting));
     }
 
     @Test

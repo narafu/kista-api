@@ -96,6 +96,59 @@ class TradingBatchRunPersistenceAdapterDbTest extends DataJpaTestBase {
         assertThat(adapter.hasUnreportedBefore(DAY.minusDays(2), strategyId)).isFalse();
     }
 
+    // 결과 불명(SUBMITTING) 주문이 남은 날은 마커가 있어도 미리포트다 — 체결됐는지 몰라 그날 원장을 믿을 수 없다.
+    // 다시 리포트할 접수 주문(번호 있음·마커 없음)이 없으면 reportable=false로 정정을 기다리고, 정정하면 빠진다
+    @Test
+    void findUnreportedBefore_submittingOrderHoldsDayUntilCorrected() {
+        UUID accountId = UUID.randomUUID(), strategyId = UUID.randomUUID(), cycleId = UUID.randomUUID();
+        insertOpenCycle(accountId, strategyId, cycleId);
+        adapter.markReported(DAY.minusDays(6), strategyId); // 마커 도입일
+        insertOrder(accountId, cycleId, DAY.minusDays(5), null, "LOC_BUY", "SUBMITTING"); // 접수를 못 끝낸 날 — 마커 없음
+        insertOrder(accountId, cycleId, DAY.minusDays(4), null, "LOC_BUY", "SUBMITTING"); // 접수가 끝난 날 — 결과 불명 주문을 빼고 리포트됨
+        adapter.markReported(DAY.minusDays(4), strategyId);
+        insertOrder(accountId, cycleId, DAY.minusDays(3), "E1", "LOC_BUY", "PLACED");      // 접수 주문과 결과 불명 주문, 마커 없음
+        insertOrder(accountId, cycleId, DAY.minusDays(3), null, "LOC_SELL", "SUBMITTING");
+        insertOrder(accountId, cycleId, DAY.minusDays(2), null, "LOC_BUY", "FAILED");      // 미접수로 정정됨
+        insertOrder(accountId, cycleId, DAY.minusDays(2), null, "MOC_SELL", "PLANNED");    // 접수 전 잔류 — 증권사에 가지 않았다
+        insertOrder(accountId, cycleId, DAY.minusDays(7), null, "LOC_BUY", "SUBMITTING");  // 마커 도입 전
+        insertOrder(accountId, cycleId, DAY, null, "LOC_BUY", "SUBMITTING");               // 기준일 당일
+
+        assertThat(adapter.findUnreportedBefore(DAY)).filteredOn(d -> d.strategyId().equals(strategyId)).containsExactly(
+                new UnreportedDay(strategyId, DAY.minusDays(5), false),
+                new UnreportedDay(strategyId, DAY.minusDays(4), false),
+                new UnreportedDay(strategyId, DAY.minusDays(3), true));
+        assertThat(adapter.hasUnreportedBefore(DAY, strategyId)).isTrue();
+
+        jdbcTemplate.update("UPDATE trading.orders SET status = 'FAILED' WHERE strategy_cycle_id = ? AND status = 'SUBMITTING' AND trade_date < ?", cycleId, DAY);
+        assertThat(adapter.findUnreportedBefore(DAY)).filteredOn(d -> d.strategyId().equals(strategyId))
+                .containsExactly(new UnreportedDay(strategyId, DAY.minusDays(3), true));
+    }
+
+    // 그날 리포트가 사이클을 닫거나 롤오버했어도 결과 불명 주문은 그 전략을 막는다 — 새 사이클 시드에 그 체결이 빠져 있을 수 있다.
+    // 끝난 사이클의 접수 주문(번호 있음)은 다시 리포트하지 않는다
+    @Test
+    void findUnreportedBefore_submittingInEndedCycleStillHoldsStrategy() {
+        UUID accountId = UUID.randomUUID(), strategyId = UUID.randomUUID(), ended = UUID.randomUUID();
+        insertOpenCycle(accountId, strategyId, ended);
+        jdbcTemplate.update("UPDATE trading.strategy_cycle SET end_date = ? WHERE id = ?", DAY.minusDays(2), ended);
+        adapter.markReported(DAY.minusDays(6), strategyId);
+        insertOrder(accountId, ended, DAY.minusDays(3), "E1", "LOC_BUY", "PLACED");      // 끝난 사이클, 마커 없음
+        insertOrder(accountId, ended, DAY.minusDays(2), null, "LOC_SELL", "SUBMITTING"); // 청산한 날 결과 불명
+        adapter.markReported(DAY.minusDays(2), strategyId);
+
+        assertThat(adapter.findUnreportedBefore(DAY)).filteredOn(d -> d.strategyId().equals(strategyId))
+                .containsExactly(new UnreportedDay(strategyId, DAY.minusDays(2), false));
+    }
+
+    private void insertOpenCycle(UUID accountId, UUID strategyId, UUID cycleId) {
+        UUID versionId = UUID.randomUUID();
+        jdbcTemplate.update("INSERT INTO trading.accounts (id, user_id, nickname, broker, account_no, broker_account_code, app_key, secret_key, created_at, updated_at) VALUES (?, ?, 'n', 'MOCK', '1', '1', 'a', 's', now(), now())", accountId, UUID.randomUUID());
+        jdbcTemplate.update("INSERT INTO trading.strategy (id, account_id, type, ticker, status, created_at, updated_at) VALUES (?, ?, 'INFINITE', 'SOXL', 'ACTIVE', now(), now())", strategyId, accountId);
+        jdbcTemplate.update("INSERT INTO trading.strategy_version (id, strategy_id, version_no, created_at) VALUES (?, ?, 1, now())", versionId, strategyId);
+        jdbcTemplate.update("INSERT INTO trading.strategy_cycle (id, strategy_id, strategy_version_id, start_amount, open_amount, start_date, end_date, created_at) VALUES (?, ?, ?, 1, 0, ?, NULL, now())",
+                cycleId, strategyId, versionId, DAY.minusDays(8));
+    }
+
     private void insertOrder(UUID accountId, UUID cycleId, LocalDate tradeDate, String externalOrderId, String leg, String status) {
         jdbcTemplate.update("INSERT INTO trading.orders (id, account_id, strategy_cycle_id, trade_date, ticker, order_type, timing, direction, quantity, price, status, external_order_id, order_leg, created_at, updated_at) "
                 + "VALUES (?, ?, ?, ?, 'SOXL', 'LOC', 'AT_CLOSE', 'BUY', 1, 10, ?, ?, ?, now(), now())", UUID.randomUUID(), accountId, cycleId, tradeDate, status, externalOrderId, leg);
