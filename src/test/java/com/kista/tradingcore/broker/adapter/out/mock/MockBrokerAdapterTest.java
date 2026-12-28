@@ -442,5 +442,8 @@ class MockBrokerAdapterTest {
         // 모의계좌는 원화 예수금이 없다 — USD 원장 예수금만
         assertThat(result.depositUsd()).isEqualByComparingTo("500.00");
         assertThat(result.depositKrw()).isEqualByComparingTo("0");
+        // 평가금 = 최신 시세 55.00 × 7주
+        assertThat(result.items()).singleElement()
+                .satisfies(i -> assertThat(i.evalAmountUsd()).isEqualByComparingTo("385.00"));
     }
 }

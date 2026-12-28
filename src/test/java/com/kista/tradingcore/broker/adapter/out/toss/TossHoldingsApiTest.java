@@ -150,6 +150,31 @@ class TossHoldingsApiTest {
     }
 
     @Test
+    @DisplayName("getPresentBalance: 예수금은 USD·KRW 매수가능금액, 종목별 평가금은 현재가 × 수량")
+    void getPresentBalance_depositsAndEvaluation() {
+        when(tossHttpClient.get(eq("/api/v1/holdings"), any(), any(), any(ParameterizedTypeReference.class)))
+            .thenReturn(new TossResult<>(new TossHoldingsApi.HoldingsResponse(List.of(
+                new TossHoldingsApi.HoldingItem("SOXL", "10", "100", "110.25"),
+                new TossHoldingsApi.HoldingItem("TQQQ", "3", "50", "55.335")))));
+        when(tossHttpClient.get(eq("/api/v1/buying-power"), any(), any(), any(ParameterizedTypeReference.class)))
+            .thenAnswer(inv -> {
+                @SuppressWarnings("unchecked")
+                MultiValueMap<String, String> params = (MultiValueMap<String, String>) inv.getArgument(2);
+                return new TossResult<>(new TossHoldingsApi.BuyableAmountResponse(
+                    "USD".equals(params.getFirst("currency")) ? "321.45" : "98765"));
+            });
+
+        PresentBalanceResult result = tossHoldingsApi.getPresentBalance(ACCOUNT);
+
+        assertThat(result.depositUsd()).isEqualByComparingTo("321.45");
+        assertThat(result.depositKrw()).isEqualByComparingTo("98765");
+        // SOXL 10 × 110.25 = 1102.50, TQQQ 3 × 55.335 = 166.005 → 166.01
+        assertThat(result.items()).extracting(PresentBalanceResult.Item::evalAmountUsd)
+            .usingComparatorForType(BigDecimal::compareTo, BigDecimal.class)
+            .containsExactly(new BigDecimal("1102.50"), new BigDecimal("166.01"));
+    }
+
+    @Test
     @DisplayName("판매 가능 수량은 미체결 매도를 빼지 않은 보유 수량 — /sellable-quantity(순수량)를 쓰면 배정이 PLACED SELL을 이중 차감한다")
     void getSellableQuantity_returnsHoldingQuantityNotNetSellable() {
         // 실측(2026-10-17): 보유 30·미체결 매도 1일 때 /sellable-quantity=29 — 포트 계약(Toss ovrs_cblc_qty·Mock과 동일)은 총량 30
