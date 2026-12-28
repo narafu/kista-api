@@ -6,7 +6,7 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.event.TransactionalEventListener;
 
-// API 키 만료 알림 — 스케쥴러가 트랜잭션 밖에서 발행하므로 fallbackExecution 필수. 키가 만료되면 매매가 멈추므로 TRADING_ALERT 설정과 무관하게 발송
+// API 키 만료 알림 — 스케쥴러가 트랜잭션 밖에서 발행하므로 fallbackExecution 필수. 수신 여부는 API_KEY_ALERT 설정이 정한다
 @Component
 @RequiredArgsConstructor
 class ApiKeyExpiryNotifier {

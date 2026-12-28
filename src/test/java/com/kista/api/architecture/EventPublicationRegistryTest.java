@@ -1,6 +1,7 @@
 package com.kista.api.architecture;
 
 import com.kista.api.ops.application.port.output.AuditLogPort;
+import com.kista.api.ops.domain.model.AuditAction;
 import com.kista.api.user.application.event.UserSeedPromotedEvent;
 import com.kista.shared.kernel.StrategyTicker;
 import com.kista.shared.kernel.StrategyType;
@@ -52,7 +53,7 @@ class EventPublicationRegistryTest {
     void durable_리스너가_실패하면_미완료_행이_남고_재제출로_완료된다() {
         UserSeedPromotedEvent event = new UserSeedPromotedEvent(UUID.randomUUID());
         doThrow(new RuntimeException("강제 실패 1회차")).doNothing()
-                .when(auditLogPort).log(any(), anyString(), anyString(), eq(event.userId()), any());
+                .when(auditLogPort).log(any(), eq(AuditAction.USER_ROLE_CHANGE), eq(event.userId()), any());
 
         // 운영처럼 트랜잭션 안에서 발행 — 커밋 뒤 리스너 예외는 발행자로 올라오지 않는다
         transactionTemplate.executeWithoutResult(_ -> eventPublisher.publishEvent(event));
@@ -62,7 +63,7 @@ class EventPublicationRegistryTest {
 
         // completion-mode: delete — 완료된 행은 남지 않는다
         assertThat(rows(event.userId().toString())).isZero();
-        verify(auditLogPort, times(2)).log(any(), anyString(), anyString(), eq(event.userId()), any());
+        verify(auditLogPort, times(2)).log(any(), eq(AuditAction.USER_ROLE_CHANGE), eq(event.userId()), any());
     }
 
     @Test

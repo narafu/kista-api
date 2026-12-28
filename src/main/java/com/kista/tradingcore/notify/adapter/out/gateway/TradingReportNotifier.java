@@ -31,13 +31,9 @@ class TradingReportNotifier {
     public void onTradingReportReady(TradingReportReadyEvent event) {
         TradingUserProfile profile = TradingUserProfiles.requireProfile(userProfilePort, event.userId());
 
-        // TRADING_ALERT 알림 활성 여부에 따라 리포트 발송 여부 결정 (기본값 true)
-        if (event.reportEnabled()) {
-            userNotificationAdapter.notifyTradingReport(profile, event.accountNickname(), event.report());
-            log.info("[accountId={}] 리포트 발송 완료", event.accountId());
-        } else {
-            log.info("[accountId={}] TRADING_ALERT 비활성 — 리포트 발송 생략", event.accountId());
-        }
+        // 결산 수신 여부(TRADING_ALERT)는 어댑터가 확인한다
+        userNotificationAdapter.notifyTradingReport(profile, event.accountNickname(), event.report());
+        log.info("[accountId={}] 리포트 알림 처리 완료", event.accountId());
 
         // Redis 장애가 발행자(TradingReporter)로 전파되면 이미 끝난 결산이 매매 오류로 다시 알려진다 — SSE 유실은 허용한다
         try {
