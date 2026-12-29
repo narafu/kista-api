@@ -61,6 +61,9 @@ class UserEntity extends BaseAuditEntity {
     @Column(name = "notification_channel", nullable = false, length = 20)
     private NotificationChannel notificationChannel; // 알림 수단 (기본: FCM(User.DEFAULT_CHANNEL))
 
+    @Column(name = "last_accessed_at", updatable = false)
+    private Instant lastAccessedAt; // 마지막 로그인·토큰 갱신 시각(없으면 null) — save()가 덮어쓰지 않게 막고 updateLastAccessedAt만 바꾼다
+
     @Column(name = "deleted_at")
     private Instant deletedAt; // null이면 활성, non-null이면 소프트 삭제됨
 

@@ -17,5 +17,6 @@ public record UserSummary(
         @Schema(description = "닉네임") @Nullable String nickname,
         @Schema(description = "계정 상태") UserStatus status,
         @Schema(description = "역할") UserRole role,
-        @Schema(description = "가입 일시") Instant createdAt // BaseAuditEntity에서 직접 읽어옴
+        @Schema(description = "가입 일시") Instant createdAt, // BaseAuditEntity에서 직접 읽어옴
+        @Schema(description = "마지막 접속 일시(로그인·토큰 갱신 성공 시점). 기록이 없으면 null") @Nullable Instant lastAccessedAt
 ) {}

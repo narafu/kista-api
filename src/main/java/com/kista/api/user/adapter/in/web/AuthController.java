@@ -53,6 +53,7 @@ public class AuthController {
                                              HttpServletResponse httpResponse) {
         User user = userService.login(request.code(), request.redirectUri());
         String rawRt = tokenService.issueRefreshToken(user.id(), httpRequest.getHeader("User-Agent"));
+        userService.recordAccess(user.id());
         httpResponse.addHeader(HttpHeaders.SET_COOKIE, cookieHelper.issue(rawRt).toString());
         String at = jwtIssuerService.issue(user.id(), user.role(), user.status());
         UserSettings settings = userSettingsService.getByUserId(user.id());
@@ -74,6 +75,7 @@ public class AuthController {
             return null;
         }
         var result = tokenService.refresh(rawRt, request.getHeader("User-Agent"));
+        userService.recordAccess(result.userId());
         response.addHeader(HttpHeaders.SET_COOKIE, cookieHelper.issue(result.newRawRefreshToken()).toString());
         String newAt = jwtIssuerService.issue(result.userId(), result.userRole(), result.userStatus());
         return new RefreshResponse(newAt, "bearer", jwtIssuerService.expiresInSeconds());

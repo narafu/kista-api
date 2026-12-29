@@ -40,7 +40,7 @@ class FinanceMemberAdapterTest {
     void 닉네임은_사용자_요약의_nickname이다() {
         UUID userId = UUID.randomUUID();
         when(userSummaryPort.findById(userId)).thenReturn(Optional.of(
-                new UserSummary(userId, "홍길동", UserStatus.ACTIVE, UserRole.USER, Instant.now())));
+                new UserSummary(userId, "홍길동", UserStatus.ACTIVE, UserRole.USER, Instant.now(), null)));
 
         assertThat(adapter().nicknameOf(userId)).contains("홍길동");
     }

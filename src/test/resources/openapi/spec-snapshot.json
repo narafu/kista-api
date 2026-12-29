@@ -688,6 +688,11 @@
             "format" : "uuid",
             "type" : "string"
           },
+          "lastAccessedAt" : {
+            "description" : "마지막 접속 일시(로그인·토큰 갱신 성공 시점). 기록이 없으면 null",
+            "format" : "date-time",
+            "type" : [ "string", "null" ]
+          },
           "nickname" : {
             "description" : "닉네임",
             "type" : [ "string", "null" ]

@@ -123,8 +123,8 @@ class AdminServiceTest {
     @Test
     void listPage_가입일을_KST_구간으로_바꾸고_size_더_읽어_nextCursor를_만든다() {
         Instant t = Instant.parse("2026-07-02T00:00:00.123456Z");
-        UserSummary u1 = new UserSummary(UUID.randomUUID(), "a", UserStatus.PENDING, UserRole.USER, t);
-        UserSummary u2 = new UserSummary(UUID.randomUUID(), "b", UserStatus.PENDING, UserRole.USER, t.minusSeconds(5));
+        UserSummary u1 = new UserSummary(UUID.randomUUID(), "a", UserStatus.PENDING, UserRole.USER, t, null);
+        UserSummary u2 = new UserSummary(UUID.randomUUID(), "b", UserStatus.PENDING, UserRole.USER, t.minusSeconds(5), null);
         when(userSummaryPort.findPage(eq(UserStatus.PENDING),
                 eq(new com.kista.shared.platform.time.KstDateRange(Instant.parse("2026-06-30T15:00:00Z"), Instant.parse("2026-07-01T15:00:00Z"))),
                 eq(null), eq(2))).thenReturn(List.of(u1, u2));

@@ -13,9 +13,11 @@ import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.context.ApplicationEventPublisher;
+import org.springframework.dao.DataAccessException;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.modulith.NamedInterface;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.TransactionException;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -92,6 +94,17 @@ public class UserService {
             user = userPort.save(user.withEmail(kakaoUser.email()));
         }
         return user;
+    }
+
+    // 로그인·토큰 갱신 성공 뒤 마지막 접속 시각 기록. RT 트랜잭션이 커밋된 뒤 따로 부른다 —
+    // 그 안에서 users 행을 잠그면 users → refresh_tokens 순으로 잠그는 탈퇴와 교착한다
+    @Transactional(propagation = Propagation.NOT_SUPPORTED)
+    public void recordAccess(UUID userId) {
+        try {
+            userPort.recordAccess(userId, Instant.now(clock));
+        } catch (DataAccessException | TransactionException e) { // 토큰은 이미 발급됐다 — 내보내면 성공한 로그인이 500이 된다
+            log.warn("[userId={}] 마지막 접속 시각 기록 실패: {}", userId, e.getMessage());
+        }
     }
 
     public User register(String kakaoId, String nickname, UUID userId, String email) {

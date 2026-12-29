@@ -2,6 +2,7 @@ package com.kista.api.user.application.port.output;
 
 import com.kista.api.user.domain.model.User;
 
+import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 import java.util.NoSuchElementException;
@@ -24,4 +25,5 @@ public interface UserPort {
     Map<UserStatus, Long> countGroupByStatus(); // 상태별 사용자 수 단일 GROUP BY 집계 (관리자 통계용)
     long lockAndCountActiveAdmins(); // 승인된 관리자 수 — 관리자 행을 잠가(FOR UPDATE) 마지막 관리자 판정을 직렬화한다
     void delete(UUID id); // 사용자 삭제 (관리자용)
+    void recordAccess(UUID id, Instant at); // 마지막 접속 시각만 바꾼다 — 없거나 탈퇴한 사용자면 아무것도 하지 않는다
 }

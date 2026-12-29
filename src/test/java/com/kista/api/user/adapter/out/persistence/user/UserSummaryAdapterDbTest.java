@@ -50,6 +50,17 @@ class UserSummaryAdapterDbTest extends DataJpaTestBase {
     }
 
     @Test
+    void findPage_마지막_접속_시각을_싣고_기록이_없으면_null() {
+        UUID accessed = insertUser(UserStatus.ACTIVE, "2031-07-02T00:00:00Z", false);
+        insertUser(UserStatus.ACTIVE, "2031-07-01T00:00:00Z", false);
+        jdbc.update("UPDATE users SET last_accessed_at = '2031-07-03T00:00:00Z' WHERE id = ?", accessed);
+
+        List<UserSummary> result = adapter.findPage(null, KstDateRange.of(LocalDate.of(2031, 7, 1), LocalDate.of(2031, 7, 31)), null, 50);
+
+        assertThat(result).extracting(UserSummary::lastAccessedAt).containsExactly(Instant.parse("2031-07-03T00:00:00Z"), null);
+    }
+
+    @Test
     void findPage_가입일_구간은_KST_양끝_포함() {
         insertUser(UserStatus.ACTIVE, "2031-04-30T14:59:59Z", false); // 5/1 00:00 KST 직전 — 제외
         UUID start = insertUser(UserStatus.ACTIVE, "2031-04-30T15:00:00Z", false); // 5/1 00:00 KST — 포함

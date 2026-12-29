@@ -55,6 +55,6 @@ class UserSummaryAdapter implements UserSummaryPort {
 
     // UserEntity에서 직접 읽어 createdAt 손실 없이 UserSummary 생성
     private UserSummary toView(UserEntity e) {
-        return new UserSummary(e.getId(), e.getNickname(), e.getStatus(), e.getRole(), e.getCreatedAt());
+        return new UserSummary(e.getId(), e.getNickname(), e.getStatus(), e.getRole(), e.getCreatedAt(), e.getLastAccessedAt());
     }
 }

@@ -23,6 +23,8 @@ import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.dao.QueryTimeoutException;
+import org.springframework.transaction.CannotCreateTransactionException;
 
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
@@ -60,6 +62,17 @@ class UserServiceTest {
                 adminSeedPromoter, FixedClockTestConfig.FIXED);
         lenient().when(approvalPolicyPort.approvalRequiredForUpdate()).thenReturn(true);
         lenient().when(userServiceProvider.getObject()).thenReturn(userService);
+    }
+
+    @Test
+    void recordAccess_저장이_실패해도_예외를_내보내지_않는다() {
+        UUID userId = UUID.randomUUID();
+        doThrow(new QueryTimeoutException("db"), new CannotCreateTransactionException("pool")).when(userPort).recordAccess(any(), any());
+
+        userService.recordAccess(userId);
+        userService.recordAccess(userId);
+
+        verify(userPort, times(2)).recordAccess(userId, Instant.now(FixedClockTestConfig.FIXED));
     }
 
     @Test

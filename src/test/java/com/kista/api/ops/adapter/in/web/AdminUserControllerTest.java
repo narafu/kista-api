@@ -2,6 +2,7 @@ package com.kista.api.ops.adapter.in.web;
 
 import com.kista.shared.support.FixedClockTestConfig;
 import com.kista.shared.platform.time.DateRangePreset;
+import static org.hamcrest.Matchers.nullValue;
 import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.verify;
 import static org.mockito.ArgumentMatchers.anyInt;
@@ -71,21 +72,23 @@ class AdminUserControllerTest {
     private static final UUID ADMIN_UUID = UUID.fromString("00000000-0000-0000-0000-000000000002");
 
     // 테스트용 샘플 UserSummary 생성
-    private UserSummary sampleUser(UUID id) {
-        return new UserSummary(id, "테스트유저", UserStatus.PENDING, UserRole.USER, Instant.now());
+    private UserSummary sampleUser(UUID id, Instant lastAccessedAt) {
+        return new UserSummary(id, "테스트유저", UserStatus.PENDING, UserRole.USER, Instant.now(), lastAccessedAt);
     }
 
     @Test
     void listUsers_withAdminToken_returns200() throws Exception {
         UUID userId = UUID.randomUUID();
         when(adminUser.listPage(eq(UserStatus.PENDING), eq(LocalDate.of(2026, 7, 1)), eq(null), eq(PageQuery.of("c1", 10))))
-                .thenReturn(new CursorPage<>(List.of(sampleUser(userId)), "next", true));
+                .thenReturn(new CursorPage<>(List.of(sampleUser(userId, Instant.parse("2026-07-02T03:04:05Z")), sampleUser(UUID.randomUUID(), null)), "next", true));
 
         mockMvc.perform(get("/api/admin/users").param("status", "PENDING").param("from", "2026-07-01")
                         .param("cursor", "c1").param("size", "10")
                         .with(authentication(adminToken(ADMIN_UUID))))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.items[0].status").value("PENDING"))
+                .andExpect(jsonPath("$.items[0].lastAccessedAt").value("2026-07-02T03:04:05Z"))
+                .andExpect(jsonPath("$.items[1].lastAccessedAt").value(nullValue()))
                 .andExpect(jsonPath("$.nextCursor").value("next"))
                 .andExpect(jsonPath("$.hasMore").value(true));
     }

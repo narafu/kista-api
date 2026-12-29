@@ -5,6 +5,7 @@ import com.kista.api.user.application.port.output.UserPort;
 import lombok.AccessLevel;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
+import org.springframework.transaction.annotation.Transactional;
 
 import java.time.Clock;
 import java.time.Instant;
@@ -66,5 +67,11 @@ public class UserPersistenceAdapter implements UserPort {
     @Override
     public void delete(UUID id) {
         jpaRepository.softDeleteById(id, Instant.now(clock));
+    }
+
+    @Override
+    @Transactional // bulk update는 트랜잭션 필수 — 호출자(UserService.recordAccess)는 트랜잭션 밖이다
+    public void recordAccess(UUID id, Instant at) {
+        jpaRepository.updateLastAccessedAt(id, at);
     }
 }

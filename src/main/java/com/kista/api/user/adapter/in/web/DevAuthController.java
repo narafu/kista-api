@@ -102,6 +102,7 @@ public class DevAuthController {
     private TokenResponse issueTokens(UUID userId, UserRole role,
                                       HttpServletRequest request, HttpServletResponse response) {
         String rawRt = tokenService.issueRefreshToken(userId, request.getHeader("User-Agent"));
+        userService.recordAccess(userId);
         response.addHeader(HttpHeaders.SET_COOKIE, cookieHelper.issue(rawRt).toString());
         String at = jwtIssuerService.issue(userId, role, UserStatus.ACTIVE); // activate() 이후라 항상 ACTIVE
         return new TokenResponse(at, "bearer", jwtIssuerService.expiresInSeconds());
