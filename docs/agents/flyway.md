@@ -37,7 +37,7 @@ Modulith EPR은 이벤트를 FQCN(`event_type`), 리스너를 FQCN+메서드(`li
 
 ### 컬럼 타입 기준 (새 컬럼)
 - 원장 금액 `numeric(20,2)`, 가격 `numeric(12,2)`, 수량 `numeric(20,8)`(`orders`·`dca_execution`·`cycle_position.holdings`·`cycle_capital_event.holdings_delta`). enum은 위 "작성 규칙".
-- 비율 표기는 컬럼마다 다르다. 0~1 표기: `pool_limit_rate`·`initial_pool_limit_rate`·`pool_limit_floor` `numeric(6,2)`. 퍼센트 표기: `strategy_dca_rule.percent` `numeric(5,2)`, `cycle_reinvest_percent` `integer`. 같은 표에 새 비율을 넣으면 그 표기를 따른다. 새 테이블의 비율은 0~1 표기 `numeric(6,4)` 이하로 둔다.
+- 비율 표기는 컬럼마다 다르다. 0~1 표기: VR pool 비율(`*pool_limit_rate`·`pool_limit_floor`) `numeric(6,2)`. 퍼센트 표기: `band_width` `numeric(20,2)`, `strategy_dca_rule.percent` `numeric(5,2)`, `cycle_reinvest_percent` `integer`. 기존 테이블에 새 비율을 넣으면 같은 계열 컬럼의 표기를 따른다(VR 설정에는 두 표기가 섞여 있다). 새 테이블의 비율은 0~1 표기 `numeric(6,4)` 이하로 둔다.
 - 예외(원천 데이터 모양): 가계부 금액 `bigint`(원화 정수), PRIVACY 기준표의 정수 수량·`numeric(12,2)` 금액, `kista_ref` 시세 원본 자릿수.
 - 기존 불일치(`cycle_position.avg_price` `numeric(20,2)`, `recurring_amount` `integer`, `band_width` `numeric(20,2)`)는 고치지 않는다. 단위나 Java 타입을 바꾸면 매매 공식(`trading-formulas.md`)과 UI 계약을 함께 바꿔야 한다.
 - 인덱스는 유일성을 보장하거나 운영에서 느린 쿼리를 측정했을 때만 더한다.
