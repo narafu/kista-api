@@ -449,11 +449,10 @@ class HexagonalArchitectureTest {
                 .map(JavaClass::getName)
                 .collect(Collectors.toSet());
 
-        assertThat(KEPT_SINGLE_IMPL_PORTS.keySet()).as("유지 포트 목록의 포트가 존재한다").allMatch(mainClasses::contain);
-        assertThat(singleImpl).as("구현이 하나뿐인 새 인터페이스 — 구체 클래스를 직접 쓴다")
-                .allMatch(KEPT_SINGLE_IMPL_PORTS::containsKey);
-        // 유지 목록도 낡으면 지운다 — 구현이 늘거나 다른 모듈로 옮겨 간 포트가 남지 않게
-        assertThat(KEPT_SINGLE_IMPL_PORTS.keySet()).as("유지 포트 목록에 남은 낡은 항목").allMatch(singleImpl::contains);
+        // 유지 목록도 낡으면 지운다 — 구현이 늘거나 다른 모듈로 옮겨 가거나 없어진 포트가 남지 않게
+        assertThat(singleImpl).as("구현이 하나뿐인 인터페이스와 유지 포트 목록이 다르다 — "
+                        + "목록에 없는 것이 나오면 인터페이스를 지우고 구체 클래스를 직접 쓰고, 목록에만 남은 것은 목록에서 지운다")
+                .containsExactlyInAnyOrderElementsOf(KEPT_SINGLE_IMPL_PORTS.keySet());
     }
 
     // com.kista.<루트>.<모듈> — Modulith 모듈과 같은 단위
