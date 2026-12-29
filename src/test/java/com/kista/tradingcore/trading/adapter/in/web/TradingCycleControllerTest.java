@@ -45,6 +45,10 @@ import com.kista.tradingcore.trading.domain.model.WithdrawCapitalCommand;
 import com.kista.tradingcore.trading.application.service.VrReconfigureService;
 import com.kista.tradingcore.trading.domain.model.InjectCapitalCommand;
 import com.kista.tradingcore.trading.domain.model.VrSummary;
+import com.kista.tradingcore.trading.domain.model.LedgerCheckPreview;
+import com.kista.tradingcore.trading.domain.model.NextOrdersPreview;
+import com.kista.tradingcore.matching.domain.model.PlannedOrder;
+import com.kista.shared.kernel.OrderTiming;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.parallel.Execution;
 import org.junit.jupiter.api.parallel.ExecutionMode;
@@ -57,6 +61,7 @@ import org.springframework.test.web.servlet.MockMvc;
 import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 
 import static com.kista.shared.support.WebMvcTestSupport.*;
@@ -263,16 +268,16 @@ class TradingCycleControllerTest {
     @Test
     void previewBatch_returns200_withMapKeyedByStrategyId() throws Exception {
         UUID strategyId = UUID.fromString("00000000-0000-0000-0000-000000000030");
-        var ledgerCheck = new com.kista.tradingcore.trading.domain.model.LedgerCheckPreview(
+        var ledgerCheck = new LedgerCheckPreview(
                 new BigDecimal("177.61"), new BigDecimal("304.32"), false, true, 8, 2);
-        var planned = com.kista.tradingcore.matching.domain.model.PlannedOrder.of(
-                java.time.LocalDate.of(2026, 1, 5), StrategyTicker.SOXL, OrderType.LIMIT,
-                OrderDirection.SELL, 3, new BigDecimal("10"), com.kista.shared.kernel.OrderTiming.AT_OPEN);
-        var preview = new com.kista.tradingcore.trading.domain.model.NextOrdersPreview(
-                java.time.LocalDate.of(2026, 1, 5), null, List.of(planned),
+        var planned = PlannedOrder.of(
+                LocalDate.of(2026, 1, 5), StrategyTicker.SOXL, OrderType.LIMIT,
+                OrderDirection.SELL, 3, new BigDecimal("10"), OrderTiming.AT_OPEN);
+        var preview = new NextOrdersPreview(
+                LocalDate.of(2026, 1, 5), null, List.of(planned),
                 null, List.of(), BigDecimal.ZERO, ledgerCheck, 0, null, null, false);
         when(tradingPreview.previewBatch(eq(ACCOUNT_ID), any()))
-                .thenReturn(java.util.Map.of(strategyId, preview));
+                .thenReturn(Map.of(strategyId, preview));
 
         String root = "$['" + strategyId + "']";
         mockMvc.perform(get("/api/accounts/{accountId}/trading-cycles/previews", ACCOUNT_ID)
@@ -775,11 +780,11 @@ class TradingCycleControllerTest {
     @Test
     void preview_carriesWarnings() throws Exception {
         // BUY 계획 + 원장 부족 → LEDGER_SHORTFALL 한 건
-        var buy = com.kista.tradingcore.matching.domain.model.PlannedOrder.of(LocalDate.of(2026, 1, 5),
-                com.kista.shared.kernel.StrategyTicker.SOXL, OrderType.LOC, OrderDirection.BUY, 1, new BigDecimal("100"));
-        var preview = new com.kista.tradingcore.trading.domain.model.NextOrdersPreview(
+        var buy = PlannedOrder.of(LocalDate.of(2026, 1, 5),
+                StrategyTicker.SOXL, OrderType.LOC, OrderDirection.BUY, 1, new BigDecimal("100"));
+        var preview = new NextOrdersPreview(
                 LocalDate.of(2026, 1, 5), null, List.of(buy), null, List.of(), BigDecimal.ZERO,
-                new com.kista.tradingcore.trading.domain.model.LedgerCheckPreview(new BigDecimal("50"), new BigDecimal("100"), false, false, 1, 0),
+                new LedgerCheckPreview(new BigDecimal("50"), new BigDecimal("100"), false, false, 1, 0),
                 0, null, null, false);
         when(tradingPreview.preview(eq(CYCLE_ID), any())).thenReturn(preview);
 
