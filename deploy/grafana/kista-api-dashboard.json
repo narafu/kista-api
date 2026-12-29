@@ -1565,7 +1565,7 @@
           "text": "All",
           "value": "$__all"
         },
-        "description": "kista.role 지표 태그(management.metrics.tags.role) — All은 role 태그가 없던 2026-11-20 전환 이전 지표도 포함한다",
+        "description": "kista.role 지표 태그(management.metrics.tags.role) — All은 role 태그가 없던 옛 지표도 포함한다",
         "hide": "dontHide",
         "includeAll": true,
         "label": "role",
