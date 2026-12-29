@@ -3,7 +3,9 @@ package com.kista.tradingcore.broker.adapter.out.meritz;
 import com.kista.tradingcore.broker.application.port.output.BrokerOrderCorrectionPort;
 import com.kista.shared.kernel.Currency;
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
+import com.fasterxml.jackson.annotation.JsonInclude;
 import com.fasterxml.jackson.annotation.JsonProperty;
+import com.fasterxml.jackson.annotation.JsonPropertyOrder;
 import com.kista.shared.kernel.OrderDirection;
 import com.kista.tradingcore.broker.domain.model.BrokerAccountRef;
 import com.kista.tradingcore.broker.domain.model.CancelOutcome;
@@ -13,6 +15,7 @@ import com.kista.tradingcore.broker.domain.model.OrderResult;
 import com.kista.tradingcore.broker.domain.model.meritz.MeritzApiException;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Component;
 import org.springframework.util.LinkedMultiValueMap;
 import org.springframework.util.MultiValueMap;
@@ -22,9 +25,7 @@ import java.math.RoundingMode;
 import java.time.Clock;
 import java.time.LocalDate;
 import java.time.format.DateTimeFormatter;
-import java.util.LinkedHashMap;
 import java.util.List;
-import java.util.Map;
 
 // 메리츠 해외주식 주문 접수·취소 — 경고(warn_cls_code 1/3)는 warn_cnfr_yn=Y로 1회 재전송, 그 외 자동 재시도 없음
 @Slf4j
@@ -64,6 +65,41 @@ class MeritzOrderApi implements BrokerOrderCorrectionPort {
             @JsonProperty("oder_rctf_cncl_cls_code") String kind,  // 0 원주문 / 1 정정 / 2 취소
             @JsonProperty("orgl_oder_no") String targetOrderNo) {} // 정정·취소 행이 대상으로 삼은 주문번호
 
+    // 주문·취소 요청 body — 필드 순서가 곧 전송 순서다(@JsonPropertyOrder). 값은 스펙의 Number 필드도 지금처럼 문자열로 보내고,
+    // warn_cnfr_yn만 경고 재전송 때 붙인다(그 외 null은 null 그대로 쓴다)
+    private sealed interface OrderBody permits PlaceBody, CancelBody {
+        OrderBody confirmed(); // warn_cnfr_yn=Y 사본
+    }
+
+    @JsonPropertyOrder({"ovrs_stck_symb_iscd", "ovrs_exch_vndr_idno", "oder_cls_code", "oder_cond_cls_code", "odqt",
+            "ovrs_stck_oder_prc", "warn_cnfr_yn"})
+    record PlaceBody(
+            @JsonProperty("ovrs_stck_symb_iscd") String symbol,       // 종목코드
+            @JsonProperty("ovrs_exch_vndr_idno") String vendorId,     // 거래소
+            @JsonProperty("oder_cls_code") String orderClass,         // 주문구분
+            @JsonProperty("oder_cond_cls_code") String condition,     // 주문조건
+            @JsonProperty("odqt") String quantity,                    // 수량
+            @JsonProperty("ovrs_stck_oder_prc") String price,         // 단가 — 시장가 계열 "0"
+            @JsonProperty("warn_cnfr_yn") @JsonInclude(JsonInclude.Include.NON_NULL) @Nullable String warnConfirm) implements OrderBody {
+        @Override
+        public PlaceBody confirmed() {
+            return new PlaceBody(symbol, vendorId, orderClass, condition, quantity, price, "Y");
+        }
+    }
+
+    @JsonPropertyOrder({"oder_date", "orgl_oder_no", "oder_cls_code", "odqt", "warn_cnfr_yn"})
+    record CancelBody(
+            @JsonProperty("oder_date") @Nullable String orderDate,    // 원주문 US 거래일 — 행에 없으면 null 그대로
+            @JsonProperty("orgl_oder_no") String targetOrderNo,       // 원주문번호
+            @JsonProperty("oder_cls_code") String orderClass,         // 원주문 유형
+            @JsonProperty("odqt") String quantity,                    // 취소 수량
+            @JsonProperty("warn_cnfr_yn") @JsonInclude(JsonInclude.Include.NON_NULL) @Nullable String warnConfirm) implements OrderBody {
+        @Override
+        public CancelBody confirmed() {
+            return new CancelBody(orderDate, targetOrderNo, orderClass, quantity, "Y");
+        }
+    }
+
     // 정규화된 원주문 — 출처(당일/기간)와 무관
     private record Original(String orderDate, String asprType, int ordered, int filled, int cancelable) {}
 
@@ -83,13 +119,8 @@ class MeritzOrderApi implements BrokerOrderCorrectionPort {
             case LIMIT_VWAP -> new String[]{"35", "0", formatPrice(p)};                              // Limit VWAP — 접수부터 장마감까지
             case MOO -> buy ? new String[]{"01", "0", formatPrice(p)} : new String[]{"05", "0", MARKET_PRICE}; // 개장 후 지정가 근사 / 시장가 매도
         };
-        Map<String, String> body = new LinkedHashMap<>();
-        body.put("ovrs_stck_symb_iscd", instruction.ticker().name());
-        body.put("ovrs_exch_vndr_idno", exchangeRegistry.vendorId(instruction.ticker()));
-        body.put("oder_cls_code", m[0]);
-        body.put("oder_cond_cls_code", m[1]);
-        body.put("odqt", String.valueOf(instruction.quantity()));
-        body.put("ovrs_stck_oder_prc", m[2]);
+        PlaceBody body = new PlaceBody(instruction.ticker().name(), exchangeRegistry.vendorId(instruction.ticker()),
+                m[0], m[1], String.valueOf(instruction.quantity()), m[2], null);
         OrderResponse res = postConfirmingWarning(buy ? BUY_PATH : SELL_PATH, account, body);
         long orderNo = parseOrderNo(res.orderNo());
         if (orderNo <= 0) {
@@ -111,25 +142,20 @@ class MeritzOrderApi implements BrokerOrderCorrectionPort {
             // 이미 종결(체결 완료 또는 취소·장 마감 만료) — 취소 API를 부르면 업무 오류로 실패가 보이므로 호출하지 않는다
             return o.filled() == o.ordered() ? CancelOutcome.ALREADY_FILLED : CancelOutcome.ALREADY_CANCELED;
         }
-        Map<String, String> body = new LinkedHashMap<>();
-        body.put("oder_date", o.orderDate());
-        body.put("orgl_oder_no", instruction.externalOrderId());
-        body.put("oder_cls_code", cancelOrderClass(o.asprType()));
-        body.put("odqt", String.valueOf(o.cancelable())); // 잔량 전부 취소
+        CancelBody body = new CancelBody(o.orderDate(), instruction.externalOrderId(), cancelOrderClass(o.asprType()),
+                String.valueOf(o.cancelable()), null); // 잔량 전부 취소
         postConfirmingWarning(CANCEL_PATH, account, body);
         return CancelOutcome.CANCELLED;
     }
 
     // 경고 1/3은 미접수 확정이라 warn_cnfr_yn=Y로 1회 재전송(중복 주문 아님), 그 외 비접수는 확정 거절
-    private OrderResponse postConfirmingWarning(String path, BrokerAccountRef account, Map<String, String> body) {
+    private OrderResponse postConfirmingWarning(String path, BrokerAccountRef account, OrderBody body) {
         OrderResponse res = send(path, account, body);
         String code = res.warnCode();
         if ("1".equals(code) || "3".equals(code)) {
             log.warn("[accountId={}] Meritz POST {} 경고 자동 확인 후 재전송: warn_cls_code={}, warn_msg={}",
                     account.id(), path, code, res.warnMsg());
-            Map<String, String> confirmed = new LinkedHashMap<>(body);
-            confirmed.put("warn_cnfr_yn", "Y");
-            res = send(path, account, confirmed);
+            res = send(path, account, body.confirmed());
             code = res.warnCode();
         }
         // warn_cls_code 누락은 경고 없음으로 보고 주문번호 판정에 맡긴다(없으면 결과 불명)
@@ -139,7 +165,7 @@ class MeritzOrderApi implements BrokerOrderCorrectionPort {
         return res;
     }
 
-    private OrderResponse send(String path, BrokerAccountRef account, Map<String, String> body) {
+    private OrderResponse send(String path, BrokerAccountRef account, OrderBody body) {
         OrderResponse res = http.rows(http.post(path, account, body), OrderResponse.class);
         if (res == null) {
             throw new MeritzApiException(null, "Meritz POST " + path + " 응답 data 없음 — 접수 여부 불명", null, false);
