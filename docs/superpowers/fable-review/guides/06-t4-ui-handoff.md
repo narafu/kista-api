@@ -14,6 +14,8 @@ api가 06 T5에서 메타 응답의 `marketSessions`(DIRECT·BLOCKED)를 지운�
 
 ## B. 스케줄러 수동 실행 버튼 (10 지침서 T13, api 배포 뒤)
 
+**2026-12-26 사용자 결정으로 짝 ui는 만들지 않는다.** api `feat/admin-manual-run-response`(일정 #22)만 나가고, 이 경로를 부르는 화면은 없다. 아래는 다시 만들 때를 위한 기록이다.
+
 **선행**: api `feat/admin-manual-run-response`가 운영에 나가고 `api-types.ts`를 다시 만든 뒤 시작한다. 지금의 api는 항상 본문 없는 202를 주므로 먼저 만들면 거절을 표시할 수 없다.
 
 ### api 계약 (제안, 승인 전)

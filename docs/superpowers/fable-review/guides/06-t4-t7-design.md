@@ -316,12 +316,14 @@ T4와 같은 배포에 넣지 않는다. T4는 "언제 시작하나"만, 14 T7�
 
 일정 문서의 마지막은 #19(1-21)다. 아래는 제안이고, 승인 전에는 일정에 넣지 않는다.
 
+"제안 자리"는 설계 때의 제안이라 낡았다. 실제 날짜와 일정 번호는 `docs/deploy-queue` 브랜치의 `DEPLOY_QUEUE.md`가 원본이다(2026-12-29 기준 #20 1-13, #21·#22 1-15, #23 1-16, #24 1-20).
+
 | 순서 | 브랜치 | 내용 | 매매 동작 | 제안 자리 | 관찰 |
 |---|---|---|---|---|---|
 | 0 | `fix/trading-batch-failure-alert`, `fix/manual-run-lock-alert` | 0단계: 알림 누락 수정 2건(구현됨) | 안 바뀜 | 1-7(목) 14:17, #13 뒤·R7 전. 한 배포로 묶는다 | 관리자 알림 |
 | 1 | `refactor/06-t4-batch-scheduler` | 스케줄러 3개를 하나로, 판정표에 M3 추가, 결정 3 | 시작 시각 최대 1분 차이(재기동 때만) | 1-23(토) 10:17 | 2거래일(1-26, 1-27 아침) |
 | 2 | `refactor/14-t7-single-price-fetch` | 접수 직전 재조회 삭제 | 접수 가격 기준 | 1-28(목) 10:17 | 1거래일 |
-| 3 | `feat/admin-manual-run-response` | 7절 응답 | 안 바뀜 | 1-28(목) 14:17. 짝 ui는 이 뒤 | 없음 |
+| 3 | `feat/admin-manual-run-response` | 7절 응답 | 안 바뀜 | 1-28(목) 14:17. 짝 ui는 만들지 않는다(12-26 사용자 결정) | 없음 |
 | 4 | `refactor/06-t5-session-time-model` | `DstInfo`·`KstTradeDates`·`MarketSession` 삭제, `openBatchMissedAt` | 안 바뀜 | 1-30(토) 10:17. ui의 `marketSessions` 참조 삭제가 먼저 | 1거래일 |
 | 5 | `refactor/06-t7-cleanup` | `PLANNED` 쓰기 중단, 락 즉시 해제, 하트비트 하루 1회 | 락 해제 시점 | 2-3(수) 10:17 | 1거래일 + 07:30 핑 |
 

@@ -284,7 +284,7 @@ fida에 확인:
 |---|---|
 | G1 코인 화면 제거 | **미실행.** ui 지침서 12로 태스크를 만들었고 실행 순서의 맨 앞(S1)이다. 끝나면 이 행 아래에 "ui 제거 완료(커밋 해시, 배포일)"를 적는다. 그 기록이 없으면 15 T4를 진행하지 않는다. ui도 push 전에 운영 코인 계좌 0건을 본다(12의 T0, 15 T3의 확인 SQL) → 완료(2026-11-16, 259행) |
 | G2 메타 값·필드 | 1차(값이 빠짐): 지금 코드도 깨지지 않는다(선택지가 비어 안 보인다). 2차(`brokers[].market`·`minOrderAmount`·`amountScale` 필드 삭제): ui 참조 제거는 12의 T4다. G1과 같은 기록으로 알린다. 지금 읽는 곳은 `entities/meta/model/{types.ts:33-42,marketRules.ts:16-17}`, `shared/lib/api-schema.ts:56-114` |
-| G3 fear-greed의 `crypto` | 12의 T1. 미실행 → 완료(2026-11-16, 259행) |
+| G3 fear-greed의 `crypto` | 12의 T1. 미실행 → 완료(2026-11-16, 259행). 2026-11-23 `c596e5f99`에서 크립토 지수 조회를 일부러 되살려 지금 응답에는 `crypto`가 있다 |
 | G4 환율 출처 라벨 | ui에 `TOSS_INVEST`나 환율 출처를 값으로 분기하는 코드가 없다(`git grep` 0건). 응답 필드 이름이 바뀌면 타입 재생성으로 드러난다 |
 | G5 `GET /api/market/candles`를 로그인 필요로 | **비회원 화면이 쓴다.** `/dashboard`는 비보호 경로이고 비회원에게도 `DashboardMarkets` → `MarketChartCard`(`widgets/dashboard/MarketChartCardInner.tsx:86`)가 차트를 그린다. 로그인 필요로 바꾸면 비회원 대시보드의 차트가 401이 되고, `clientFetch`의 전역 401 처리가 로그아웃·리로드를 되풀이할 수 있다. 바꾸려면 ui가 먼저 비회원에게 차트를 그리지 않게 해야 한다(같은 날이 아니라 ui 먼저). ui 지침서에는 이 태스크가 아직 없다. api가 14 D2를 실행하기로 하면 이 행에 적어 달라 |
 | G7 마감 리포트 시각 | 화면에 리포트 예정 시각을 적은 곳이 없다(`git grep "마감 리포트"` 제품 0건) |
@@ -317,7 +317,7 @@ ui 코드 변경은 필요 없다. ui가 부르는 `/api/auth` 경로 6개(`kaka
 - `POST /api/auth/logout`: RT 쿠키가 없거나 그 RT가 이미 회전·삭제됐어도 `Authorization`의 AT가 유효하면 그 AT(jti)를 막는다. 전에는 RT가 DB에 있을 때만 막았다. 로그아웃 뒤 같은 AT로 부르면 401 `TOKEN_BLACKLISTED`다(코드는 기존 것).
 - `/api/auth/**` 중 공개는 `POST kakao/callback`·`POST refresh`·`POST logout`뿐이다. 그 밖의 경로는 토큰이 없으면 401이다(전에는 없는 경로가 404, 메서드가 틀리면 405였다). ui가 새 비로그인 경로를 `/api/auth` 아래에 원하면 api의 `RootSecurityPolicy` 공개 목록에 더해야 한다.
 - **ui 요청(로그아웃 때 AT가 실제로 막히려면)**: ui 프록시 `app/api/auth/logout/route.ts:18-27`은 RT 쿠키만 보내고 `Authorization`을 보내지 않는다(RT가 없으면 api를 부르지도 않는다). 그래서 로그아웃해도 AT의 jti는 한 번도 블랙리스트에 들어가지 않았고, 그 파일의 주석 "AT 블랙리스트 등재"는 사실과 다르다. api는 이제 AT만 와도 막으므로 ui가 `Authorization: Bearer <AT 쿠키>`를 함께 보내면 된다. 순서가 있다: 지금은 만료된 AT를 실으면 `JwtAuthFilter`가 컨트롤러 전에 401로 끊어 RT 삭제까지 건너뛴다(`RootSecurityPolicyTest.authRoutes_invalidTokenStays401WithErrorBody`가 고정한 기존 동작). 그래서 ① api가 먼저 `POST /api/auth/logout`을 무효 토큰 익명 통과 목록(`anonymousFallbackMatchers`)에 넣고 ② 그 배포 뒤 ui가 AT를 싣는다. ①은 이번 범위(13 5절의 5건) 밖이라 하지 않았다 — 사용자 승인 대기. **→ 순서가 뒤집혔다: ui가 ② `6596acbc`(2026-11-30)를 먼저 내 만료·차단 AT로 로그아웃하면 401로 RT가 DB에 남았다. ①을 2026-12-06 사용자 승인으로 반영(`RootSecurityPolicy.LOGOUT`, 커밋은 이 줄을 고친 커밋). 배포 뒤 ui 변경 없음. 2026-12-06 운영 배포 완료(이미지 `1bd021a33`, kista-web·kista-worker healthy — `205492c09` 단독 배포는 문서 예산 bats로 막혀 `99b18ef36`로 고친 뒤 함께 나갔다).**
-- PENDING 차단(`role` 클레임 제거, 허용 경로 9개)은 이번에 하지 않았다. E절·G절 회신의 내용은 그대로 유효하다.
+- PENDING 차단(`role` 클레임 제거, 허용 경로 9개)은 이번에 하지 않았다. E절·G절 회신의 내용은 그대로 유효하다. 차단은 2026-12-24 일정 #2-1(`22e6add3f`)로 따로 나갔다(13의 U1 실행 결과).
 
 
 ## I. 05 단계 M 전환 배포에서 나온 레포 간 항목 (2026-11-15, fable-api 재검토)

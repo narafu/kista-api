@@ -235,10 +235,10 @@ fable-ui 요청 반영(2026-11-13, `cross-repo.md` B절 U1·U2): ① 토큰에 `
 | U1 | 보안 결함·작은 수정 5건(5절). PENDING 차단은 D0=(가)일 때 | `:shared` security, `RootSecurityPolicy`, `JwtIssuerService`, `AuthController` | Opus | 없음. **지금 시작 가능** | `./gradlew :test --tests '*Security*' --tests '*Auth*' 2>&1 \| grep -E "FAILED\|BUILD"` |
 | U2 | 미사용 코드 정리(9절)와 오류 처리 불일치 중 raw catch·로그 2건 | 9절 표 | Sonnet | 없음. 지금 가능(S9와 동시 금지: 테스트 파일) | `./gradlew test 2>&1 \| grep -E "FAILED\|BUILD"` |
 | U3 | 통계 대조 테스트 작성(코드 불변)과 갈리는 시나리오 보고 | stats 테스트 | Opus | 없음. 지금 가능 | 새 테스트 통과 + 차이 목록을 `findings/20-stats-divergence.md`로 |
-| U4 | `DailyCycleBook` 추출, 두 계산이 사용. `TradingStatsService` 3분할, `CycleLedgerLoader` | `TC/stats/application/**` | Opus | U3, 03 T7(백테스트가 `InvestmentIndexCalculator`를 쓴다) | `./gradlew :trading-core:test --tests 'com.kista.tradingcore.stats.*' 2>&1 \| grep -E "FAILED\|BUILD"` |
+| U4 ✅ 2026-12-18(2026-12-26 배포) | `DailyCycleBook` 추출, 두 계산이 사용. `TradingStatsService` 3분할, `CycleLedgerLoader` | `TC/stats/application/**` | Opus | U3, 03 T7(백테스트가 `InvestmentIndexCalculator`를 쓴다) | `./gradlew :trading-core:test --tests 'com.kista.tradingcore.stats.*' 2>&1 \| grep -E "FAILED\|BUILD"` |
 | U5 | 알림: 문구 스냅샷 → 조립기·포맷 함수 → `TradingErrorEvent` 38곳 분류와 통로 통일 → 메시지 정의 한 번 → 발송 통로 하나 → 리스너 선언 통일·이벤트 이름 | notify 양쪽, `TC/trading/application/service/*`(이벤트 생성 지점) | Opus(분류·통로), Sonnet(치환) | 05 X6·X7. 조립기·포맷 함수와 스냅샷은 지금 가능 | `./gradlew test --tests '*Notif*' 2>&1`은 서브프로젝트별로: `:test`, `:trading-core:test` |
-| U6 ✅ 2026-12-12(브랜치 `refactor/u6-finance-share-tree`, 배포 전) | 가계부: `with*`·공유 전환 한 곳·트리 조립 한 곳 | `API/finance/**` | Sonnet | S6(01 단계 B의 finance) 뒤. 삭제 방식 통일은 N7(02) 안에서 | `./gradlew :test --tests 'com.kista.api.finance.*' 2>&1 \| grep -E "FAILED\|BUILD"` |
-| U7 ✅ 2026-12-23(배포 전, 14절) | 런타임 설정 한 벌(record 하나, 테이블 하나), `AuditAction` enum, 승인·거절 메서드 2개, `ApprovalCallback` | admin·shared kernel 설정 타입, `MIG-R`·`MIG-T` | Opus | 05 단계 X(내부 HTTP 제거) 뒤, D0=(가) | `./gradlew test 2>&1 \| grep -E "FAILED\|BUILD"` + 운영 설정 값이 전환 전후 같은지 SELECT 비교 |
+| U6 ✅ 2026-12-12(브랜치 `refactor/u6-finance-share-tree`, 2026-12-18 `deploy/1218-pm` 배포) | 가계부: `with*`·공유 전환 한 곳·트리 조립 한 곳 | `API/finance/**` | Sonnet | S6(01 단계 B의 finance) 뒤. 삭제 방식 통일은 N7(02) 안에서 | `./gradlew :test --tests 'com.kista.api.finance.*' 2>&1 \| grep -E "FAILED\|BUILD"` |
+| U7 ✅ 2026-12-23(2026-12-26 일정 #19 `a454bcf7a` 배포, 14절) | 런타임 설정 한 벌(record 하나, 테이블 하나), `AuditAction` enum, 승인·거절 메서드 2개, `ApprovalCallback` | admin·shared kernel 설정 타입, `MIG-R`·`MIG-T` | Opus | 05 단계 X(내부 HTTP 제거) 뒤, D0=(가) | `./gradlew test 2>&1 \| grep -E "FAILED\|BUILD"` + 운영 설정 값이 전환 전후 같은지 SELECT 비교 |
 | U8 | 오류 상태 통일(8절의 409·502)과 매핑 2건 | 통합 예외 처리기 | Opus | 05 P1, `cross-repo.md` 확인 | 처리기 정책 테스트(07 T3) |
 | U9 | 설정 작은 수정 4건과 `constraints.md` 규칙 2줄(기본값 위치, 리스너 선언) | yml, `.env.example`, docs | Sonnet | 05 P2와 함께 | 양쪽 컨텍스트 로드 테스트 |
 
@@ -309,7 +309,7 @@ U1 실행 결과(2026-11-15, S12 — PENDING 차단 제외):
 - 작은 수정 5건을 했다. 5절 표의 줄 번호는 실행 시점에 `AuthController:108-110`, `InternalTokenAuthFilter:43`, `RootSecurityPolicy:28-36`, `TokenService:31`·`RefreshTokenCookieHelper:14`, `SecurityConfig:55-58`이었다.
 - 로그아웃 jti: 표가 적은 "RT 쿠키 없이 로그아웃"에 더해, RT 쿠키가 있어도 DB에 그 RT가 없으면(이미 회전·삭제) jti를 막지 않던 것(`TokenService.logout`의 `ifPresent` 안쪽)도 같이 고쳤다.
 - 공개 경로 명시: 공개는 `POST /api/auth/{kakao/callback,refresh,logout}`과 local 전용 `POST /api/auth/dev-*`·`dev-approve/*`뿐이다. 목록에 없는 `/api/auth/**`는 `anyRequest().authenticated()`가 받는다(전에는 없는 경로가 404, 지금은 토큰 없으면 401). `/api/trades/stream` 줄은 `anyRequest`와 같은 결과라 지웠다.
-- **PENDING 차단은 남았다.** 넣을 때 `RootSecurityPolicy`에 승인 대기 허용 경로(`cross-repo.md` G절 "ui 회신"의 13 U1 행)를 `authenticated()`로 적고 `SecurityConfig`의 마지막 규칙을 `hasAnyRole`로 바꾼다. 공개 목록은 이미 명시형이라 그대로 둔다.
+- **PENDING 차단은 이때 남았고, 2026-12-24 일정 #2-1(`22e6add3f`)로 배포됐다.** 승인 전 AT는 `UNAPPROVED`로 403이고 승인 화면용 경로만 `RootSecurityPolicy`가 연다(`docs/agents/modules/shared/platform.md` "승인 전 차단"). 아래는 그때 적은 계획이다. 넣을 때 `RootSecurityPolicy`에 승인 대기 허용 경로(`cross-repo.md` G절 "ui 회신"의 13 U1 행)를 `authenticated()`로 적고 `SecurityConfig`의 마지막 규칙을 `hasAnyRole`로 바꾼다. 공개 목록은 이미 명시형이라 그대로 둔다.
 - 범위 밖으로 남긴 것(사용자 승인 대기, `cross-repo.md` H절): ui 로그아웃 프록시가 `Authorization`을 보내지 않아 jti 차단이 실제로는 한 번도 일어나지 않는다. ui가 AT를 싣기 전에 api가 `POST /api/auth/logout`을 `anonymousFallbackMatchers`에 넣어야 한다(지금은 만료 AT가 실리면 `JwtAuthFilter`가 401로 끊어 RT 삭제를 건너뛴다. `RootSecurityPolicyTest.authRoutes_invalidTokenStays401WithErrorBody`가 그 동작을 고정하고 있어 테스트 기대값도 함께 바뀐다).
 
 U7 실행 결과(2026-12-23, 브랜치 `duet/refactor/13-u7-runtime-settings`, 배포 전):
