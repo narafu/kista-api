@@ -245,7 +245,7 @@ fable-ui 요청 반영(2026-11-13, `cross-repo.md` B절 U1·U2): ① 토큰에 `
 중단 조건: U4에서 규칙을 하나로 맞추면 운영 계좌의 곡선·지수 값이 달라진다(→ 사용자 확인). U5에서 사용자에게 가던 `TradingErrorEvent` 문장 중 대응하는 종류 이벤트가 없는 것이 나온다(→ 새 이벤트를 만들지 묻는다). U7에서 두 설정 저장소의 값이 서로 어긋나 있다.
 
 
-U4 실행 기록(2026-12-18, 브랜치 `duet/refactor/13-u4-daily-cycle-book`, 바탕 `deploy/1229-03` 4f19b97, 배포 전·push 전):
+U4 실행 기록(2026-12-18, 브랜치 `duet/refactor/13-u4-daily-cycle-book`, 바탕 `deploy/1229-03` 4f19b97, 2026-12-26 일정 #6 `6840d01d6`으로 배포):
 
 - 골든 고정 `db53c3a`: `StatsDailyBookGoldenTest`가 무작위 30개 시나리오(교체 4종: 연속·공백·시작 전 초기화·교체 지연, 같은 시각 스냅샷, 종가·평단 누락, 투자금 이벤트)의 요약·곡선(전체·기간)·사이클 성과·지수(포트폴리오 전체·기간, 전략별) 출력을 `stats-golden/daily-cycle-book.txt`로 고정한다. 곡선·지수의 종료일 비교를 각각 한 글자 바꾸면 실패하는 것을 확인했다.
 - 장부 추출 `23e1dc0`: `stats/domain/model/DailyCycleBook`(일자·사이클별 마지막 스냅샷, 커서)과 `EffectiveCycleRule`(`LATEST_WITH_SNAPSHOT` = 곡선, `STARTED_BY_DATE` = 지수). 곡선과 `InvestmentIndexCalculator`가 함께 쓴다. 이 커밋에서는 규칙을 합치지 않았다(아래 "규칙 통일" 커밋에서 합쳤다).
@@ -309,10 +309,10 @@ U1 실행 결과(2026-11-15, S12 — PENDING 차단 제외):
 - 작은 수정 5건을 했다. 5절 표의 줄 번호는 실행 시점에 `AuthController:108-110`, `InternalTokenAuthFilter:43`, `RootSecurityPolicy:28-36`, `TokenService:31`·`RefreshTokenCookieHelper:14`, `SecurityConfig:55-58`이었다.
 - 로그아웃 jti: 표가 적은 "RT 쿠키 없이 로그아웃"에 더해, RT 쿠키가 있어도 DB에 그 RT가 없으면(이미 회전·삭제) jti를 막지 않던 것(`TokenService.logout`의 `ifPresent` 안쪽)도 같이 고쳤다.
 - 공개 경로 명시: 공개는 `POST /api/auth/{kakao/callback,refresh,logout}`과 local 전용 `POST /api/auth/dev-*`·`dev-approve/*`뿐이다. 목록에 없는 `/api/auth/**`는 `anyRequest().authenticated()`가 받는다(전에는 없는 경로가 404, 지금은 토큰 없으면 401). `/api/trades/stream` 줄은 `anyRequest`와 같은 결과라 지웠다.
-- **PENDING 차단은 이때 남았고, 2026-12-24 일정 #2-1(`22e6add3f`)로 배포됐다.** 승인 전 AT는 `UNAPPROVED`로 403이고 승인 화면용 경로만 `RootSecurityPolicy`가 연다(`docs/agents/modules/shared/platform.md` "승인 전 차단"). 아래는 그때 적은 계획이다. 넣을 때 `RootSecurityPolicy`에 승인 대기 허용 경로(`cross-repo.md` G절 "ui 회신"의 13 U1 행)를 `authenticated()`로 적고 `SecurityConfig`의 마지막 규칙을 `hasAnyRole`로 바꾼다. 공개 목록은 이미 명시형이라 그대로 둔다.
+- **PENDING 차단은 이때 남았고, 2026-12-24 일정 #2-1(`22e6add3f`)로 배포됐다.** 승인 전 AT는 `UNAPPROVED`로 403이고 승인 화면용 경로만 `RootSecurityPolicy`가 연다(`docs/agents/modules/shared/platform-security.md` "승인 전 차단"). 아래는 그때 적은 계획이다. 넣을 때 `RootSecurityPolicy`에 승인 대기 허용 경로(`cross-repo.md` G절 "ui 회신"의 13 U1 행)를 `authenticated()`로 적고 `SecurityConfig`의 마지막 규칙을 `hasAnyRole`로 바꾼다. 공개 목록은 이미 명시형이라 그대로 둔다.
 - 범위 밖으로 남긴 것(사용자 승인 대기, `cross-repo.md` H절): ui 로그아웃 프록시가 `Authorization`을 보내지 않아 jti 차단이 실제로는 한 번도 일어나지 않는다. ui가 AT를 싣기 전에 api가 `POST /api/auth/logout`을 `anonymousFallbackMatchers`에 넣어야 한다(지금은 만료 AT가 실리면 `JwtAuthFilter`가 401로 끊어 RT 삭제를 건너뛴다. `RootSecurityPolicyTest.authRoutes_invalidTokenStays401WithErrorBody`가 그 동작을 고정하고 있어 테스트 기대값도 함께 바뀐다).
 
-U7 실행 결과(2026-12-23, 브랜치 `duet/refactor/13-u7-runtime-settings`, 배포 전):
+U7 실행 결과(2026-12-23, 브랜치 `duet/refactor/13-u7-runtime-settings`, 2026-12-26 13:55 일정 #19 `a454bcf7a`로 배포):
 
 - 설정은 `ops`의 `RuntimeSettings` 한 벌로 모았다. PUT 요청 record만 남겼다(칸별 거절을 모아 주는 동작 때문, `decisions.md`).
 - 테이블은 root V17이 `admin_runtime_settings`의 새 키 `runtime-settings`로 합친다. 옛 두 행 정리는 다음 배포다(`docker-infra.md` "런타임 설정 합치기(V17) 런북").

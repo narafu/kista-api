@@ -295,7 +295,7 @@ T3·T4가 표를 붙일 때 확인할 차이(표가 지금 동작과 다른 답�
 - **줄 번호(2026-12-06)**: `TradingService.executeBatch` 오버로드 `:68`·`:80`. 죽은 경로는 `TradingExecutionFacade.executeBatch(contexts)`(`:28-29`)뿐이고, `executeBatchNow`(`:43-44`)는 `TradingCloseScheduler:225`가 부르는 살아 있는 경로다. 22:00은 `TradingOpenScheduler:33`(`CRON_TIME`)·`:48`(cron)·`DstInfo:114`(`OPEN_BATCH_FIRE_TIME`). 락 TTL은 `TradingOpenScheduler:31`(2시간)·`TradingCloseScheduler:58`(3시간). `ArchitectureMapTest`의 22:00 단언은 `:34`.
 - **배포 순서**: T2는 `n12-t4`(12-08 관찰 뒤)·`r3` 브랜치 배포 뒤에 단독으로 배포한다. 관찰 창(2거래일)이 다른 배포와 겹치면 9절 중단 조건을 판정할 수 없다. 그때까지 T2는 별도 브랜치에 둔다.
 
-## 14. T2 실행 기록 (2026-12-06, 브랜치 `06-t2` — 배포 전)
+## 14. T2 실행 기록 (2026-12-06, 브랜치 `06-t2` — 2026-12-12 `2583b7901`로 배포)
 
 마감 배치를 `CLOSE_PLACE`(`TradingService.placeClose` — 계획·접수, PLACED까지)와 `CLOSE_REPORT`(`TradingService.reportClose` — 항상 DB 재조립)로 나눴다. `TradingCloseScheduler`가 접수 예약(마감 −30분)과 따로 리포트 예약(`registerReport`, 판정표 `TradingBatchStep` CLOSE_REPORT의 `Reserve.fireAt` = 마감 +20분)을 둔다. 죽은 경로 `TradingExecutionFacade.executeBatch(contexts)`·`TradingService.executeBatch` 두 오버로드·`resumeCloseReport`·마감용 `DstInfo` 메서드(`waitUntilOrderTime`·`waitUntilPostClose`·`forCloseSession`·`withImmediateOrder`·`immediateClose`)를 지웠다. `executeBatchNow`는 이름을 두고 접수 전용이 됐다. CLOSE_PLACE는 판정표를 붙이지 않았다(`canPlace` 유지 — 12절의 "재개 경로 1분 조기 접수" 차이는 T4 몫).
 
@@ -360,7 +360,7 @@ select count(*) from public.event_publication where completion_date is null;
 3. 8절 "알림 문구 유지"의 예외로 받아들인다: 새 알림 `[마감 접수 불가] 접수 완료 후 리포트 대기 중`, 마감 +20분 전 재기동 시 `[재개] … 리포트 재개` 알림 생략, 종가 누락일에 종가 있는 종목은 +20분 리포트.
 4. IT 밖의 재조립 경로 고유 차이(계획 실패 전략도 리포트 등)는 위 기록으로 두고 따로 고치지 않는다.
 
-## 15. T3 실행 기록 (2026-12-17, 브랜치 `duet/feat/06-t3-open-place` — 배포 전)
+## 15. T3 실행 기록 (2026-12-17, 브랜치 `duet/feat/06-t3-open-place` — 2026-12-23 07:31 `688391a54`로 배포)
 
 개장 배치를 `OPEN_PLACE` 단계로 옮겼다. 22:00 cron(`TradingOpenScheduler.run`·`CRON_TIME`)과 개장 대기(`DstInfo.waitUntilMarketOpen`·`TradingService.waitFor`)를 지우고, `TradingOpenScheduler`가 거래일마다 `openAt`(`us_market_sessions.open_at`)에 `TaskScheduler`로 1회 예약한다(T2 마감 예약과 같은 구조). 예약은 매시 :05 `reconcile`과 기동 재개(`TradingBatchResumer` → `register`)가 오늘·내일 거래일분을 건다. 발화 콜백은 다음 마감 예약을 먼저 등록하고(옛 22:00 cron이 하던 일) 판정표를 다시 본 뒤 락을 잡는다. 락을 잡은 뒤 실행 직전에도 한 번 더 판정한다. `TradingService.placeOpen(contexts, tradeDate)`는 거래일을 인자로 받고, 계획·접수 본문(`runOpenPlace`)은 그대로다. D1대로 대상 전략은 개장 시각에 확정하고 `DstInfo.openBatchMissedAt`도 개장 시각(DST 22:30·비DST 23:30)으로 옮겼다 — 화면 안내가 T5까지 틀리지 않게 T3에서 함께 옮긴다. `ArchitectureMapTest`의 22:00 단언은 같은 커밋에서 `reconcile`(매시 :05)·22:00 개장 잡 없음으로 고쳤다(11절).
 
