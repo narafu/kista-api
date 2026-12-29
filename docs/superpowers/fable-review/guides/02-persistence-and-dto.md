@@ -241,3 +241,10 @@ Spring Data JDBC로 바꾸면 record를 그대로 저장해 Entity 44개와 변�
 - `CyclePerformance`의 `strategyType`·`ticker`와 `StrategyTypeStats`의 `type`은 문자열이다. enum으로 두면 스펙에 값 목록이 생겨 9절 중단 조건에 걸리므로 C-28의 enum 통일을 따르지 않았다.
 - 남긴 것: 합계 필드를 더하는 `StatsSummaryResponse`, 모양이 다른 `DailyTransactionResponse`·`PortfolioSummaryResponse`·`MultiPriceResponse`. 이력 사본(`CycleHistoryResponse`)은 T5가 지운다.
 - privacy에는 지울 사본이 없다(`FidaOrderResponse`는 외부 계약, 관리자 응답은 T4).
+
+### T9 실행 결과 (2026-12-29, 브랜치 `duet/test/02-t9-guards-v2` — `duet/test/07-t6-dto-copy-tests` 위)
+
+- `DtoDuplicationGuardTest` 둘. ① 같은 모듈 안 record 중 컴포넌트 이름·타입 집합이 같은 쌍을 허용 목록과 **정확히** 비교한다(컴포넌트 1개 이하와 `*Event` 제외). 새 쌍은 "사본을 지우고 남은 타입을 쓴다", 사라진 쌍은 "목록에서 지운다"로 실패한다. 수가 아니라 쌍 이름을 보므로 하나를 지우고 하나를 만드는 경우도 잡는다. 패키지를 뺀 키 하나에 쌍이 여럿이면 따로 실패한다. 키는 패키지를 뺀 이름(`A = B`, 이름순, 중첩은 `Outer$Inner`)이고 모듈은 `^com\.kista\.(?:(?:api|tradingcore|shared)\.)?[^.]+`로 뽑아 R7 앞뒤 이름에 모두 맞는다. 이 기준에서 쌍은 16개이고 쌍마다 남긴 이유를 테스트 주석에 적었다. 두 타입이 스펙에 따로 나가 합치면 스펙이 바뀌거나 변환·검증이 다른 쌍은 남기고, 이유를 찾지 못한 쌍은 "정리 후보"로 적었다(이번에는 지우지 않았다).
+- ② 컨트롤러 public 메서드의 반환 타입과 제네릭 인자에 애그리게이트(`Strategy`·`StrategyCycle`·`StrategyVersion`·`CyclePosition`·`Order`·`Account`·`User`)가 나오면 실패한다. 결과 record·View 반환은 막지 않는다(CLAUDE.md "결과 record를 그대로 쓴다"). 이름이 바뀌어 규칙이 조용히 비지 않게 일곱 이름의 main 클래스가 모두 있는지도 단언한다. Entity는 `HexagonalArchitectureTest.persistence_entities_must_be_package_private`가 이미 막아 여기서 보지 않는다.
+- 배포 직전 main에서 ①의 쌍 목록을 다시 뽑아 맞춘다. 먼저 나간 배포가 사본을 지우거나 만들면 목록이 달라진다.
+- 변이 확인: 같은 필드 record를 하나 더하면 ①, 허용 쌍 하나를 목록에서 빼거나 없는 쌍을 더하면 ①, 컨트롤러가 `List<Strategy>`를 돌려주면 ②가 실패한다.
