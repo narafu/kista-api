@@ -326,6 +326,7 @@ ui 일정: kista-ui 저장소에서 같은 명령을 실행한다.
 - **#30-5와 R7(#14), 아이맥 확인 필요:** docs/agents/modules/api/market.md의 10행과 15행에 옛 클래스 이름 TossCandleResponse가 남아 있다. 여러 예정 브랜치가 고치는 줄이라 일부러 남겼다. R7 슬롯에서 문서를 옮길 때 CandleResponse로 고친다. CandleResponse의 `@Schema(name = "TossCandleResponse")`는 ui 계약이라 그대로 둔다.
 - **#30-6과 앞뒤 배포:** #30-1과 decisions.md가 겹치며 양쪽 항목을 모두 남긴다(12-29에 deploy/0103-config와 같은 순서로 얹어 확인했고 문서 예산도 통과했다). #12-1은 지침서 06, #27은 00-roadmap.md가 겹칠 수 있고 #48-2는 decisions.md가 겹칠 수 있다. 늦게 나가는 쪽 슬롯에서 양쪽을 모두 남긴다.
 - **#38-6과 #30-6:** 00-roadmap.md가 겹친다. deploy/0222-terms 슬롯에서 양쪽을 모두 남긴다. #38-6이 지우는 R 계획 파일은 삭제로 푼다.
+- **#15-14와 #20-1:** AccountBudgetLock의 사용처 주석 한 줄이 겹친다. #15-14의 문구를 남기고 사용처 끝에 #20-1의 "정지 전략 취소 대상 확정(OrderCancelService)"을 더한다. deploy/0114-pause 슬롯에서 푼다.
 - **#30-7과 #27:** decisions.md가 겹친다(요청 세션 확인). 늦게 나가는 #27 슬롯에서 양쪽 항목을 모두 남긴다.
 - **#27-9와 앞뒤 배포:** OrderCancelService.java는 상대 쪽 선언과 주석(public, "특정 주문 1건 취소")을 살리고 첫 조회만 orderStore.findByIdOrThrow(orderId)로 바꾼다. 경합 뒤 다시 읽는 findById는 그대로 둔다. #20-1, #24-1과는 OrderCancelServiceTest의 준비 코드도 겹친다. 이쪽은 아직 풀어 보지 않았다. 첫 조회의 stub만 findByIdOrThrow로 바꾸고 양쪽 테스트를 모두 남긴다(deploy/0126-guards 슬롯). 뒤에 나가는 #40(아이맥), #38-1, #38-2도 같은 파일이 겹칠 수 있고 같은 방법으로 푼다. #38-7과는 OrderStoreTest를 함께 고치므로 #38-7이 지우는 saveAll 테스트만 지운다.
 - **#38-8의 쌍 목록:** 앞 배포가 record를 지우거나 만들면 ALLOWED_SAME_FIELD_PAIRS와 달라져 실패한다. 사라진 쌍은 목록에서 지운다. 새 쌍은 왜 생겼는지 확인하고, 남길 이유가 있을 때만 이유와 함께 더한다. deploy/0222-terms 슬롯에서 맞춘다.
