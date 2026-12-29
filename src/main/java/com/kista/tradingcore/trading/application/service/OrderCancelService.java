@@ -27,7 +27,6 @@ import java.time.LocalDate;
 import java.time.ZonedDateTime;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.NoSuchElementException;
 import java.util.UUID;
 
 // 비-트랜잭션 서비스 — 브로커 취소 HTTP는 트랜잭션 밖에서 실행, DB 상태변경만 OrderCancelStateWriter의 짧은 트랜잭션으로 위임
@@ -138,8 +137,7 @@ class OrderCancelService {
     }
 
     void cancelOrder(UUID orderId, UUID requesterId) {
-        Order order = orderStore.findById(orderId)
-                .orElseThrow(() -> new NoSuchElementException("주문을 찾을 수 없습니다."));
+        Order order = orderStore.findByIdOrThrow(orderId);
 
         // 소유권 검증: 주문의 계좌가 요청자 소유인지 확인
         Account account = accountPort.requireOwnedAccount(order.accountId(), requesterId);

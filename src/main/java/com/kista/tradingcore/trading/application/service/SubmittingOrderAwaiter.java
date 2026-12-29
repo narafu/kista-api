@@ -11,7 +11,6 @@ import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.util.List;
-import java.util.NoSuchElementException;
 import java.util.UUID;
 import java.util.function.Supplier;
 
@@ -47,7 +46,7 @@ class SubmittingOrderAwaiter {
     Order awaitOrder(Order order) {
         awaitLeftovers(() -> orderStore.findSubmittingByCycleAndDate(order.strategyCycleId(), order.tradeDate())
                 .stream().filter(s -> s.order().id().equals(order.id())).toList());
-        return orderStore.findById(order.id()).orElseThrow(() -> new NoSuchElementException("주문을 찾을 수 없습니다."));
+        return orderStore.findByIdOrThrow(order.id());
     }
 
     // 접수 진행 중일 수 있는(선점 후 대기 상한 이내) 잔류가 있는 동안만 폴링 — 상한보다 오래된 잔류는 결과 불명 확정이라

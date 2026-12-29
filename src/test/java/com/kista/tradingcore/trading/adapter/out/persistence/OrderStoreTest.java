@@ -16,6 +16,7 @@ import org.mockito.junit.jupiter.MockitoExtension;
 import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.util.List;
+import java.util.NoSuchElementException;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -96,6 +97,33 @@ class OrderStoreTest {
         List<Order> result = adapter.findPlannedByCycleAndDate(STRATEGY_CYCLE_ID, TODAY);
 
         assertThat(result).isEmpty();
+    }
+
+    @Test
+    void findByIdOrThrow_returnsMappedDomainObject() {
+        UUID orderId = UUID.randomUUID();
+        OrderEntity entity = new OrderEntity();
+        entity.setAccountId(ACCOUNT_ID);
+        entity.setStrategyCycleId(STRATEGY_CYCLE_ID);
+        entity.setTicker(StrategyTicker.SOXL);
+        entity.setStatus(OrderStatus.PLACED);
+        when(repository.findById(orderId)).thenReturn(Optional.of(entity));
+
+        Order result = adapter.findByIdOrThrow(orderId);
+
+        assertThat(result.accountId()).isEqualTo(ACCOUNT_ID);
+        assertThat(result.status()).isEqualTo(OrderStatus.PLACED);
+    }
+
+    @Test
+    void findByIdOrThrow_throwsNoSuchElementIfMissing() {
+        // 취소 API가 404로 내보내는 예외·메시지 — 호출부(OrderCancelService·SubmittingOrderAwaiter)가 쓰던 그대로
+        UUID orderId = UUID.randomUUID();
+        when(repository.findById(orderId)).thenReturn(Optional.empty());
+
+        assertThatThrownBy(() -> adapter.findByIdOrThrow(orderId))
+                .isInstanceOf(NoSuchElementException.class)
+                .hasMessage("주문을 찾을 수 없습니다.");
     }
 
     @Test

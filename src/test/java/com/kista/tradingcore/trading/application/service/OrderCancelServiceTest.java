@@ -92,6 +92,8 @@ class OrderCancelServiceTest {
         lenient().when(orderStore.deletePlannedByCycleAndDate(any(), eq(today))).thenReturn(0);
         lenient().when(orderStore.findPlacedByCycleAndDate(any(), eq(today))).thenReturn(List.of());
         lenient().when(awaiter.awaitCycle(any(), eq(today))).thenReturn(List.of());
+        // findByIdOrThrow는 실제 본문으로 — 각 테스트의 findById stub(빈 Optional 포함)이 그대로 쓰인다
+        lenient().doCallRealMethod().when(orderStore).findByIdOrThrow(any());
     }
 
     private static CancelInstruction cancelOf(Order order) {
@@ -375,7 +377,8 @@ class OrderCancelServiceTest {
         when(orderStore.findById(orderId)).thenReturn(Optional.empty());
 
         assertThatThrownBy(() -> service.cancelOrder(orderId, requesterId))
-                .isInstanceOf(NoSuchElementException.class);
+                .isInstanceOf(NoSuchElementException.class)
+                .hasMessage("주문을 찾을 수 없습니다.");
     }
 
     @Test

@@ -28,6 +28,7 @@ import java.util.Collection;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.NoSuchElementException;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.function.Consumer;
@@ -212,6 +213,11 @@ public class OrderStore implements OrderPort {
     // 단건 조회 (취소 전 상태 확인용)
     public Optional<Order> findById(UUID orderId) {
         return repository.findById(orderId).map(this::toDomain);
+    }
+
+    // 없으면 NoSuchElementException (StrategyStore.findByIdOrThrow와 같은 모양)
+    public Order findByIdOrThrow(UUID orderId) {
+        return findById(orderId).orElseThrow(() -> new NoSuchElementException("주문을 찾을 수 없습니다."));
     }
 
     // id 목록 일괄 조회 (DCA 회차 이력의 주문 조인용)
