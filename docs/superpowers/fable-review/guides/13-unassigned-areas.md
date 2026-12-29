@@ -32,8 +32,8 @@
 
 1. `shareToGroup`·`unshare`가 서비스 5곳(`FinanceTransactionService.java:90-116`, `AssetSnapshotService.java:91-121`, `FinanceAccountService.java:79-103`, `FinanceBudgetService.java:149-173`, `FinanceCategoryService.java:75-106`)에 같은 순서로 있다. 다른 것은 가드 한두 개와 문구뿐이다.
 2. 도메인 record에 `with*`가 없어 `update`와 공유 전환이 필드 8~12개를 매번 다시 나열한다(5곳).
-3. 삭제된 행을 다루는 방식이 4가지다(`@SQLRestriction` 5개, 일부러 뺀 2개, 하드 삭제 1개, 삭제 없음 1개). 계좌·카테고리 포트만 `findByIdOrThrow`와 `findActiveByIdOrThrow` 둘을 두어 서비스가 매번 골라야 하고, 잘못 골라 삭제된 카테고리가 살아난 적이 있다(`FinanceCategoryService.java:59-61` 주석).
-4. 컨트롤러가 out-port를 직접 불러 응답을 한 건씩 보강한다(`AssetSnapshotController.java:123-145`, `FinanceGroupController.java:56`).
+3. 삭제된 행을 다루는 방식이 4가지다(`@SQLRestriction` 5개, 일부러 뺀 2개, 하드 삭제 1개, 삭제 없음 1개). 계좌·카테고리 포트만 `findByIdOrThrow`와 `findActiveByIdOrThrow` 둘을 두어 서비스가 매번 골라야 하고, 잘못 골라 삭제된 카테고리가 살아난 적이 있다(`FinanceCategoryService.java:59-61` 주석). → 하지 않는다(아래 ④와 같은 결정).
+4. 컨트롤러가 out-port를 직접 불러 응답을 한 건씩 보강한다(`AssetSnapshotController.java:123-145`, `FinanceGroupController.java:56`). → 1절 ③④는 하지 않는다(2026-12-29 사용자 결정, `decisions.md` "가계부 계좌·카테고리 `findActive*` 쌍과 컨트롤러 보강은 그대로 둔다").
 5. 카테고리 트리 조립이 두 컨트롤러에 있다(`FinanceCategoryController.java:35-58`, `AdminFinanceCategoryController.java:40-58`).
 
 ### 목표
@@ -59,7 +59,7 @@
 
 1. **런타임 설정 트리를 5곳에 선언한다**(약 620줄): 요청 `AdminSettingsRequest.java:26-165`, 응답 `RuntimeSettingsResponse.java:20-102`, root 도메인 4개 record, `:shared`의 `TradingPolicySettings`·`StrategyFieldSettings`·`StrategyCreationSettings`, 영속 2벌. 저장소도 둘이다(`public.admin_runtime_settings`, `trading.trading_runtime_settings`). root가 trading에 내부 HTTP로 위임한다.
 2. 감사 로그 호출 16곳의 액션 이름이 문자열 리터럴이다(`AdminService.java:66-131` 등).
-3. 컨트롤러 3곳이 요청마다 사용자 전체를 불러 메모리에서 조인한다(`AdminTradeController.java:82`, `AdminObservabilityController.java:89`, `AdminAccountController.java:49`).
+3. 컨트롤러 3곳이 요청마다 사용자 전체를 불러 메모리에서 조인한다(`AdminTradeController.java:82`, `AdminObservabilityController.java:89`, `AdminAccountController.java:49`). → 하지 않는다(2026-12-29 사용자 결정, `decisions.md` "관리자 컨트롤러의 사용자 전체 메모리 조인은 SQL View로 바꾸지 않는다").
 4. 승인·거절이 채널(웹/텔레그램)별로 4개 메서드다(`AdminService.java:60-92`). 텔레그램 승인 버튼의 `callback_data`를 notify가 만들고(`TelegramUserNotificationAdapter.java:26-27`) admin이 해석한다(`TelegramBotService.java:69-95`).
 5. `AdminQueryService` 12개 메서드 중 7개가 위임 한 줄이다. `Admin*Exception` 2개는 던지는 곳이 없다.
 
@@ -67,7 +67,7 @@
 
 - **설정 트리는 record 한 벌**: 05 통합 뒤에는 두 저장소와 내부 HTTP가 필요 없다. `RuntimeSettings` 한 트리(가입 정책, 브로커, 전략 종류별 필드 정책, 벤치마크)를 도메인 record로 두고, 그 record가 그대로 PUT 요청 본문·GET 응답·jsonb 저장 형태다(02의 직접 바인딩). 검증 애너테이션은 record에 붙인다. 테이블은 `admin_runtime_settings` 하나로 합치고 `trading_runtime_settings`는 다음 배포에서 drop한다. 5벌 → 1벌, 약 620 → 약 170줄.
 - 감사 액션은 enum `AuditAction`(지금 7종). 호출 16곳은 그대로 명시 호출로 둔다. 어디서 감사가 남는지 코드에서 보이는 편이 낫고 `@Aspect`는 금지다.
-- 사용자·계좌 조인은 02의 View(SQL 조인)로. 05 통합 뒤 같은 DB 연결에서 읽는다.
+- 사용자·계좌 조인은 02의 View(SQL 조인)로. 05 통합 뒤 같은 DB 연결에서 읽는다. → 하지 않는다(2절 문제 3과 같은 결정).
 - 승인·거절은 메서드 2개 + 채널 인자. `callback_data`의 조립과 해석을 한 클래스(`ApprovalCallback`의 `encode`·`parse`)에 둔다.
 - 5번은 01과 05 X2가 없앤다.
 

@@ -126,7 +126,7 @@ record BrokerCapabilities(Broker broker, ExecutionPort execution, PortfolioPort 
 
 빠진 처리(결함은 아님): 토스·바이낸스의 `Retry-After` 무시, 토스 401 본문 코드 미사용(토스 둘은 → 안 함, `decisions.md`), 토스 취소 409·422 미분류, 바이낸스 `MARKET_LOT_SIZE`·`applyMinToMarket` 미확인, 메리츠 `expires_in` 폴백 없음.
 
-줄일 수 있는 것: 호출처 0인 `BrokerPricePort.getPriceSnapshot(s)`·`PriceSnapshot`, 메리츠 `SUCCESS_CODES`의 국내 전용 코드(`5620`·`5822`), 메리츠 주문 body `Map` → record 2개, 종목마다 반복하는 `getExecutions`를 계좌·일자당 1회로(`TradingReporter.java:58`, `CancelledOrderFillRecorder.java:38` — → 안 함, `decisions.md`), 토스 `nextBefore` 미사용 + 자체 `before` 계산, 토스 매수가능금액 중복 호출(→ 안 함: 같은 호출이 아니라 USD·KRW를 한 번씩 부르고 원화 예수금이 KRW 값을 쓴다, 2026-12-29 사용자 결정), 바이낸스 매도마다 거래 규칙 재조회(`BinanceExchangeAdapter.java:137`).
+줄일 수 있는 것: 호출처 0인 `BrokerPricePort.getPriceSnapshot(s)`·`PriceSnapshot`, 메리츠 `SUCCESS_CODES`의 국내 전용 코드(`5620`·`5822`), 메리츠 주문 body `Map` → record 2개(→ 안 함, `decisions.md` "메리츠 주문 바디는 Map으로 둔다", #30-7이 적는다), 종목마다 반복하는 `getExecutions`를 계좌·일자당 1회로(`TradingReporter.java:58`, `CancelledOrderFillRecorder.java:38` — → 안 함, `decisions.md`), 토스 `nextBefore` 미사용 + 자체 `before` 계산, 토스 매수가능금액 중복 호출(→ 안 함: 같은 호출이 아니라 USD·KRW를 한 번씩 부르고 원화 예수금이 KRW 값을 쓴다, 2026-12-29 사용자 결정), 바이낸스 매도마다 거래 규칙 재조회(`BinanceExchangeAdapter.java:137`).
 
 **지우면 안 되는 방어**(스펙이 함정으로 명시): 메리츠의 HTTP 500 + `rsp_cd` 본문 판정, `0000`이 오류에도 오는 경우, 연속조회 키 오류 시 첫 페이지 반환에 대한 `MAX_PAGES` 가드, 가격 0 검사.
 

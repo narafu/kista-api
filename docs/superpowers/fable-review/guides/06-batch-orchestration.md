@@ -185,7 +185,7 @@ D1·D3은 실행을 막지 않는다. 결정 전에는 22:00 스냅샷 없이 `o
 
 1. **판정표 테스트를 먼저 쓴다.** 기존 `TradingCloseSchedulerTest`·`TradingOpenSchedulerTest`·`TradingBatchResumerTest`의 시나리오(예약 시각 경과, 창 밖 수동 실행, PLACING 재개 경고, PLACED 리포트 재개, 거래일 불일치, 휴장일, 조기 마감일, 캘린더 갱신으로 마감 시각 변경)를 전부 (세션, phase, now, trigger) → Decision 행으로 옮긴다. 기존 테스트 하나당 행 하나가 대응해야 하고, 대응표를 PR 설명에 붙인다.
 2. **리포트 동등성 IT**(`*IT`, 실 DB): 같은 접수 상태에서 정상 경로(`reportAll`)와 재조립 경로(`reportRebuilt`)가 만드는 `cycle_position`·`orders` 상태·발행 이벤트가 같은지 종류별(INFINITE 일반·리버스, VR 롤오버 있는 날, PRIVACY, 주식 DCA, 정지 전략)로 비교한다. 다르면 그 차이가 T2의 작업 목록이다.
-3. **단계 멱등 IT**: 각 단계를 연속 두 번 실행해 주문·원장이 한 번만 반영되는지. `CLOSE_PLACE` 도중 예외 후 재실행 시 슬롯 멱등이 유지되는지.
+3. **단계 멱등 IT**: 각 단계를 연속 두 번 실행해 주문·원장이 한 번만 반영되는지. `CLOSE_PLACE` 도중 예외 후 재실행 시 슬롯 멱등이 유지되는지. → 전용 IT는 따로 두지 않는다. 슬롯 멱등은 `LedgerUniqueConstraintIT`, 리포트 1회 반영은 06 T4의 `TradingBatchRestartIT`가 덮는다(2026-12-29 사용자 결정, `decisions.md`).
 4. 변이 확인: 판정표의 창 경계 하나를 틀리게 해 실패하는지, 리포트 대상 조회에서 정지 전략을 빼 실패하는지.
 
 ## 7. 태스크

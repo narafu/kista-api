@@ -97,6 +97,18 @@ CLOSED 모듈의 NamedInterface는 타입 단위 `api`(바깥이 쓰는 타입�
 ### `docs/architecture-map.md`는 지우지 않는다
 이유: 12월에도 계속 고쳐지고 `CLAUDE.md`가 전체 그림으로 가리킨다. 배포 구성·외부 연동은 생성물(`flows.yml` 맵, Modulith 문서)로 대체되지 않는다. 09의 삭제 계획을 철회한다(L3 절 삭제는 그대로). 재검토 조건: 없음. (2026-12-29 사용자 결정, fable 09)
 
+### 전략 종류 훅 `afterPositionSaved`는 만들지 않는다
+대상: 03 2-2의 `StrategyKind.afterPositionSaved`. 이유: VR 롤오버 판정과 INFINITE 리버스모드 기록은 `CyclePositionPersistor`가 capability 플래그로 이미 가른다. 훅으로 옮기면 트랜잭션 안의 호출 순서를 다시 검증해야 하는데 얻는 것이 없다. 재검토 조건: 포지션 저장 뒤 종류별 처리가 셋 이상으로 늘 때. (2026-12-29 사용자 결정, fable 전수 확인)
+
+### 전략 상세 도메인 이름은 `Strategy*Detail`로 둔다
+대상: 03 2-2의 `InfiniteConfig`·`VrConfig`·`VrCycleState`. 이유: 지금 이름(`StrategyInfiniteDetail`·`StrategyVrDetail`·`StrategyCycleVrDetail`)을 바꾸면 #28·#43의 상세 테이블 정리와 부딪히고 동작은 같다. 재검토 조건: 없음. (2026-12-29 사용자 결정, fable 전수 확인)
+
+### 관리자 컨트롤러의 사용자 전체 메모리 조인은 SQL View로 바꾸지 않는다
+대상: `AdminTradeController`·`AdminObservabilityController`·`AdminAccountController`의 `UserSummaries` 조인(13 2절 문제 3). 이유: 관리자 화면 전용이고 사용자 수가 적어 비용이 작다. View로 바꾸면 user↔ops 경계를 다시 건드린다("admin 서비스 분리 구조 유지"). 재검토 조건: 사용자가 수백 명을 넘을 때. (2026-12-29 사용자 결정, fable 전수 확인)
+
+### 배치 단계 멱등 전용 IT는 두지 않는다
+대상: 06 6절 3. 이유: 슬롯 멱등은 `LedgerUniqueConstraintIT`, 리포트 1회 반영은 06 T4의 `TradingBatchRestartIT`가 이미 확인한다. 재검토 조건: 단계 재실행 경로가 바뀔 때. (2026-12-29 사용자 결정, fable 전수 확인)
+
 ## 2. 코드 수준 — 중복·추출·형식
 
 ### MapStruct 도입 거부, 매핑은 수동
@@ -242,6 +254,15 @@ DB 제약 위반은 미매핑 500 + 오류 보고로 둔다. 이유: 예상한 �
 
 ### stats `InvestmentPoint.periodReturn` 유지
 이유: 일별 수익률 테스트(`InvestmentIndexCalculatorTest`)가 읽는다. 재검토 조건: 없음. (2026-12-29 사용자 결정)
+
+### 02 T9 정리 후보 4쌍은 합치지 않는다
+대상: `CapitalInjectionRequest`↔`InjectCapitalCommand`, `CapitalWithdrawalRequest`↔`WithdrawCapitalCommand`, `ConsentRequirement`↔`ConsentResponse`, `OwnedStrategy`↔`SelectionChain.Selection`. 이유: 합치면 API 스펙 스키마 이름이 바뀌거나 약관 동의(#37)와 부딪힌다. 02 T9 가드(`DtoDuplicationGuardTest`) 허용 목록에 "정리 후보"로 남긴다. 재검토 조건: 해당 요청·응답의 스펙을 바꿀 때. (2026-12-29 사용자 결정, fable 전수 확인)
+
+### 가계부 계좌·카테고리 `findActive*` 쌍과 컨트롤러 보강은 그대로 둔다
+대상: 13 1절 문제 3·4(`FinanceAccountStore`·카테고리 Store의 `findByIdOrThrow`/`findActiveByIdOrThrow`, `AssetSnapshotController`·`FinanceGroupController`의 한 건씩 보강). 이유: 02 T3가 확인한 대로 조회가 native 쿼리라 View로 옮겨 얻는 것이 없다. 재검토 조건: 가계부 목록 조회를 View로 옮길 때. (2026-12-29 사용자 결정, fable 전수 확인)
+
+### 토스 매수가능금액은 USD·KRW를 한 번씩 부른다(중복 호출이 아니다)
+대상: 04 "줄일 것"의 토스 매수가능금액 중복 호출. 이유: 같은 호출을 두 번 하는 것이 아니라 통화별로 한 번씩 부르고, 원화 예수금이 KRW 값을 쓴다. 재검토 조건: 없음. (2026-12-29 사용자 결정)
 
 ## 3. 매매·도메인 정책
 
@@ -392,6 +413,9 @@ DB 제약 위반은 미매핑 500 + 오류 보고로 둔다. 이유: 예상한 �
 
 ### 토스 `Retry-After` 준수와 401 본문 코드 구분은 하지 않는다
 이유: 429는 이미 재시도 없이 `BrokerRateLimitException`으로 끝난다. `Retry-After`를 따르려면 주문 경로 호출부가 바뀐다. 401 코드 구분은 스펙 근거가 없다(04 11절 D-4). 재검토 조건: 토스 전략을 운영에서 쓰기 시작할 때. (2026-12-29 사용자 결정, fable 04 D-4)
+
+### `RoleBoundaryTest`는 R7과 #37 뒤 새 패키지 이름으로 다시 만든다
+대상: 05 1-4의 role 경계 화이트리스트 가드. 12-29의 `duet/test/role-boundary-guard`(`950029208`)는 옛 패키지 이름이라 내지 않는다. 트리거: R7(#14)과 #37(약관 동의)이 운영에 나간 뒤 최신 main에서 새 브랜치로 만든다. (2026-12-29 사용자 결정)
 
 ## 5. own-type 허용 원장
 

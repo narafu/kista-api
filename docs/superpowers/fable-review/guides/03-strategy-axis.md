@@ -65,7 +65,7 @@ interface StrategyKind {
 - `PlanRequest(strategy, cycle, prevClosePrice, currentPrice, privacyBase, dcaInputs)`. `compute()`의 9인자(같은 타입 인접, nullable 3개)를 묶는다.
 - `KindDetail`은 sealed(`InfiniteDetail`, `VrDetail`, `DcaDetail`, `None`). 응답 DTO는 이 값을 패턴 매칭해 필드를 채운다. `TradingCycleResponse.java:125`의 분기가 그 한 곳이다.
 - 상세 조립은 **배치 한 벌**만 둔다. 단건은 `loadDetails(List.of(ref))`다. N+1 회피가 목적이던 배치 버전이 단건에서 느려질 이유가 없다.
-- 타입 전용 포트 5종은 핸들러 안으로만 주입된다. 공통 서비스(`StrategyService`, `StrategyCreationService`, `StrategyUpdateWriter`, `CapitalLedgerService`, `CycleOrderComputer`, `StrategyDetailAssembler`, `StrategyCreationPersister`)의 생성자에서 빠진다. 저장 형태(Store 통합)는 지침서 02의 2-3절이 정한다. 이 지침서는 도메인 모양만 정한다: 버전 단위 설정(`InfiniteConfig(divisionCount)`, `VrConfig`, `DcaStrategyConfig`), 사이클 단위 상태(`VrCycleState(value, poolLimitRate)`), 포지션 단위 표시(INFINITE `reverseMode`). **테이블은 그대로 둔다.**
+- 타입 전용 포트 5종은 핸들러 안으로만 주입된다. 공통 서비스(`StrategyService`, `StrategyCreationService`, `StrategyUpdateWriter`, `CapitalLedgerService`, `CycleOrderComputer`, `StrategyDetailAssembler`, `StrategyCreationPersister`)의 생성자에서 빠진다. 저장 형태(Store 통합)는 지침서 02의 2-3절이 정한다. 이 지침서는 도메인 모양만 정한다: 버전 단위 설정(`InfiniteConfig(divisionCount)`, `VrConfig`, `DcaStrategyConfig`), 사이클 단위 상태(`VrCycleState(value, poolLimitRate)`), 포지션 단위 표시(INFINITE `reverseMode`). **테이블은 그대로 둔다.** → 도메인 모양 이름은 만들지 않고 지금 이름(`StrategyInfiniteDetail`·`StrategyVrDetail`·`StrategyCycleVrDetail`)을 둔다(2026-12-29 사용자 결정, `decisions.md`).
 
 ### 2-3. 패키지: 종류별로 모은다
 
@@ -195,7 +195,7 @@ trading/application/service/
 중단 조건(본문에 절이 없어 여기 둔다):
 
 - 주문 계획 스냅샷이나 백테스트 골든 파일이 달라진다. 기대값을 고치지 않고 되돌린 뒤 원인을 찾는다. 원인이 기존 결함이면 리팩토링과 분리해 사용자에게 보고한다.
-- `afterPositionSaved`류 훅의 호출 위치·트랜잭션 경계를 바꿔야만 핸들러로 묶인다. 그 훅은 핸들러에 넣지 않고 지금 자리에 둔다.
+- `afterPositionSaved`류 훅의 호출 위치·트랜잭션 경계를 바꿔야만 핸들러로 묶인다. 그 훅은 핸들러에 넣지 않고 지금 자리에 둔다. → 훅 `afterPositionSaved`는 만들지 않는다. VR 롤오버·리버스모드 기록은 capability 플래그로 이미 갈려 있다(2026-12-29 사용자 결정, `decisions.md`).
 
 배포: 주문 계산 경로지만 동작은 같아야 한다. T3·T4를 배포하기 전에 진행 중 전략 전부의 변경 전후 다음 거래일 주문을 비교해(로드맵 9-4) 한 건이라도 다르면 배포를 요청하지 않는다.
 - (2026-12-15) DCA 백테스트가 T7보다 먼저 들어왔다(`BacktestEngine.runDca`, `DcaState extends DayState`, `runDays`의 `initialPending`). 본문의 "DCA 미지원은 그대로 둔다"·"`BacktestKind` 3구현"은 무효다. T7은 DCA를 4번째 구현으로 흡수하고, 시작일 직전 세션 계획(`initialPending`)과 DCA 체결 집계(`DcaState.applyFills`)도 그 인터페이스로 옮긴다. DCA 골든은 `BacktestEngineDcaTest`.

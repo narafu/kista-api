@@ -64,7 +64,7 @@ D1 한 코드베이스로 합치고 실행 역할로 프로세스를 나눈다 /
 | web → worker | Redis Stream `stream:user.deleted`(기존) | 사용자 탈퇴 시 매매 데이터 정리. 미체결 주문 취소가 브로커 호출이라 worker에서 실행돼야 한다 |
 | worker → web | Redis Pub/Sub 매매 이벤트(기존) | web이 쥔 SSE 연결로 매매 알림 푸시 |
 
-그 밖의 스트림 3종(`user.notify-profile.changed`, `app.error`, `user.push-notification.requested`)과 내부 HTTP 31개 핸들러는 삭제한다. web이 엔진 모듈을 프로세스 안에서 호출하는 것은 **DB 읽기 전용 조회만** 허용한다(예: `/api/runtime-config`가 매매 정책 설정을 읽는 것). 쓰기와 브로커 호출은 금지다. 허용 목록을 `RoleBoundaryTest`(ArchUnit)에 명시한다: web 모듈(user, finance, notification, ops, app)이 참조할 수 있는 엔진 타입의 화이트리스트.
+그 밖의 스트림 3종(`user.notify-profile.changed`, `app.error`, `user.push-notification.requested`)과 내부 HTTP 31개 핸들러는 삭제한다. web이 엔진 모듈을 프로세스 안에서 호출하는 것은 **DB 읽기 전용 조회만** 허용한다(예: `/api/runtime-config`가 매매 정책 설정을 읽는 것). 쓰기와 브로커 호출은 금지다. 허용 목록을 `RoleBoundaryTest`(ArchUnit)에 명시한다: web 모듈(user, finance, notification, ops, app)이 참조할 수 있는 엔진 타입의 화이트리스트. → `RoleBoundaryTest`는 R7(#14)과 #37 뒤에 새 패키지 이름으로 새 브랜치에서 만든다. 12-29의 `duet/test/role-boundary-guard`(`950029208`)는 내지 않는다(2026-12-29 사용자 결정, `decisions.md`).
 
 **이벤트 주의**: Spring 이벤트 리스너는 발행한 프로세스에서 돈다. web에서 발행되는 이벤트를 엔진 모듈이 `@EventListener`로 직접 들으면 엔진 코드가 web에서 실행된다. 현재 해당하는 것은 `UserDeletedEvent`(→ `TradingUserCascadeListener`)와 `UserNotifyProfileChangedEvent`다. 처리 방법은 3절 P5.
 
