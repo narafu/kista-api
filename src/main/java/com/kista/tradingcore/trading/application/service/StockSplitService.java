@@ -286,7 +286,7 @@ public class StockSplitService {
             TradingAccount account = TradingAccount.from(accountPort.findByIdOrThrow(strategy.accountId()));
             StrategyCycle cycle = strategyCycleStore.findLatestByStrategyId(strategyId).orElseThrow(StockSplitService::ledgerNotFound);
             if (cycle.isEnded()) throw cycleEnded();
-            // 리포트가 읽어 둔 잔고로 새 행을 쓰면 이 행이 덮인다
+            // 리포트가 잔고를 읽은 뒤 이 행이 끼어들면 리포트가 저장을 거절해 결산이 늦어진다(CyclePositionPersistor)
             if (CloseReportScope.inReportWindow(strategy, clock, batchRunStore, orderStore, calendar)) {
                 throw new IllegalStateException("마감 리포트가 끝나기 전에는 끝수 대금을 기록할 수 없습니다.");
             }

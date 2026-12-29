@@ -26,7 +26,7 @@ final class CloseReportScope {
 
     private CloseReportScope() {}
 
-    // 창 거절 로직(CapitalLedgerService·ManualTradeCorrectionService·StrategyUpdateWriter)의 공통 판정 — 마감 10분 뒤(리포트 10분 전)부터 리포트 마커 전까지 거절한다.
+    // 창 거절 로직(CapitalLedgerService·ManualTradeCorrectionService·StrategyUpdateWriter·StockSplitService 끝수 대금)의 공통 판정 — 마감 10분 뒤(리포트 10분 전)부터 리포트 마커 전까지 거절한다.
     // 그보다 앞선 변경은 리포트(마감 20분 뒤)가 최신 포지션을 다시 읽어 반영한다. 휴장은 보수적으로 종일 보호하고 미적재 예외는 전파한다
     static boolean inReportWindow(Strategy strategy, Clock clock, TradingBatchRunStore batchRunStore, OrderStore orderStore,
                                   MarketCalendarPort calendar) {
