@@ -36,6 +36,9 @@ CLOSED 모듈의 NamedInterface는 타입 단위 `api`(바깥이 쓰는 타입�
 
 이유: 루트 문자열에 기대면 ⑦ 커밋 하나에 판정 로직 변경이 섞이고, 손으로 만든 rename은 열린 브랜치와 모두 충돌한다. 재검토 조건: 모듈 병합으로 묶음이 바뀔 때. (2026-12-12, fable 05 R7)
 
+### R7 패키지 이름 매핑
+`com.kista.{api,tradingcore,shared}.<모듈>` → `com.kista.<모듈>`. 예외: `tradingcore.notify` → `tradingnotify`(web `notify`와 이름이 겹친다, 모듈 ID `trading-notify` 유지), 테스트 지원 → `support.{engine,web,shared}`, 앱 진입점 `com.kista.ApiApplication`, 모듈 문서 `docs/agents/modules/<ID>.md`. 모듈 ID·allowedDependencies·NamedInterface는 그대로다. `ApiApplication` 3벌과 `EngineModules`·`ModuleGroups`의 모듈 목록 중복은 유지한다(어노테이션 값은 배열 상수를 받지 않고, 빠짐은 `ApplicationScanScopeTest`·`ModulithArchitectureTest`가 잡는다). 두 notify 병합은 13 U5와 함께 한다(Q-38). 13 U5·U7은 R에 흡수하지 않고 R 뒤에 따로 했다. 이유: 사용자 확인(2026-12-03 R 계획, 2026-12-13 매핑). 재검토 조건: 없음. (R 계획 파일 삭제 때 옮김, 2026-12-29)
+
 ### 브로커 기능은 broker 밖에 `*Port`로만 노출하고 `adapter/out`은 비공개
 이유: 브로커 포트에는 실제 다형성이 있다(메리츠·토스·Mock). 재검토 조건: 없음. (2026-11, fable 01·04)
 

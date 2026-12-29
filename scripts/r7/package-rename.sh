@@ -2,7 +2,7 @@
 # 05 R7(⑦) — 패키지 루트 com.kista.{api,tradingcore,shared}.<모듈> → com.kista.<모듈> 일괄 rename.
 #
 # 손으로 만든 rename 커밋은 다른 브랜치와 거의 모든 파일에서 충돌한다. 그래서 R7은 "그때의 main에서 이 스크립트를 다시 돌린 결과"를 한 커밋으로 배포한다.
-# 미리 만든 시험 결과 커밋을 병합하지 않는다. 절차·매핑·EPR 주의는 docs/superpowers/plans/2026-12-03-05-r-module-restructure.md "R7 실행 기록".
+# 미리 만든 시험 결과 커밋을 병합하지 않는다. 매핑과 남긴 결정은 docs/agents/decisions.md "R7 패키지 이름 매핑".
 #
 # 사용: 저장소 루트, 깨끗한 작업 트리에서 `scripts/r7/package-rename.sh` → 결과를 확인하고 `./gradlew test integration bootJar` 뒤 한 커밋.
 # 하는 일: (1) git mv로 디렉터리 이동 (2) 정해진 범위의 텍스트에서 FQCN·경로 문자열 치환 (3) 루트 전용 손질(앱 진입점·테스트 부트스트랩)

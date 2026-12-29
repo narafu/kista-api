@@ -687,7 +687,7 @@ ssh kista-server 'docker ps -a --format "{{.Names}}\t{{.Status}}" | grep kista-'
 
 **선행 배포·병행 작업.** V25(`user_notify_profile` drop)는 R0보다 먼저 단독 배포한다. 13 U5(알림 발송 통로)·U7(런타임 설정 한 벌)은 R에 흡수하지 않고 R 뒤에 한다.
 
-배포 단위·재측정 표·EPR 표시는 `docs/superpowers/plans/2026-12-03-05-r-module-restructure.md`.
+배포 단위·재측정 표·EPR 표시를 적었던 R 계획 파일은 R7 관찰 뒤 지웠다. 남길 결정은 `docs/agents/decisions.md` R7 항목으로 옮겼다(2026-12-29).
 
 ## 17. 5차 보정 (2026-12-05, R3 착수 전 — 6·16절과 다르면 이 절이 우선)
 
