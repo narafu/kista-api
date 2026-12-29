@@ -47,7 +47,7 @@ CLOSED 모듈의 NamedInterface는 타입 단위 `api`(바깥이 쓰는 타입�
 이유: 배치·미리보기·DCA 수집 3갈래가 공유한다. 재검토 조건: 06 단계 모델 적용 뒤 호출처가 1곳이 된 헬퍼는 인라인한다(06 T7). (2026-07 유지 확정, 2026-11 fable 06 재심 유지)
 
 ### admin 서비스 분리 구조 유지
-이유: R3에서 admin을 ops로 옮겼다. 관리자 엔드포인트의 소유 모듈 이동은 tradingcore → api 금지·user↔ops 순환(감사 로그·`ApprovalPolicyPort`) 때문에 ⑦ 뒤로 이월했다(05 17절). 재검토 조건: 감사 로그 자리·승인 포트 방향 설계 또는 R7 완료. (2026-07 유지, 2026-12-05 재판정)
+이유: R3에서 admin을 ops로 옮겼다. 관리자 엔드포인트·View는 데이터 소유 모듈로 옮기지 않는다(05 R③, 02 T4). 막는 이유가 user↔ops 순환(감사 로그·`ApprovalPolicyPort`)이라 R7로 풀리지 않는다(05 17절). 재검토 조건: 감사 로그 자리·승인 포트 방향 설계. (2026-07 유지, 2026-12-05 재판정, 2026-12-29 재판정)
 
 ### Redis Pub/Sub 구독자의 `@PostConstruct` 등록 유지
 이유: Pub/Sub은 백로그가 없어 기동 중 메시지는 어떤 방식이든 유실된다. 컨테이너 시작 전 리스너 등록은 무해하다. 대상: `RedisTradeEventSubscriber`. 재검토 조건: 없음. (2026-10-31, 2026-11 fable 05 재심 유지)
@@ -93,6 +93,9 @@ CLOSED 모듈의 NamedInterface는 타입 단위 `api`(바깥이 쓰는 타입�
 
 ### 텔레그램 인바운드(웹훅·봇 명령·가입 승인 버튼)는 두지 않는다
 이유: 사용자 결정. 텔레그램은 알림 발송(관리자 봇·사용자 봇)과 사용자별 봇 등록(`getMe` 검증)만 쓴다. 가입 승인·거절은 관리자 웹 화면(`PATCH /api/admin/users/{id}/status`)만 하고, 포트폴리오·거래 내역 조회는 앱 화면으로 한다. 인바운드가 없으면 공개 permitAll 경로와 웹훅 인증 비밀값도 필요 없다. 재검토 조건: 사용자가 다시 요청할 때. (2026-12-19)
+
+### `docs/architecture-map.md`는 지우지 않는다
+이유: 12월에도 계속 고쳐지고 `CLAUDE.md`가 전체 그림으로 가리킨다. 배포 구성·외부 연동은 생성물(`flows.yml` 맵, Modulith 문서)로 대체되지 않는다. 09의 삭제 계획을 철회한다(L3 절 삭제는 그대로). 재검토 조건: 없음. (2026-12-29 사용자 결정, fable 09)
 
 ## 2. 코드 수준 — 중복·추출·형식
 
@@ -233,6 +236,12 @@ DB 제약 위반은 미매핑 500 + 오류 보고로 둔다. 이유: 예상한 �
 - 어댑터·컨트롤러의 조회 창 `minusDays`/`plusDays`: 단순 조회 창이다
 
 재검토 조건: 06 단계 모델·시각 모델(T3~T5)이 이 코드를 다시 쓸 때. (2026-11)
+
+### 체결 조회 `getExecutions`는 종목마다 부른다(계좌·일자당 1회로 합치지 않는다)
+대상: `TradingReporter`, `CancelledOrderFillRecorder`. 이유: 마감 리포트 경로라 호출을 줄여 얻는 이득이 작고, 합치면 주문 경로를 건드린다. 재검토 조건: 없음. (2026-12-29 사용자 결정, fable 04 3절)
+
+### stats `InvestmentPoint.periodReturn` 유지
+이유: 일별 수익률 테스트(`InvestmentIndexCalculatorTest`)가 읽는다. 재검토 조건: 없음. (2026-12-29 사용자 결정)
 
 ## 3. 매매·도메인 정책
 
@@ -381,6 +390,9 @@ DB 제약 위반은 미매핑 500 + 오류 보고로 둔다. 이유: 예상한 �
 ### 재발행(EPR) 설정 변경
 트리거: 이벤트·시그니처가 바뀔 때 `listener_id` 정책을 다시 확인한다. 리스너의 패키지·이름을 바꾸면 EPR 고아 row가 생긴다. 이벤트·시그니처가 그대로이고 리스너가 멱등이면 DELETE 대신 `listener_id` UPDATE(`docker-infra.md` 런북). (2026-10-31)
 
+### 토스 `Retry-After` 준수와 401 본문 코드 구분은 하지 않는다
+이유: 429는 이미 재시도 없이 `BrokerRateLimitException`으로 끝난다. `Retry-After`를 따르려면 주문 경로 호출부가 바뀐다. 401 코드 구분은 스펙 근거가 없다(04 11절 D-4). 재검토 조건: 토스 전략을 운영에서 쓰기 시작할 때. (2026-12-29 사용자 결정, fable 04 D-4)
+
 ## 5. own-type 허용 원장
 
 게이트 규칙은 `constraints.md` "모듈 경계 own-type". 요약하면 값 타입 복제는 (a) 순환 불가피 또는 (b) 외부 계약 분리일 때만 허용하고, (b)는 wire 변환 코드 소비를 grep한 file:line 증거가 필요하다. 그 밖에는 sharedkernel 승격이나 소유권 이동을 한다. 프로세스 경계를 넘는 wire 타입(FIDA 요청·`trade.event` payload)만 `com.kista.shared.contract`에 둔다(가드 `HexagonalArchitectureTest.contract_must_*`). 단계 X(2026-11-29)가 이 절을 재판정했다. 단계 R이 contract 위치·공개 범위(`api`·`events`)를 다시 본다.
@@ -403,6 +415,9 @@ DB 제약 위반은 미매핑 500 + 오류 보고로 둔다. 이유: 예상한 �
 
 ### 게이트 대상 아님: 단일 소유 포트 시그니처 타입
 `OrderInstruction`·`OrderResult`·`CancelInstruction`·`PriceSnapshot`(broker)은 복제본이 없고 trading이 직접 소비한다. 순환은 `BrokerAccountRef`로 끊는다.
+
+### `InvestmentPoint` 2벌(api.benchmark, stats)은 합치지 않는다
+이유: 소유 모듈이 다르고, #30-2(`ed374b889`)가 benchmark 쪽 구간 수익률을 빼면 필드도 다르다(benchmark 날짜·지수 2개, stats 3개). benchmark 쪽은 narrowing projection이다. 재검토 조건: 없음. (2026-12-29 사용자 결정, fable 02 T8)
 
 ### 게이트 대상 아님: 포트 역전(DIP)
 필요한 쪽이 정의하고 가진 쪽이 구현하는 정상 설계다. 사례는 다음과 같다. `ApprovalPolicyPort`(user 정의, admin 구현), `BrokerEnabledPort`(account 정의, root ops `RuntimeSettingsService` 구현), `StrategyCreationPolicyPort`(trading 정의, 같은 서비스 구현), `AccountOpenOrderCancelPort`(account 정의, trading `AccountOpenOrderCanceller` 구현), `MockSimulationDataPort`(broker 정의, trading 구현), `FearGreedHistoryPort`(stats 정의, root market 구현 — DCA 백테스트 공포탐욕 이력), `TradingUserProfilePort`(trading-core 정의, root `TradingUserProfileService` 구현).
@@ -446,6 +461,9 @@ DB 제약 위반은 미매핑 500 + 오류 보고로 둔다. 이유: 예상한 �
 - `rejectReason`은 양쪽에서 삭제한다.
 
 (2026-11-13, fable 12 D1~D5, ui D7·D15·D16)
+
+### 크립토 공포탐욕 조회는 유지한다
+이유: 2026-11-23 `c596e5f99`는 화면 조회(`GET /api/market/fear-greed`의 `crypto`)만 되살렸고 코인 매매·DCA 조건은 되살리지 않아 15(크립토 삭제)의 목적과 충돌하지 않는다. 재검토 조건: 없음. (2026-12-29 사용자 결정, fable 15 2-2)
 
 ### DCA 백테스트
 2026-11-13의 "DCA 백테스트는 만들지 않는다"를 뒤집는다. 범위:

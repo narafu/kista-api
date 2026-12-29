@@ -53,7 +53,7 @@ docs/reference/quantstack/        공식 기준 문헌(유지)
 docs/superpowers/fable-review/    이 검토(실행이 끝나면 9절에 따라 정리)
 ```
 
-없어지는 것: `plans/archive`, `specs/archive`, `code-quality-backlog.md`, `own-type-ledger.md`(→ `decisions.md`), `docs/history/`, `docs/reviews/`, `docs/agents/README.md`, `kis-api.md`·`upbit-api.md`(지침서 04 W1 뒤), `docs/architecture-map.md`(지침서 05 단계 R 뒤, 그 전에는 L3과 배포 구간만 삭제).
+없어지는 것: `plans/archive`, `specs/archive`, `code-quality-backlog.md`, `own-type-ledger.md`(→ `decisions.md`), `docs/history/`, `docs/reviews/`, `docs/agents/README.md`, `kis-api.md`·`upbit-api.md`(지침서 04 W1 뒤). `docs/architecture-map.md`는 L3 절만 지우고 파일은 유지한다(2026-12-29 결정, `decisions.md`).
 
 ### 2-3. `decisions.md` — 재론 금지 목록을 한 곳으로
 
@@ -176,7 +176,7 @@ docs/superpowers/fable-review/    이 검토(실행이 끝나면 9절에 따라 
 | 02 영속·DTO | `constraints.md`의 persistence·RESTful 절, `CLAUDE.md` "RESTful 설계 원칙"의 Response DTO 문장, `testing.md`의 엔티티 저장 패턴 |
 | 03 전략 축 | `trading.md`·`matching.md`, `dca.md`의 자동 로드 연결 |
 | 04 브로커 | `kis-api.md`·`upbit-api.md`와 어댑터 포인터 삭제, `broker.md`, `README.md`, `flows.yml`, `constraints.md`의 Ticker enum 절(`KisExchangeRegistry`) |
-| 05 통합 | `architecture.md` 전면(모듈 표 → 생성물 링크), `constraints.md`의 own-type·contract·내부 API 절, `docker-infra.md`, `commands.md`·`local-dev.md`(2-프로세스 부팅 절 삭제), `flyway.md`, `README.md`, `flows.yml`, `docs/architecture-map.md` 삭제 |
+| 05 통합 | `architecture.md` 전면(모듈 표 → 생성물 링크), `constraints.md`의 own-type·contract·내부 API 절, `docker-infra.md`, `commands.md`·`local-dev.md`(2-프로세스 부팅 절 삭제), `flyway.md`, `README.md`, `flows.yml`. `docs/architecture-map.md`는 유지(2026-12-29 결정) |
 | 06 배치 | `workflow-batch.md`, `scheduler-time-table.md`, `flows.yml` |
 | 07 테스트 | `testing.md`, `trading-testing.md`, `.claude/agents/test-writer.md` |
 | 08 공식 | `trading-formulas.md`(08 T6), "변경 금지" 문구의 범위(기본값 제외) |

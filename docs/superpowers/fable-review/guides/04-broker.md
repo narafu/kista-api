@@ -124,9 +124,9 @@ record BrokerCapabilities(Broker broker, ExecutionPort execution, PortfolioPort 
 
 **B3 철회 메모**: 403을 429처럼 `BrokerRateLimitException`으로 바꾸는 안(`findings/12` M4)도 하지 않는다. `CryptoDcaRoundExecutor`의 주문 접수 경로에서 TRANSIENT는 "결과 불명"으로 취급돼 주문이 SUBMITTING으로 남고 예수금이 성공처럼 차감된다. 접수되지 않은 것이 확정인 403에는 맞지 않고, 보안 차단이면 풀릴 때까지 그 상태로 머문다. 지금 동작(그 회차 미주문 기록, 사용자에게 보임)이 더 정직하다. 호출량이 한도의 1% 미만이라 재시도로 얻는 것도 없다. 실행 세션은 403(JSON이 아닌 본문 포함) → `rejected=true`를 고정하는 테스트가 `BinanceHttpClient` 테스트에 없으면 1건 추가하고, `vendors/binance.md` 오류 매핑 표 4번 행 비고에 "403(WAF)은 매칭 엔진 전 차단이라 확정 거절"을 한 줄 적는다.
 
-빠진 처리(결함은 아님): 토스·바이낸스의 `Retry-After` 무시, 토스 401 본문 코드 미사용, 토스 취소 409·422 미분류, 바이낸스 `MARKET_LOT_SIZE`·`applyMinToMarket` 미확인, 메리츠 `expires_in` 폴백 없음.
+빠진 처리(결함은 아님): 토스·바이낸스의 `Retry-After` 무시, 토스 401 본문 코드 미사용(토스 둘은 → 안 함, `decisions.md`), 토스 취소 409·422 미분류, 바이낸스 `MARKET_LOT_SIZE`·`applyMinToMarket` 미확인, 메리츠 `expires_in` 폴백 없음.
 
-줄일 수 있는 것: 호출처 0인 `BrokerPricePort.getPriceSnapshot(s)`·`PriceSnapshot`, 메리츠 `SUCCESS_CODES`의 국내 전용 코드(`5620`·`5822`), 메리츠 주문 body `Map` → record 2개, 종목마다 반복하는 `getExecutions`를 계좌·일자당 1회로(`TradingReporter.java:58`, `CancelledOrderFillRecorder.java:38`), 토스 `nextBefore` 미사용 + 자체 `before` 계산, 토스 매수가능금액 중복 호출, 바이낸스 매도마다 거래 규칙 재조회(`BinanceExchangeAdapter.java:137`).
+줄일 수 있는 것: 호출처 0인 `BrokerPricePort.getPriceSnapshot(s)`·`PriceSnapshot`, 메리츠 `SUCCESS_CODES`의 국내 전용 코드(`5620`·`5822`), 메리츠 주문 body `Map` → record 2개, 종목마다 반복하는 `getExecutions`를 계좌·일자당 1회로(`TradingReporter.java:58`, `CancelledOrderFillRecorder.java:38` — → 안 함, `decisions.md`), 토스 `nextBefore` 미사용 + 자체 `before` 계산, 토스 매수가능금액 중복 호출, 바이낸스 매도마다 거래 규칙 재조회(`BinanceExchangeAdapter.java:137`).
 
 **지우면 안 되는 방어**(스펙이 함정으로 명시): 메리츠의 HTTP 500 + `rsp_cd` 본문 판정, `0000`이 오류에도 오는 경우, 연속조회 키 오류 시 첫 페이지 반환에 대한 `MAX_PAGES` 가드, 가격 0 검사.
 
@@ -254,7 +254,7 @@ KISTA는 LOC·MOC 주문, 마감 리포트, VR 롤오버, Mock 체결 판정에 
 1. 2-2의 개명과 시세 포트 분리(`MockBrokerAdapter` 포함).
 2. 2-4 토큰 단순화. **지침서 05의 단계 A(매매 엔진 단일 프로세스 확정) 뒤에 한다.** 그 전에는 현재 kista-trading이 단일 인스턴스이므로 전제는 이미 성립하지만, 05의 방향이 바뀌면 이 태스크를 재검토한다. B7도 여기서 함께 한다: 토스 연결 테스트(`verifyCredentials`·`verifyAccount`)가 발급한 토큰을 client_id 키 캐시에 넣고, "운영 토큰을 건드리지 않는다"는 틀린 주석을 고친다. 완료 판정은 "같은 client_id로 연결 테스트 뒤 다음 API 호출이 재발급 없이 새 토큰을 쓴다"를 고정하는 테스트 1건.
 3. 2-3 공통 골격: 메리츠 → 바이낸스 → 토스 순. 기존 어댑터 테스트가 그대로 통과해야 한다. 끝나면 줄 수를 재서 골격이 실제로 줄였는지 확인하고, 아니면 원복한다. (2026-11-14: 바이낸스 제외.)
-4. 빠진 처리 반영: `Retry-After` 준수, 토스 401 코드 구분, 메리츠 `expires_in` 폴백.
+4. 빠진 처리 반영: `Retry-After` 준수, 토스 401 코드 구분(둘 다 → 안 함, `decisions.md`), 메리츠 `expires_in` 폴백.
 
 ### 단계 E. facade 제거와 코인 포트 정리 (Sonnet)
 
@@ -328,7 +328,7 @@ KISTA는 LOC·MOC 주문, 마감 리포트, VR 롤오버, Mock 체결 판정에 
 단계 D·E 결과(2026-12-12, 브랜치 `feat/broker-04-de` — `u8-error-status-rebased` 위, 2026-12-17 `deploy/1217-am` `5021927fa`로 배포):
 - D-2 `925e743`: 토스 토큰을 Redis 분산 코디네이터에서 client_id 키 JVM 메모리 캐시(`TossTokenCache`)로 바꿨다. 같은 client_id 재발급이 앞 토큰을 무효화하므로(토스 스펙 "client 당 유효한 access token 은 1 개") 키를 계좌가 아니라 client_id로 잡았다. B7: 연결 테스트 토큰을 캐시에 넣는다(고정 테스트 `같은 client_id로 연결 테스트 뒤 다음 API 호출이 재발급 없이 새 토큰을 쓴다`, 변이 확인). 토스 Redis 저장소·`AccountTokenEvictionAdapter` 삭제, 계좌 토큰 정리는 `BrokerTokenPersistenceAdapter`(메리츠 `broker_tokens`)만. 메리츠는 실계좌 재확인 수단이 없어 기본값대로 `DbTokenCoordinator` 유지 → `broker_tokens`도 남는다. 사용자가 메리츠 연속 발급 2회가 같은 토큰임을 확인하면 그때 메리츠도 메모리로 옮기고 다음 배포에 drop한다.
 - D-3: 하지 않았다(원복과 같은 판정). 메리츠 `execute`(본문 `rsp_cd` 판정, 토큰 재시도 1회, GET만 한도 백오프, 호출 간격 게이트)와 토스 `executeWithBackoffRetry`(HTTP 예외 판정, 3회 백오프, `forceReissue`, 429 미재시도, 409/422 분류)는 공통부가 루프뿐이라 골격이 훅 5개쯤을 요구하고 줄 수가 줄지 않는다.
-- D-4 `17664f6`: 메리츠 `expires_date`가 없으면 `expires_in`으로 만료를 잡고, 둘 다 없으면 캐시하지 않고 경고한다. `Retry-After`(토스 429는 재시도하지 않고 `BrokerRateLimitException`을 던진다 — 따르려면 주문 경로 호출부가 바뀐다)와 토스 401 코드 구분은 스펙 근거가 없어 미루었다.
+- D-4 `17664f6`: 메리츠 `expires_date`가 없으면 `expires_in`으로 만료를 잡고, 둘 다 없으면 캐시하지 않고 경고한다. `Retry-After`(토스 429는 재시도하지 않고 `BrokerRateLimitException`을 던진다 — 따르려면 주문 경로 호출부가 바뀐다)와 토스 401 코드 구분은 스펙 근거가 없어 미루었다. → 안 함(2026-12-29 결정, `decisions.md`).
 - E: `TossBrokerAdapter`·`MeritzBrokerAdapter`·`BrokerCapabilitiesPort`·`BrokerAdapterPort` 삭제. 벤더 API가 6개 포트를 직접 구현하고 벤더 Config가 `BrokerCapabilities` record를 `@Bean`으로 등록한다. `BrokerRouter` 공개 메서드는 그대로. 코인 포트(2-6)는 하지 않음(11절).
 - 검증: `./gradlew test` 3711건 실패 0, `integration` 61건(skip 5) 실패 0.
 - 배포: D-2가 주문 경로라 단독, KST 07:00~16:00(매매 시간대 밖). 배포 뒤 첫 개장 배치에서 토스 계좌(client_id)당 토큰 발급 로그가 1회인지 본다. 남은 Redis `toss:token:*` 키는 TTL로 사라진다.

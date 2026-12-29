@@ -139,7 +139,7 @@ Spring Data JDBC로 바꾸면 record를 그대로 저장해 Entity 44개와 변�
 | T5 | `trading`의 조회 경로: 주문·사이클 이력·전략 목록을 View로. `StrategyDetailAssembler`(190줄, 단건·배치 이중 구현)는 지침서 03에서 다룬다 | Opus(View 설계), Sonnet(적용) |
 | T6 | `trading`의 저장: 테이블 단위 포트·어댑터를 애그리게이트 Store 5개로 합친다. **쓰기 경로의 SQL과 트랜잭션 경계는 바꾸지 않는다.** persistence 테스트(`*DbTest`)가 그대로 통과해야 한다 | Opus |
 | T7 | `stats`, `privacy` | Sonnet |
-| T8 | 동명 사본 정리(`findings/02` A-3): `CycleHistory*`, `InvestmentPoint`, `MarketSessionResponse`, Alpaca 설정 3벌 등 | Sonnet |
+| T8 | 동명 사본 정리(`findings/02` A-3): `CycleHistory*`, `InvestmentPoint`, `MarketSessionResponse`, Alpaca 설정 3벌 등. `InvestmentPoint` 2벌은 합치지 않는다(2026-12-29, `decisions.md`) | Sonnet |
 | T9 | 가드 추가: ① `*Response` record에 `static from(` 금지가 아니라, **필드 집합이 다른 record와 같은 record 금지**(리플렉션으로 같은 모듈 안 record의 컴포넌트 이름·타입 집합을 비교, 허용 목록 포함) ② 컨트롤러가 Entity·도메인 애그리게이트를 반환하지 않음 | Opus |
 
 모듈 하나가 끝날 때마다 커밋한다. T5·T6은 매매 원장을 건드리므로 리뷰어를 Opus로 둔다.
@@ -177,7 +177,7 @@ Spring Data JDBC로 바꾸면 record를 그대로 저장해 Entity 44개와 변�
 - native 쿼리(55개)를 View로 바꿀 때 생성자 프로젝션이 안 되면 인터페이스 프로젝션을 쓰고, 그것도 맞지 않으면 그 쿼리는 지금 구조로 둔다.
 - Store로 합칠 때 `@Transactional`은 지금 붙어 있는 메서드에 그대로 둔다. 어댑터 다섯이 Store 하나가 되어도 트랜잭션을 여는 곳은 서비스다.
 - 04 단계 A(KIS 삭제)가 사용자 작업 대기라 끝나지 않았으면 `kis` 패키지 파일은 건드리지 않고 나머지를 진행한다.
-- "관리자 View는 데이터 소유 모듈로"(T4)가 05와 맞물려 정해지지 않으면 지금 위치에 두고 05 단계 X1에서 옮긴다.
+- "관리자 View는 데이터 소유 모듈로"(T4)가 05와 맞물려 정해지지 않으면 지금 위치에 두고 05 단계 X1에서 옮긴다. → 2026-12-29 결정: 옮기지 않는다(`decisions.md` "admin 서비스 분리 구조 유지").
 
 중단 조건(본문에 절이 없어 여기 둔다):
 

@@ -72,7 +72,7 @@ C1의 사전 작업이 끝나기 전에는 단계 A 이후를 시작하지 않�
 | `AccountLedgerTotalsService`·`UnassignedCashCalculator`·`ManualTradeCorrectionService`·`StrategyService`·`StrategyCreationService`·`OwnedStrategy`·`StrategyDetailAssembler`·`DcaSummaryAssembler`·`BatchContextFactory` | 코인 분기와 `cryptoExchanges` 주입 삭제. 투자금 추가·인출·수동 보정의 "코인 계좌는 리포트 창 검사를 건너뛴다" 예외도 사라진다 |
 | 허용 IP | `BrokerSettings.allowedIp`, `SERVER_EGRESS_IP`, `BrokerIpNotAllowedException`, `ErrorCode.BROKER_IP_NOT_ALLOWED`, 관리자 설정 요청·응답의 `allowedIp` 삭제(C5) |
 | 알림·하트비트 | `notifyCryptoTrade`, `HeartbeatPort.pingCrypto`, 설정 `heartbeat.crypto-url`(`HEARTBEAT_CRYPTO_URL`) 삭제 |
-| root 공포탐욕 | `FearGreedQueryService`에서 코인 캐시·TTL·분기 삭제(CNN 조회만), `FearGreedResponse`의 `crypto` 필드와 컨트롤러의 `SOURCE_CRYPTO` 삭제 |
+| root 공포탐욕 | `FearGreedQueryService`에서 코인 캐시·TTL·분기 삭제(CNN 조회만), `FearGreedResponse`의 `crypto` 필드와 컨트롤러의 `SOURCE_CRYPTO` 삭제. → 2026-11-23 `c596e5f99`로 crypto 조회를 되살렸고 유지한다(2026-12-29 결정, `decisions.md`) |
 | 설정·배포 | `CMC_API_KEY`, 업비트 설정 키, Caddy 경로 정규식의 `crypto-market-indicators`(`CaddyRoutingTest`가 대조) |
 
 ### 2-3. 남기는 것
