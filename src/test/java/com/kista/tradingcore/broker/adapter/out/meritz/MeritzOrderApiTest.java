@@ -199,6 +199,56 @@ class MeritzOrderApiTest {
         server.verify();
     }
 
+    // 요청 바디 원문 고정 — 필드 이름·순서·문자열 수량/가격·null 표기가 바뀌면 실패한다
+    private static final String PLACE_LOC_BUY_BODY = "{\"ovrs_stck_symb_iscd\":\"SOXL\",\"ovrs_exch_vndr_idno\":\"0066\","
+            + "\"oder_cls_code\":\"32\",\"oder_cond_cls_code\":\"7\",\"odqt\":\"30\",\"ovrs_stck_oder_prc\":\"82.11\"}";
+
+    @Test
+    void place_body_is_byte_exact_including_warning_resend() {
+        server.expect(requestTo(ORDERS + "buy")).andExpect(content().string(PLACE_LOC_BUY_BODY))
+                .andRespond(ok(orderResponse("1", 0)));
+        server.expect(requestTo(ORDERS + "buy"))
+                .andExpect(content().string(PLACE_LOC_BUY_BODY.replace("}", ",\"warn_cnfr_yn\":\"Y\"}")))
+                .andRespond(ok(orderResponse("0", 2700586)));
+
+        api.place(soxl(OrderType.LOC, OrderDirection.BUY), ACCOUNT);
+        server.verify();
+    }
+
+    @Test
+    void place_market_sell_body_is_byte_exact() {
+        server.expect(requestTo(ORDERS + "sell")).andExpect(content().string("{\"ovrs_stck_symb_iscd\":\"TQQQ\",\"ovrs_exch_vndr_idno\":\"0537\","
+                        + "\"oder_cls_code\":\"34\",\"oder_cond_cls_code\":\"7\",\"odqt\":\"5\",\"ovrs_stck_oder_prc\":\"0\"}"))
+                .andRespond(ok(orderResponse("0", 2700586)));
+
+        api.place(new OrderInstruction(StrategyTicker.TQQQ, OrderDirection.SELL, OrderType.MOC, 5, null), ACCOUNT);
+        server.verify();
+    }
+
+    @Test
+    void cancel_body_is_byte_exact_including_warning_resend() {
+        String body = "{\"oder_date\":\"20261022\",\"orgl_oder_no\":\"2700586\",\"oder_cls_code\":\"32\",\"odqt\":\"30\"}";
+        expectToday(todayRow(2700586, "5", 30, 36, 6));
+        server.expect(requestTo(ORDERS + "cancel")).andExpect(content().string(body)).andRespond(ok(orderResponse("1", 0)));
+        server.expect(requestTo(ORDERS + "cancel")).andExpect(content().string(body.replace("}", ",\"warn_cnfr_yn\":\"Y\"}")))
+                .andRespond(ok(orderResponse("0", 2700999)));
+
+        api.cancel(new CancelInstruction(StrategyTicker.SOXL, "2700586"), ACCOUNT);
+        server.verify();
+    }
+
+    @Test
+    void cancel_body_keeps_missing_order_date_as_json_null() {
+        // 당일 행에 oder_date가 없으면 null 그대로 보낸다(지금 동작 — 필드를 빼지 않는다)
+        expectToday("{\"oder_no\":2700586,\"aspr_type_code\":\"5\",\"odqt\":5,\"cntg_qty\":0,\"oder_able_qty\":5}");
+        server.expect(requestTo(ORDERS + "cancel"))
+                .andExpect(content().string("{\"oder_date\":null,\"orgl_oder_no\":\"2700586\",\"oder_cls_code\":\"32\",\"odqt\":\"5\"}"))
+                .andRespond(ok(orderResponse("0", 2700999)));
+
+        api.cancel(new CancelInstruction(StrategyTicker.SOXL, "2700586"), ACCOUNT);
+        server.verify();
+    }
+
     @ParameterizedTest
     @CsvSource({"1,05", "2,01", "4,31", "5,32", "6,33", "7,34", "8,35", "9,36", "A,37", "B,38"})
     void cancel_maps_aspr_type_to_order_class(String aspr, String cls) {

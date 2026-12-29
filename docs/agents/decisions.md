@@ -153,6 +153,9 @@ CLOSED 모듈의 NamedInterface는 타입 단위 `api`(바깥이 쓰는 타입�
 ### RestClient 설정 빈 여러 개 유지
 이유: `HttpClientTimeouts`로 이미 공용화했다. 남은 차이는 주석에 근거가 있다. 재검토 조건: 없음. (2026-11)
 
+### 메리츠 주문 바디는 Map으로 둔다
+이유: record로 바꿔도 보내는 JSON은 바이트까지 같지만 main 코드가 늘고, 같은 일을 하는 `TossOrderApi.place`는 `LinkedHashMap` 그대로라 두 증권사 코드가 달라진다. 실계좌 주문 경로를 바꿀 만한 이득이 아니다. 바디 원문은 `MeritzOrderApiTest`의 `*_body_is_byte_exact*`·`cancel_body_keeps_missing_order_date_as_json_null`이 고정한다. 재검토 조건: 두 증권사 주문 바디를 함께 타입으로 바꿀 때. (2026-12-29, fable 04 3절 "줄일 것"의 record 2개 제안 기각)
+
 ### web 응답 Mapper 클래스와 DTO `from()` 병존 유지
 이유: `Order`→DTO 3종은 필드가 다르다. contract 매핑과 사용자 응답 DTO는 계약이 다르다. 재검토 조건: 02 영속·DTO 축소에서 다시 판정한다. (2026-11)
 
