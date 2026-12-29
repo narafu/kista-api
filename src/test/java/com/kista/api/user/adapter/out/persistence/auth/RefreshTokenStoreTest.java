@@ -13,9 +13,7 @@ import java.util.Optional;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.BDDMockito.given;
-import static org.mockito.Mockito.verify;
 
 @ExtendWith(MockitoExtension.class)
 class RefreshTokenStoreTest {
@@ -26,14 +24,6 @@ class RefreshTokenStoreTest {
     @BeforeEach
     void setUp() {
         adapter = new RefreshTokenStore(repository, FixedClockTestConfig.FIXED);
-    }
-
-    @Test
-    void save_persistsEntity() {
-        RefreshToken token = new RefreshToken(null, UUID.randomUUID(), "hash64chars",
-                "Mozilla/5.0", Instant.now().plusSeconds(432000), null, Instant.now(), Instant.now());
-        adapter.save(token);
-        verify(repository).save(any(RefreshTokenEntity.class));
     }
 
     @Test
@@ -53,30 +43,5 @@ class RefreshTokenStoreTest {
     void findByTokenHash_notFound_returnsEmpty() {
         given(repository.findByTokenHash("unknown")).willReturn(Optional.empty());
         assertThat(adapter.findByTokenHash("unknown")).isEmpty();
-    }
-
-    @Test
-    void deleteByTokenHash_callsRepository() {
-        adapter.deleteByTokenHash("somehash");
-        verify(repository).deleteByTokenHash("somehash");
-    }
-
-    @Test
-    void deleteAllByUserId_callsRepository() {
-        UUID userId = UUID.randomUUID();
-        adapter.deleteAllByUserId(userId);
-        verify(repository).deleteAllByUserId(userId);
-    }
-
-    @Test
-    void markRotated_delegatesToRepository() {
-        String hash = "somehash";
-        Instant now = Instant.now();
-        given(repository.markRotated(hash, now)).willReturn(1);
-
-        int result = adapter.markRotated(hash, now);
-
-        assertThat(result).isEqualTo(1);
-        verify(repository).markRotated(hash, now);
     }
 }

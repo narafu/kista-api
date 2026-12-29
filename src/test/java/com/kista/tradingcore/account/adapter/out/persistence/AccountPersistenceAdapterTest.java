@@ -130,14 +130,6 @@ class AccountPersistenceAdapterTest {
     }
 
     @Test
-    @DisplayName("delete: accountId 소프트 삭제 호출")
-    void delete_delegates_to_jpa() {
-        adapter.delete(accountId);
-
-        verify(accountJpaRepository).softDeleteById(eq(accountId), any());
-    }
-
-    @Test
     @DisplayName("countByUserId: 계좌 수 반환")
     void countByUserId_returns_count() {
         when(accountJpaRepository.countByUserId(userId)).thenReturn(3);

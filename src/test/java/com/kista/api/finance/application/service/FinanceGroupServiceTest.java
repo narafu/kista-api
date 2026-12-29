@@ -337,15 +337,6 @@ class FinanceGroupServiceTest {
     // ----- listMyGroups / listMembers -----
 
     @Test
-    @DisplayName("listMyGroups는 findByMemberUserId 결과를 그대로 반환")
-    void listMyGroups_delegatesToStore() {
-        FinanceGroup group = new FinanceGroup(groupId, null);
-        when(financeGroupStore.findByMemberUserId(userId)).thenReturn(List.of(group));
-
-        assertThat(financeGroupService.listMyGroups(userId)).containsExactly(group);
-    }
-
-    @Test
     @DisplayName("listMembers는 호출자가 멤버가 아니면 SecurityException")
     void listMembers_notAMember_throwsSecurityException() {
         when(financeGroupStore.findRole(groupId, userId)).thenReturn(Optional.empty());

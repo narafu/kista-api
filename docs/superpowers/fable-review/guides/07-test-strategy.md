@@ -125,7 +125,7 @@
 | T3 | 보안 정책 테스트 보강 → 슬라이스의 401/403 삭제 → 400·404 축약, `MAPPINGS` 표 기반 테스트 | 지침서 05 P1(예외 처리기 통합). 05 전에 하면 root·trading 두 벌을 고친다 | Opus(정책 테스트), Sonnet(삭제) |
 | T4 | Finance 소유권 표 기반화, 통계·벤치마크 값 단언 중복 정리 | 지침서 01 단계 B(해당 모듈) | Sonnet |
 | T5 | 저장 테스트 정리(2-5). 메서드 단위 판정표를 먼저 만든다 | 지침서 02의 해당 모듈 Store 전환 | Opus(판정), Sonnet(적용) |
-| T6 | 배선 테스트 삭제(2-6). DTO 복사 테스트 2개(`NextOrdersResponseTest`, `TradingCycleResponseTest`)는 2026-12-29 `duet/test/07-t6-dto-copy-tests`에서 지우고 같은 필드를 `TradingCycleControllerTest`의 `jsonPath`로 옮겼다(배포 전) | 지침서 01 단계 D | Sonnet |
+| T6 | 배선 테스트 삭제(2-6). DTO 복사 테스트 2개(`NextOrdersResponseTest`, `TradingCycleResponseTest`)는 2026-12-29 `duet/test/07-t6-dto-copy-tests`에서 지우고 같은 필드를 `TradingCycleControllerTest`의 `jsonPath`로 옮겼다(배포 전). 나머지 판정은 11절 | 지침서 01 단계 D | Sonnet |
 | T7 | `TradingServiceTest`·`TradingOrderExecutorTest`·`ManualTradingServiceTest` 시나리오 헬퍼화. `verify`·단언 수가 전후 같음을 `grep -c`로 확인 | 지침서 06 T4 | Opus |
 | T8 ✅ 2026-12-24 `docs/07-t8-testing-rules` | `testing.md` 개정: 2-1의 표, 2-3·2-4의 규칙, 소멸한 주의사항 삭제. 지침서 09의 문서 예산 안에서 | T1~T7 중 적용된 것 | Sonnet |
 
@@ -196,3 +196,36 @@ grep -rc "@Test" --include='*.java' src/test trading-core/src/test | awk -F: '{s
 변이 4종(VR 유예 주수 뒤바꿈, 사이클 기울기 +1, 공포탐욕 등급 고정, 토큰 값 변형)을 남은 테스트가 모두 잡았다.
 
 **T7**: `TradingServiceTest`의 반복 준비 코드를 파일 안 헬퍼(`template`·`savedOrder`·`cycleOf`·`positionOf`·`given*`)로 올렸다. `@Test` 94, `verify` 275, `assert` 8로 전후 같고, 줄 수는 3,724에서 3,111, `when(`은 474에서 276로 줄었다. `TradingOrderExecutorTest`는 `givenPlanned`·`givenAtOpenPlanned`만 더했다. `ManualTradingServiceTest`는 이 기준에 없어 대상이 아니다. main 변이 3종(접수 표시 삭제, 기존 주문 후속 처리 생략, 리포트 이벤트 삭제)에서 옛 파일과 새 파일이 같은 테스트로 실패했다.
+
+## 11. T6 나머지 판정(2026-12-29, 브랜치 `duet/test/07-t6-remaining-wiring`, 기준 `duet/test/07-t6-dto-copy-tests` `04e6ecbf1`)
+
+테스트만 지웠다. 위임 대상 줄을 main에서 잠시 지우고(no-op) 후보 테스트를 뺀 상태로 `test`와 `integration`을 돌려, 다른 테스트가 잡을 때만 지웠다. 변이는 모두 되돌렸다.
+
+**지움(12건)**
+
+| 지운 테스트 | 위임 줄을 지우면 대신 실패하는 테스트 |
+|---|---|
+| `RefreshTokenStoreTest`의 `save_persistsEntity`·`deleteByTokenHash_callsRepository`·`deleteAllByUserId_callsRepository`·`markRotated_delegatesToRepository` | `TokenServiceRotationRollbackIT`(네 변이 모두), `SessionEndClosesTradeStreamIT`(save·markRotated) |
+| `FcmDeviceTokenStoreTest.deleteAllByUserId_delegatesToRepository` | 토큰 줄: `AfterCommitWriteEndToEndIT.탈퇴_시_FCM_토큰과_FID가_삭제된다`. FID 줄: `FcmInstallationPersistenceDbTest.탈퇴_삭제는_그_사용자의_FID만_지운다` |
+| `UserFcmCleanupListenerTest` 2건(파일) | 탈퇴: `AfterCommitWriteEndToEndIT` 같은 테스트. 세션 폐기: `SessionEndClosesTradeStreamIT.재사용이_탐지돼_전체_세션을_폐기하면_…` |
+| `OrderStoreTest.saveAll_delegatesToRepository` | `OrderStoreDbTest.saveAll_persistsAndLoadsOrderLeg` 외 |
+| `AccountPersistenceAdapterTest.delete_delegates_to_jpa` | `AccountPersistenceAdapterDbTest.deleteAndDeleteByUserIdClearCredentials` |
+| `FinanceGroupServiceTest.listMyGroups_delegatesToStore` | `FinanceGroupDataRulesTest.해체된_그룹에_남은_활성_멤버십이_있어도_…` |
+| `TradingReportNotifierTest.리포트_발송을_요청한다` | 같은 클래스 `SSE_발행이_실패해도_…`, `NotificationMessageSnapshotTest` |
+| `AdminActionAuditListenerTest`(파일) | `AdminActionAuditRollbackIT.감사_기록이_실패하면_…` |
+
+`*IT`가 유일한 대신 잡는 테스트인 것은 `./gradlew test`가 아니라 `integration`(PR CI·배포 워크플로)에서 잡힌다.
+
+**남김 — 순수 위임이지만 다른 테스트가 잡지 않는다**: `MarketHolidayServiceTest.getMonthlyHolidays_포트에_그대로_위임한다`, `FinanceUserCascadeListenerTest.탈퇴_이벤트는_finance_정리로_위임한다`, `UserDeletedNotifierTest`, `AccountCascadeListenerTest` 2건, `MarketCalendarChangeNotifierTest`, `FinanceReminderChannelNotifierTest`. 위임 줄을 지워도 전체 `test`·`integration`이 통과했다. 지우려면 그 경로를 지나는 통합 테스트가 먼저 있어야 한다.
+
+**남김 — 위임이 아니다**
+
+| 묶음 | 잡는 것 |
+|---|---|
+| 컨트롤러 슬라이스 전부 | 경로·principal·본문 → 서비스 인자 바인딩, 상태 코드(2-1 계약 테스트). `OrderCancelControllerTest`는 UUID 두 인자의 순서 |
+| 스케줄러(`MarketIndexPriceSync`·`KbLand*`·`RefreshTokenCleanup`·가계부 정리 등) | 락 이름·TTL, 수동 실행이 크론과 같은 락을 쓰는지, 보존 기간(30일) 계산 |
+| 분기·문구가 있는 notifier(`Admin`·`UserChannel`·`Scheduler`·`UserStatus`·`ApiKeyExpiry`·`TradingAlert`·`PrivacyAlert`·`MarketEvent`·`FinanceRegistrationReminder`) | 채널·종류 분기, HTML 이스케이프, 실패 격리 |
+| 리스너(`UserSessionsEnded`·`TradingUserCascade`, `FinanceUserCascade`의 REQUIRES_NEW) | 커밋 뒤 실행, 취소→정리 순서, 재던짐, 트랜잭션 전파 |
+| 상태를 고르는 위임(`TradingUserProfileService.findActiveUserIds`, `FinanceMemberAdapter.activeMemberIds`), `RuntimeSettingsService.approvalRequiredForUpdate`(잠금 조회), `PrivacyService.executeFidaOrder`(날짜 그대로 전달), `AccountPersistenceAdapterTest.save_*`(매핑) | ACTIVE 필터, `loadForUpdate`, 값 변환 |
+| 가계부 서비스 `delete_*`·`restore_*`, `AdminService*`의 `*_delegatesAndLogsAudit` | 검사를 통과한 쪽의 흐름, 감사 기록 |
+

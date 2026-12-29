@@ -22,11 +22,9 @@ import java.util.UUID;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
-import static com.kista.tradingcore.support.TradingFixtures.anOrder;
 
 @ExtendWith(MockitoExtension.class)
 class OrderStoreTest {
@@ -43,22 +41,6 @@ class OrderStoreTest {
     @BeforeEach
     void setUp() {
         adapter = new OrderStore(repository, entityManager);
-    }
-
-    @Test
-    void saveAll_delegatesToRepository() {
-        Order order = anOrder()
-                .id(null)
-                .accountId(ACCOUNT_ID)
-                .strategyCycleId(STRATEGY_CYCLE_ID)
-                .tradeDate(TODAY)
-                .quantity(BigDecimal.valueOf(5))
-                .price(PRICE)
-                .build();
-
-        adapter.saveAll(List.of(order));
-
-        verify(repository).saveAll(anyList());
     }
 
     @Test

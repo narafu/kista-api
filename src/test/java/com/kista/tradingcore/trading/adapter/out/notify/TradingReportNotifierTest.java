@@ -53,16 +53,6 @@ class TradingReportNotifierTest {
     }
 
     @Test
-    void 리포트_발송을_요청한다() {
-        TradingReportNotifier notifier = new TradingReportNotifier(publisher, tradeEventPublisher, FixedClockTestConfig.FIXED);
-        TradingReportReadyEvent event = new TradingReportReadyEvent(USER_ID, ACCOUNT_ID, STRATEGY_ID, ACCOUNT_NICKNAME, REPORT, List.of());
-
-        notifier.onTradingReportReady(event);
-
-        verify(publisher).publishEvent(any(UserNotificationRequestedEvent.class));
-    }
-
-    @Test
     void BUY_체결_건별로_SSE_알림을_발송한다() {
         TradingReportNotifier notifier = new TradingReportNotifier(publisher, tradeEventPublisher, FixedClockTestConfig.FIXED);
         TradeLegSummary buy = buyLeg();
