@@ -201,7 +201,7 @@ Spring Data JDBC로 바꾸면 record를 그대로 저장해 Entity 44개와 변�
 ### T5 잔여 사본 실행 결과 (2026-12-25, 브랜치 `refactor/02-trading-response-copies` — main `b52fafad6` 위)
 
 - T9 허용 목록을 조사하다 찾은 `trading` 응답 사본 11개를 지웠다. `StrategyValidation`(중첩 3개 포함)·`StrategySeedPreview`·`AccountLedgerTotals`·`CancelResult`와 `NextOrdersResponse` 안의 `LedgerCheckPreview`·`AccountCashCheckPreview`·`AccountHoldingsCheckPreview`·`OrderPreviewWarning`이 그대로 응답이다. 스키마 이름은 `@Schema(name)`으로 유지해 스냅샷이 그대로다.
-- `NextOrdersResponse`는 경고 목록을 더하고 주문·포지션을 다른 모양으로 내므로 남겼다. `CapitalInjectionRequest`·`CapitalWithdrawalRequest`는 요청 쪽이라 T9 허용 목록에서 판단한다. → 2026-12-29 판단: `Capital*Request` 2쌍과 `ConsentRequirement`·`OwnedStrategy` 쌍은 가드의 "정리 후보"로 남기고 합치지 않는다(2026-12-29 사용자 결정, `decisions.md` "02 T9 정리 후보 4쌍은 합치지 않는다").
+- `NextOrdersResponse`는 경고 목록을 더하고 주문·포지션을 다른 모양으로 내므로 남겼다. `CapitalInjectionRequest`·`CapitalWithdrawalRequest`는 요청 쪽이라 T9 허용 목록에서 판단한다. → 2026-12-29 판단: `Capital*Request` 2쌍과 `ConsentRequirement`·`OwnedStrategy` 쌍은 가드의 "정리 후보"로 남기고 합치지 않는다(2026-12-29 사용자 결정, `decisions.md` "02 T9 정리 후보 4쌍은 지금 합치지 않는다").
 
 ### T3 실행 결과 (2026-12-23, 브랜치 `duet/refactor/02-t3-finance-dto` — `duet/fix/finance-review` 위)
 

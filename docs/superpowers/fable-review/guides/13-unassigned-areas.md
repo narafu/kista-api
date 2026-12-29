@@ -40,7 +40,7 @@
 
 - **공유 전환을 한 곳에**: 이미 있는 `GroupShareSupport`(49줄)가 "조회 → 권한 → 가드 → `withGroupId` → 저장 → 로그"를 통째로 하고, 서비스는 자기 가드만 넘긴다. 5개 도메인 record가 `GroupShareable`에 `withGroupId(UUID)`를 구현한다.
 - **`with*` 추가**: 02 뒤에는 Command가 곧 입력이므로 `existing.with(command)` 한 줄이 된다.
-- **삭제된 행 읽기는 조회 View의 일**: 계좌·카테고리에서 `@SQLRestriction`을 뺀 이유는 "삭제된 계좌·카테고리의 이름을 남은 거래가 보여줘야 한다" 하나다. 02의 View 직행 뒤에는 거래·자산 목록 View가 SQL 조인으로 이름을 직접 읽는다. 그러면 Entity는 다른 가계부 Entity와 같이 `@SQLRestriction`을 달고 `findActive*` 쌍이 사라진다. 4번(컨트롤러 N+1)도 같은 View가 없앤다. 예산의 하드 삭제와 월 점검의 무삭제는 맞다(이력이 필요 없는 설정, 지울 수 없는 기록).
+- **삭제된 행 읽기는 조회 View의 일**: 계좌·카테고리에서 `@SQLRestriction`을 뺀 이유는 "삭제된 계좌·카테고리의 이름을 남은 거래가 보여줘야 한다" 하나다. 02의 View 직행 뒤에는 거래·자산 목록 View가 SQL 조인으로 이름을 직접 읽는다. 그러면 Entity는 다른 가계부 Entity와 같이 `@SQLRestriction`을 달고 `findActive*` 쌍이 사라진다. 4번(컨트롤러 N+1)도 같은 View가 없앤다. 예산의 하드 삭제와 월 점검의 무삭제는 맞다(이력이 필요 없는 설정, 지울 수 없는 기록). → 하지 않는다. `findActive*` 쌍과 컨트롤러 보강은 그대로 둔다(2026-12-29 사용자 결정, `decisions.md`).
 - 카테고리 트리 조립은 서비스의 함수 하나로.
 
 컨트롤러의 share/unshare 메서드 10개(약 130줄)는 그대로 둔다. 엔드포인트가 UI 계약이고, 하나로 합치려면 경로를 바꿔야 한다. 얻는 것이 Swagger 애너테이션 몇십 줄이다.

@@ -107,7 +107,7 @@ CLOSED 모듈의 NamedInterface는 타입 단위 `api`(바깥이 쓰는 타입�
 대상: `AdminTradeController`·`AdminObservabilityController`·`AdminAccountController`의 `UserSummaries` 조인(13 2절 문제 3). 이유: 관리자 화면 전용이고 사용자 수가 적어 비용이 작다. View로 바꾸면 user↔ops 경계를 다시 건드린다("admin 서비스 분리 구조 유지"). 재검토 조건: 사용자가 수백 명을 넘을 때. (2026-12-29 사용자 결정, fable 전수 확인)
 
 ### 배치 단계 멱등 전용 IT는 두지 않는다
-대상: 06 6절 3. 이유: 슬롯 멱등은 `LedgerUniqueConstraintIT`, 리포트 1회 반영은 06 T4의 `TradingBatchRestartIT`가 이미 확인한다. 재검토 조건: 단계 재실행 경로가 바뀔 때. (2026-12-29 사용자 결정, fable 전수 확인)
+대상: 06 6절 3. 이유: 같은 슬롯의 원장 중복 저장은 DB 유일 제약이 막고, `LedgerUniqueConstraintIT`는 그 제약만 본다. 리포트 1회 반영은 #20(1-13)이 더하는 `TradingBatchRestartIT`가 본다. `CLOSE_PLACE` 도중 예외 뒤 재실행 자체는 IT로 확인하지 않는다. 재검토 조건: 단계 재실행 경로가 바뀔 때. (2026-12-29 사용자 결정, fable 전수 확인)
 
 ## 2. 코드 수준 — 중복·추출·형식
 
@@ -255,8 +255,11 @@ DB 제약 위반은 미매핑 500 + 오류 보고로 둔다. 이유: 예상한 �
 ### stats `InvestmentPoint.periodReturn` 유지
 이유: 일별 수익률 테스트(`InvestmentIndexCalculatorTest`)가 읽는다. 재검토 조건: 없음. (2026-12-29 사용자 결정)
 
-### 02 T9 정리 후보 4쌍은 합치지 않는다
-대상: `CapitalInjectionRequest`↔`InjectCapitalCommand`, `CapitalWithdrawalRequest`↔`WithdrawCapitalCommand`, `ConsentRequirement`↔`ConsentResponse`, `OwnedStrategy`↔`SelectionChain.Selection`. 이유: 합치면 API 스펙 스키마 이름이 바뀌거나 약관 동의(#37)와 부딪힌다. 02 T9 가드(`DtoDuplicationGuardTest`) 허용 목록에 "정리 후보"로 남긴다. 재검토 조건: 해당 요청·응답의 스펙을 바꿀 때. (2026-12-29 사용자 결정, fable 전수 확인)
+### 02 T9 정리 후보 4쌍은 지금 합치지 않는다
+대상: 02 T9 가드(`DtoDuplicationGuardTest`, #38-8 2-22에 들어온다) 허용 목록의 "정리 후보" 4쌍. 이유와 재검토 조건은 쌍마다 다르다. (2026-12-29 사용자 결정, fable 전수 확인)
+- `CapitalInjectionRequest`↔`InjectCapitalCommand`, `CapitalWithdrawalRequest`↔`WithdrawCapitalCommand`: 요청이 검증(`@Digits`)과 스펙 설명을 더하고, 합치면 스펙 스키마 이름이 바뀐다. 재검토 조건: 투자금 추가·인출 요청의 스펙을 바꿀 때.
+- `ConsentRequirement`↔`ConsentResponse`: 약관 동의(#37, 1-17)가 아직 운영에 없어 지금 합치면 #37과 부딪힌다. 재검토 조건: #37 배포 뒤. 그때는 이 이유가 사라진다.
+- `OwnedStrategy`↔`SelectionChain.Selection`: 둘 다 `trading.application.service.support`의 내부 record라 스펙과 무관하고, 검증(사용자 소유권 대 관리자 선택 체인)만 다르다. 재검토 조건: 두 선택 경로가 같은 검증을 쓰게 될 때.
 
 ### 가계부 계좌·카테고리 `findActive*` 쌍과 컨트롤러 보강은 그대로 둔다
 대상: 13 1절 문제 3·4(`FinanceAccountStore`·카테고리 Store의 `findByIdOrThrow`/`findActiveByIdOrThrow`, `AssetSnapshotController`·`FinanceGroupController`의 한 건씩 보강). 이유: 02 T3가 확인한 대로 조회가 native 쿼리라 View로 옮겨 얻는 것이 없다. 재검토 조건: 가계부 목록 조회를 View로 옮길 때. (2026-12-29 사용자 결정, fable 전수 확인)
