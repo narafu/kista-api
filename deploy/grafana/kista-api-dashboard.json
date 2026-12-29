@@ -41,8 +41,8 @@
                     "group": "prometheus",
                     "kind": "DataQuery",
                     "spec": {
-                      "expr": "jvm_memory_used_bytes{application=\"kista-api\", area=\"heap\"}",
-                      "legendFormat": "{{id}}"
+                      "expr": "jvm_memory_used_bytes{application=\"kista-api\", role=~\"$role\", area=\"heap\"}",
+                      "legendFormat": "{{role}} {{id}}"
                     },
                     "version": "v0"
                   },
@@ -160,8 +160,8 @@
                     "group": "prometheus",
                     "kind": "DataQuery",
                     "spec": {
-                      "expr": "hikaricp_connections_active{application=\"kista-api\"}",
-                      "legendFormat": "active"
+                      "expr": "hikaricp_connections_active{application=\"kista-api\", role=~\"$role\"}",
+                      "legendFormat": "{{role}} active"
                     },
                     "version": "v0"
                   },
@@ -179,8 +179,8 @@
                     "group": "prometheus",
                     "kind": "DataQuery",
                     "spec": {
-                      "expr": "hikaricp_connections_idle{application=\"kista-api\"}",
-                      "legendFormat": "idle"
+                      "expr": "hikaricp_connections_idle{application=\"kista-api\", role=~\"$role\"}",
+                      "legendFormat": "{{role}} idle"
                     },
                     "version": "v0"
                   },
@@ -198,8 +198,8 @@
                     "group": "prometheus",
                     "kind": "DataQuery",
                     "spec": {
-                      "expr": "hikaricp_connections_pending{application=\"kista-api\"}",
-                      "legendFormat": "pending (대기중 — 계속 0보다 크면 커넥션 부족)"
+                      "expr": "hikaricp_connections_pending{application=\"kista-api\", role=~\"$role\"}",
+                      "legendFormat": "{{role}} pending (대기중 — 계속 0보다 크면 커넥션 부족)"
                     },
                     "version": "v0"
                   },
@@ -317,8 +317,8 @@
                     "group": "prometheus",
                     "kind": "DataQuery",
                     "spec": {
-                      "expr": "disk_free_bytes{application=\"kista-api\"} / disk_total_bytes{application=\"kista-api\"}",
-                      "legendFormat": "free ratio"
+                      "expr": "disk_free_bytes{application=\"kista-api\", role=~\"$role\"} / disk_total_bytes{application=\"kista-api\", role=~\"$role\"}",
+                      "legendFormat": "{{role}} free ratio"
                     },
                     "version": "v0"
                   },
@@ -414,8 +414,8 @@
                     "group": "prometheus",
                     "kind": "DataQuery",
                     "spec": {
-                      "expr": "process_uptime_milliseconds{application=\"kista-api\"}",
-                      "legendFormat": "uptime"
+                      "expr": "process_uptime_milliseconds{application=\"kista-api\", role=~\"$role\"}",
+                      "legendFormat": "{{role}} uptime"
                     },
                     "version": "v0"
                   },
@@ -498,8 +498,8 @@
                     "group": "prometheus",
                     "kind": "DataQuery",
                     "spec": {
-                      "expr": "process_cpu_usage{application=\"kista-api\"}",
-                      "legendFormat": "cpu"
+                      "expr": "process_cpu_usage{application=\"kista-api\", role=~\"$role\"}",
+                      "legendFormat": "{{role}} cpu"
                     },
                     "version": "v0"
                   },
@@ -599,8 +599,8 @@
                     "group": "prometheus",
                     "kind": "DataQuery",
                     "spec": {
-                      "expr": "rate(jvm_gc_pause_milliseconds_sum{application=\"kista-api\"}[5m])",
-                      "legendFormat": "{{action}}"
+                      "expr": "rate(jvm_gc_pause_milliseconds_sum{application=\"kista-api\", role=~\"$role\"}[5m])",
+                      "legendFormat": "{{role}} {{action}}"
                     },
                     "version": "v0"
                   },
@@ -718,8 +718,8 @@
                     "group": "prometheus",
                     "kind": "DataQuery",
                     "spec": {
-                      "expr": "sum by (status, uri) (rate(http_server_requests_milliseconds_count{application=\"kista-api\", outcome=~\"CLIENT_ERROR|SERVER_ERROR\"}[5m]))",
-                      "legendFormat": "{{status}} {{uri}}"
+                      "expr": "sum by (role, status, uri) (rate(http_server_requests_milliseconds_count{application=\"kista-api\", role=~\"$role\", outcome=~\"CLIENT_ERROR|SERVER_ERROR\"}[5m]))",
+                      "legendFormat": "{{role}} {{status}} {{uri}}"
                     },
                     "version": "v0"
                   },
@@ -837,8 +837,8 @@
                     "group": "prometheus",
                     "kind": "DataQuery",
                     "spec": {
-                      "expr": "sum(rate(logback_events_total{application=\"kista-api\", level=\"error\"}[5m]))",
-                      "legendFormat": "error"
+                      "expr": "sum by (role) (rate(logback_events_total{application=\"kista-api\", role=~\"$role\", level=\"error\"}[5m]))",
+                      "legendFormat": "{{role}} error"
                     },
                     "version": "v0"
                   },
@@ -856,8 +856,8 @@
                     "group": "prometheus",
                     "kind": "DataQuery",
                     "spec": {
-                      "expr": "sum(rate(logback_events_total{application=\"kista-api\", level=\"warn\"}[5m]))",
-                      "legendFormat": "warn"
+                      "expr": "sum by (role) (rate(logback_events_total{application=\"kista-api\", role=~\"$role\", level=\"warn\"}[5m]))",
+                      "legendFormat": "{{role}} warn"
                     },
                     "version": "v0"
                   },
@@ -975,8 +975,8 @@
                     "group": "prometheus",
                     "kind": "DataQuery",
                     "spec": {
-                      "expr": "process_resident_memory_bytes{application=\"kista-api\"}",
-                      "legendFormat": "rss"
+                      "expr": "process_resident_memory_bytes{application=\"kista-api\", role=~\"$role\"}",
+                      "legendFormat": "{{role}} rss"
                     },
                     "version": "v0"
                   },
@@ -1094,8 +1094,8 @@
                     "group": "prometheus",
                     "kind": "DataQuery",
                     "spec": {
-                      "expr": "jvm_memory_used_bytes{application=\"kista-api\", area=\"nonheap\"}",
-                      "legendFormat": "{{id}}"
+                      "expr": "jvm_memory_used_bytes{application=\"kista-api\", role=~\"$role\", area=\"nonheap\"}",
+                      "legendFormat": "{{role}} {{id}}"
                     },
                     "version": "v0"
                   },
@@ -1213,8 +1213,8 @@
                     "group": "prometheus",
                     "kind": "DataQuery",
                     "spec": {
-                      "expr": "sum(jvm_memory_used_bytes{application=\"kista-api\", area=\"heap\"}) / sum(jvm_memory_max_bytes{application=\"kista-api\", area=\"heap\"})",
-                      "legendFormat": "heap used/max"
+                      "expr": "sum by (role) (jvm_memory_used_bytes{application=\"kista-api\", role=~\"$role\", area=\"heap\"}) / sum by (role) (jvm_memory_max_bytes{application=\"kista-api\", role=~\"$role\", area=\"heap\"})",
+                      "legendFormat": "{{role}} heap used/max"
                     },
                     "version": "v0"
                   },
@@ -1310,8 +1310,8 @@
                     "group": "prometheus",
                     "kind": "DataQuery",
                     "spec": {
-                      "expr": "jvm_buffer_memory_used_bytes{application=\"kista-api\", id=\"direct\"}",
-                      "legendFormat": "direct buffer used"
+                      "expr": "jvm_buffer_memory_used_bytes{application=\"kista-api\", role=~\"$role\", id=\"direct\"}",
+                      "legendFormat": "{{role}} direct buffer used"
                     },
                     "version": "v0"
                   },
@@ -1555,5 +1555,26 @@
     "to": "now"
   },
   "title": "kista-api",
-  "variables": []
+  "variables": [
+    {
+      "kind": "CustomVariable",
+      "spec": {
+        "allValue": ".*",
+        "allowCustomValue": false,
+        "current": {
+          "text": "All",
+          "value": "$__all"
+        },
+        "description": "kista.role 지표 태그(management.metrics.tags.role) — All은 role 태그가 없던 2026-11-20 전환 이전 지표도 포함한다",
+        "hide": "dontHide",
+        "includeAll": true,
+        "label": "role",
+        "multi": true,
+        "name": "role",
+        "options": [],
+        "query": "web,worker",
+        "skipUrlSync": false
+      }
+    }
+  ]
 }
