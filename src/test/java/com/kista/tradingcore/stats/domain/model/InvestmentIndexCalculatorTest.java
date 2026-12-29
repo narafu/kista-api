@@ -424,25 +424,6 @@ class InvestmentIndexCalculatorTest {
         assertThat(pointOn(result, march12).periodReturn()).isEqualByComparingTo("0");
     }
 
-    // 이벤트 행에 종가가 없으면 주식분 흐름은 이벤트 시각 이후(같은 시각 포함) 첫 종가로 잰다
-    @Test
-    void 종가_없는_이벤트_행의_주식분_흐름은_같은_시각의_종가부터_찾는다() {
-        StrategyCycle cycle = activeCycle(UUID.randomUUID(), "200", JANUARY_1);
-        Instant eventAt = at(FEBRUARY_1, LocalTime.of(11, 0));
-        CyclePosition base = position(cycle, UUID.randomUUID(), at(JANUARY_31, LocalTime.NOON), "100", "10", 10);
-        CyclePosition row = position(cycle, UUID.randomUUID(), eventAt, "100", null, 15); // 종가 전 등록 행
-        CyclePosition sameInstant = position(cycle, UUID.randomUUID(), eventAt, "100", "12", 15);
-        CyclePosition noon = position(cycle, UUID.randomUUID(), at(FEBRUARY_1, LocalTime.NOON), "100", "14", 15);
-        CycleCapitalEvent added = new CycleCapitalEvent(UUID.randomUUID(), cycle.id(), row.id(), CycleCapitalEvent.Kind.INJECT,
-                BigDecimal.ZERO, new BigDecimal("5"), BigDecimal.ZERO, eventAt);
-
-        List<InvestmentPoint> result = calculator.calculate(List.of(cycle),
-                List.of(base, row, sameInstant, noon), List.of(added), JANUARY_31, FEBRUARY_1);
-
-        // 흐름 = 5주 × 12(같은 시각 종가) = 60, 수익률 = (310 − 60) / 200 − 1 = 25%. 다음 종가 14를 쓰면 20%가 된다
-        assertThat(pointOn(result, FEBRUARY_1).periodReturn()).isEqualByComparingTo("0.25");
-    }
-
     // 앞 사이클이 다음 사이클 시작일보다 늦게 끝나면(연속 교체가 아니다) 다음 사이클 첫 스냅샷 전의 날들은 평가하지 않는다
     @Test
     void 겹친_교체는_다음_사이클_첫_스냅샷_전의_날들을_건너뛴다() {
@@ -462,9 +443,9 @@ class InvestmentIndexCalculatorTest {
                 march9, march12);
 
         // 3/10·3/11은 다음 사이클이 대표하지만 그 값이 없다. 앞 사이클 3/11 값(1080)이 있어도 연속 교체가 아니라 이어 쓰지 않는 지금 동작을 고정한다
-        assertThat(result).extracting(InvestmentPoint::baseDate)
-                .doesNotContain(march10, march11)
-                .contains(march12);
+        assertThat(result).extracting(InvestmentPoint::baseDate).containsExactly(march9, march12);
+        // 흐름 = 앞 사이클 회수 −1080 + 새 사이클 진입 5000 = 3920, 수익률 = (5000 − 3920) / 1050 − 1
+        assertThat(pointOn(result, march12).periodReturn()).isEqualByComparingTo("0.0285714286");
     }
 
     // 이벤트 없는 기존 케이스용 오버로드
@@ -544,6 +525,25 @@ class InvestmentIndexCalculatorTest {
 
         // 흐름 = 예수금 500 + 10주 × 첫 종가 100 — 평가 1000 → 2500이 전부 외부흐름이라 수익 0
         assertThat(pointOn(result, FEBRUARY_2).periodReturn()).isEqualByComparingTo("0");
+    }
+
+    // 이벤트 행에 종가가 없으면 주식분 흐름은 이벤트 시각 이후(같은 시각 포함) 첫 종가로 잰다
+    @Test
+    void 종가_없는_이벤트_행의_주식분_흐름은_같은_시각의_종가부터_찾는다() {
+        StrategyCycle cycle = activeCycle(UUID.randomUUID(), "200", JANUARY_1);
+        Instant eventAt = at(FEBRUARY_1, LocalTime.of(11, 0));
+        CyclePosition base = position(cycle, UUID.randomUUID(), at(JANUARY_31, LocalTime.NOON), "100", "10", 10);
+        CyclePosition row = position(cycle, UUID.randomUUID(), eventAt, "100", null, 15); // 종가 전 등록 행
+        CyclePosition sameInstant = position(cycle, UUID.randomUUID(), eventAt, "100", "12", 15);
+        CyclePosition noon = position(cycle, UUID.randomUUID(), at(FEBRUARY_1, LocalTime.NOON), "100", "14", 15);
+        CycleCapitalEvent added = new CycleCapitalEvent(UUID.randomUUID(), cycle.id(), row.id(), CycleCapitalEvent.Kind.INJECT,
+                BigDecimal.ZERO, new BigDecimal("5"), BigDecimal.ZERO, eventAt);
+
+        List<InvestmentPoint> result = calculator.calculate(List.of(cycle),
+                List.of(base, row, sameInstant, noon), List.of(added), JANUARY_31, FEBRUARY_1);
+
+        // 흐름 = 5주 × 12(같은 시각 종가) = 60, 수익률 = (310 − 60) / 200 − 1 = 25%. 다음 종가 14를 쓰면 20%가 된다
+        assertThat(pointOn(result, FEBRUARY_1).periodReturn()).isEqualByComparingTo("0.25");
     }
 
     @Test
