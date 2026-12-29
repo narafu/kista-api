@@ -92,8 +92,6 @@ class OrderCancelServiceTest {
         lenient().when(orderStore.deletePlannedByCycleAndDate(any(), eq(today))).thenReturn(0);
         lenient().when(orderStore.findPlacedByCycleAndDate(any(), eq(today))).thenReturn(List.of());
         lenient().when(awaiter.awaitCycle(any(), eq(today))).thenReturn(List.of());
-        // findByIdOrThrow는 실제 본문으로 — 각 테스트의 findById stub(빈 Optional 포함)이 그대로 쓰인다
-        lenient().doCallRealMethod().when(orderStore).findByIdOrThrow(any());
     }
 
     private static CancelInstruction cancelOf(Order order) {
@@ -279,7 +277,7 @@ class OrderCancelServiceTest {
     @DisplayName("cancelOrder: PLACED 주문 취소 성공")
     void cancelOrder_success() {
         Order order = placedOrder(orderId, "ORD_99");
-        when(orderStore.findById(orderId)).thenReturn(Optional.of(order));
+        when(orderStore.findByIdOrThrow(orderId)).thenReturn(order);
         when(accountPort.requireOwnedAccount(accountId, requesterId)).thenReturn(ownedAccount);
 
         service.cancelOrder(orderId, requesterId);
@@ -292,7 +290,7 @@ class OrderCancelServiceTest {
     @DisplayName("cancelOrder: PLANNED 주문은 증권사 취소 없이 DB 취소만 수행")
     void cancelOrder_planned_success() {
         Order order = plannedOrder(orderId);
-        when(orderStore.findById(orderId)).thenReturn(Optional.of(order));
+        when(orderStore.findByIdOrThrow(orderId)).thenReturn(order);
         when(accountPort.requireOwnedAccount(accountId, requesterId)).thenReturn(ownedAccount);
 
         service.cancelOrder(orderId, requesterId);
@@ -306,7 +304,8 @@ class OrderCancelServiceTest {
     @DisplayName("cancelOrder: PLANNED로 읽었는데 그 사이 배치가 접수했으면 증권사 취소로 이어간다")
     void cancelOrder_planned_placedMeanwhile_cancelsAtBroker() {
         Order placed = placedOrder(orderId, "ORD_RACE");
-        when(orderStore.findById(orderId)).thenReturn(Optional.of(plannedOrder(orderId)), Optional.of(placed));
+        when(orderStore.findByIdOrThrow(orderId)).thenReturn(plannedOrder(orderId)); // 첫 조회
+        when(orderStore.findById(orderId)).thenReturn(Optional.of(placed)); // 경합 뒤 다시 읽기
         when(accountPort.requireOwnedAccount(accountId, requesterId)).thenReturn(ownedAccount);
         doThrow(new OrderStateConflictException("경합")).when(orderStore).cancelPlanned(orderId);
 
@@ -320,7 +319,8 @@ class OrderCancelServiceTest {
     @Test
     @DisplayName("cancelOrder: PLANNED로 읽었는데 그 사이 행이 정리됐으면 409")
     void cancelOrder_planned_deletedMeanwhile_conflict() {
-        when(orderStore.findById(orderId)).thenReturn(Optional.of(plannedOrder(orderId)), Optional.empty());
+        when(orderStore.findByIdOrThrow(orderId)).thenReturn(plannedOrder(orderId)); // 첫 조회
+        when(orderStore.findById(orderId)).thenReturn(Optional.empty()); // 경합 뒤 다시 읽기 — 행이 정리됐다
         when(accountPort.requireOwnedAccount(accountId, requesterId)).thenReturn(ownedAccount);
         doThrow(new OrderStateConflictException("경합")).when(orderStore).cancelPlanned(orderId);
 
@@ -333,7 +333,7 @@ class OrderCancelServiceTest {
     @DisplayName("cancelOrder: 브로커가 ALREADY_CANCELED를 반환해도 성공으로 흡수해 DB만 CANCELLED 처리")
     void cancelOrder_alreadyCanceledConflict_absorbedAsSuccess() {
         Order order = placedOrder(orderId, "ORD_99");
-        when(orderStore.findById(orderId)).thenReturn(Optional.of(order));
+        when(orderStore.findByIdOrThrow(orderId)).thenReturn(order);
         when(accountPort.requireOwnedAccount(accountId, requesterId)).thenReturn(ownedAccount);
         doReturn(CancelOutcome.ALREADY_CANCELED).when(brokerPort).cancel(cancelOf(order), ownedAccount.toBrokerRef());
 
@@ -346,7 +346,7 @@ class OrderCancelServiceTest {
     @DisplayName("cancelOrder: 브로커가 ALREADY_FILLED를 반환하면 OrderCancelException, markCancelled 안 함")
     void cancelOrder_alreadyFilledConflict_throwsOrderCancelException() {
         Order order = placedOrder(orderId, "ORD_99");
-        when(orderStore.findById(orderId)).thenReturn(Optional.of(order));
+        when(orderStore.findByIdOrThrow(orderId)).thenReturn(order);
         when(accountPort.requireOwnedAccount(accountId, requesterId)).thenReturn(ownedAccount);
         doReturn(CancelOutcome.ALREADY_FILLED)
                 .when(brokerPort).cancel(cancelOf(order), ownedAccount.toBrokerRef());
@@ -361,7 +361,7 @@ class OrderCancelServiceTest {
     @DisplayName("cancelOrder: 브로커 취소가 그 외 사유로 실패하면 예외가 그대로 전파된다")
     void cancelOrder_otherBrokerFailure_propagates() {
         Order order = placedOrder(orderId, "ORD_99");
-        when(orderStore.findById(orderId)).thenReturn(Optional.of(order));
+        when(orderStore.findByIdOrThrow(orderId)).thenReturn(order);
         when(accountPort.requireOwnedAccount(accountId, requesterId)).thenReturn(ownedAccount);
         doThrow(new RuntimeException("네트워크 오류")).when(brokerPort).cancel(cancelOf(order), ownedAccount.toBrokerRef());
 
@@ -374,7 +374,7 @@ class OrderCancelServiceTest {
     @Test
     @DisplayName("cancelOrder: 주문 없으면 NoSuchElementException")
     void cancelOrder_notFound() {
-        when(orderStore.findById(orderId)).thenReturn(Optional.empty());
+        when(orderStore.findByIdOrThrow(orderId)).thenThrow(new NoSuchElementException("주문을 찾을 수 없습니다."));
 
         assertThatThrownBy(() -> service.cancelOrder(orderId, requesterId))
                 .isInstanceOf(NoSuchElementException.class)
@@ -386,7 +386,7 @@ class OrderCancelServiceTest {
     void cancelOrder_ownershipMismatch() {
         Order order = placedOrder(orderId, "ORD_99");
         UUID otherUser = UUID.randomUUID();
-        when(orderStore.findById(orderId)).thenReturn(Optional.of(order));
+        when(orderStore.findByIdOrThrow(orderId)).thenReturn(order);
         when(accountPort.requireOwnedAccount(accountId, otherUser))
                 .thenThrow(new SecurityException("소유자가 아닙니다"));
 
@@ -407,7 +407,7 @@ class OrderCancelServiceTest {
                 .status(OrderStatus.FILLED)
                 .externalOrderId("ORD_99")
                 .build();
-        when(orderStore.findById(orderId)).thenReturn(Optional.of(filledOrder));
+        when(orderStore.findByIdOrThrow(orderId)).thenReturn(filledOrder);
         when(accountPort.requireOwnedAccount(accountId, requesterId)).thenReturn(ownedAccount);
 
         assertThatThrownBy(() -> service.cancelOrder(orderId, requesterId))
@@ -440,7 +440,7 @@ class OrderCancelServiceTest {
     @DisplayName("cancelOrder: 브로커 취소 성공 이후에만 markCancelled가 호출된다")
     void cancelOrder_marksCancelledOnlyAfterBrokerCancelSucceeds() {
         Order order = placedOrder(orderId, "ORD_99");
-        when(orderStore.findById(orderId)).thenReturn(Optional.of(order));
+        when(orderStore.findByIdOrThrow(orderId)).thenReturn(order);
         when(accountPort.requireOwnedAccount(accountId, requesterId)).thenReturn(ownedAccount);
 
         service.cancelOrder(orderId, requesterId);
@@ -534,7 +534,7 @@ class OrderCancelServiceTest {
     void cancelOrder_submitting_waitsThenCancels() {
         Order submitting = submittingOrder(orderId);
         Order placed = submitting.withPlaced("ORD_LATE");
-        when(orderStore.findById(orderId)).thenReturn(Optional.of(submitting));
+        when(orderStore.findByIdOrThrow(orderId)).thenReturn(submitting);
         when(accountPort.requireOwnedAccount(accountId, requesterId)).thenReturn(ownedAccount);
         when(awaiter.awaitOrder(submitting)).thenReturn(placed);
 
@@ -548,7 +548,7 @@ class OrderCancelServiceTest {
     @DisplayName("cancelOrder: 대기 후에도 접수 중이면 다시 시도 안내")
     void cancelOrder_stillSubmitting_throws() {
         Order submitting = submittingOrder(orderId);
-        when(orderStore.findById(orderId)).thenReturn(Optional.of(submitting));
+        when(orderStore.findByIdOrThrow(orderId)).thenReturn(submitting);
         when(accountPort.requireOwnedAccount(accountId, requesterId)).thenReturn(ownedAccount);
         when(awaiter.awaitOrder(submitting)).thenReturn(submitting);
 

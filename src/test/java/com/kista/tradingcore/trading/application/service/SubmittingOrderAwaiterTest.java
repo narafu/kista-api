@@ -5,7 +5,6 @@ import com.kista.tradingcore.trading.domain.model.OrderStatus;
 import com.kista.tradingcore.trading.adapter.out.persistence.OrderStore;
 import com.kista.tradingcore.trading.domain.model.Order;
 import com.kista.tradingcore.trading.domain.model.SubmittingOrder;
-import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -17,7 +16,6 @@ import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.util.List;
-import java.util.Optional;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -41,12 +39,6 @@ class SubmittingOrderAwaiterTest {
             .status(OrderStatus.SUBMITTING)
             .build();
     SubmittingOrder LEFTOVER = new SubmittingOrder(ORDER, Instant.now(FIXED)); // 테스트마다 갓 선점된 잔류(대기 상한 이내)
-
-    @BeforeEach
-    void callRealFindByIdOrThrow() {
-        // findByIdOrThrow는 실제 본문으로 — 각 테스트의 findById stub이 그대로 쓰인다
-        lenient().doCallRealMethod().when(orderStore).findByIdOrThrow(any());
-    }
 
     private SubmittingOrderAwaiter awaiter() {
         return new SubmittingOrderAwaiter(orderStore, Duration.ofMillis(200), Duration.ofMillis(10), FIXED);
@@ -83,7 +75,7 @@ class SubmittingOrderAwaiterTest {
     void awaitOrder_becomesPlaced() {
         when(orderStore.findSubmittingByCycleAndDate(CYCLE_ID, TRADE_DATE))
                 .thenReturn(List.of(LEFTOVER)).thenReturn(List.of());
-        when(orderStore.findById(ORDER.id())).thenReturn(Optional.of(ORDER.withPlaced("EXT")));
+        when(orderStore.findByIdOrThrow(ORDER.id())).thenReturn(ORDER.withPlaced("EXT"));
 
         Order latest = awaiter().awaitOrder(ORDER);
 
@@ -95,7 +87,7 @@ class SubmittingOrderAwaiterTest {
     @DisplayName("단건 대기 — 타임아웃이면 SUBMITTING 그대로 반환")
     void awaitOrder_timeout_returnsSubmitting() {
         when(orderStore.findSubmittingByCycleAndDate(CYCLE_ID, TRADE_DATE)).thenReturn(List.of(LEFTOVER));
-        when(orderStore.findById(ORDER.id())).thenReturn(Optional.of(ORDER));
+        when(orderStore.findByIdOrThrow(ORDER.id())).thenReturn(ORDER);
 
         assertThat(awaiter().awaitOrder(ORDER).status()).isEqualTo(OrderStatus.SUBMITTING);
     }
@@ -120,7 +112,7 @@ class SubmittingOrderAwaiterTest {
     void awaitOrder_staleLeftover_returnsImmediately() {
         SubmittingOrder stale = new SubmittingOrder(ORDER, Instant.now(FIXED).minus(Duration.ofHours(1)));
         when(orderStore.findSubmittingByCycleAndDate(CYCLE_ID, TRADE_DATE)).thenReturn(List.of(stale));
-        when(orderStore.findById(ORDER.id())).thenReturn(Optional.of(ORDER));
+        when(orderStore.findByIdOrThrow(ORDER.id())).thenReturn(ORDER);
         SubmittingOrderAwaiter longWait = new SubmittingOrderAwaiter(orderStore, Duration.ofSeconds(60), Duration.ofMillis(10), FIXED);
 
         long start = System.nanoTime();
