@@ -190,7 +190,7 @@ trading/application/service/
 기본값:
 
 - `OrderPlan`의 nullable 필드가 호출부마다 뜻이 다르면 호출부의 지금 동작을 그대로 두고 타입으로 구분한다. 뜻을 하나로 합치지 않는다.
-- T7에서 `MockBrokerAdapter`가 matching의 `FillSimulator`를 쓰게 했을 때 trading-core `ModulithArchitectureTest`가 실패하면 두 벌을 유지하고 같은 표 기반 테스트를 양쪽에 건다(2-5절의 대체 경로).
+- T7에서 `MockBrokerAdapter`가 matching의 `FillSimulator`를 쓰게 했을 때 trading-core `ModulithArchitectureTest`가 실패하면 두 벌을 유지하고 같은 표 기반 테스트를 양쪽에 건다(2-5절의 대체 경로). (2026-12-29) 공용 표 `FillRuleTable`(test `tradingcore.support`)을 `FillSimulatorFillRuleTableTest`·`MockBrokerAdapterFillRuleTableTest`가 함께 읽고, 기대 체결가 열이 하나라 두 구현이 갈리면 한쪽이 실패한다(LIMIT_VWAP은 그 체결 규칙을 바꾸는 예정 브랜치 cf7906505 뒤에 더한다).
 
 중단 조건(본문에 절이 없어 여기 둔다):
 
