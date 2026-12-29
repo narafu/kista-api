@@ -166,7 +166,7 @@ D1·D3은 실행을 막지 않는다. 결정 전에는 22:00 스냅샷 없이 `o
 |---|---|---|
 | S-25 거래일 경계 04:30 고정(장 마감 이동·DST별 분기 기각) | `scheduler-time-table.md:63-69` | **이미 뒤집혀 있다.** 조기 마감 커밋이 세션 기반 경계를 넣었고 04:30 고정은 개장 쪽에만 남았다. 세션 기반으로 통일한다. 당시 기각 이유("바꿀 곳이 많다")는 2-4의 한 함수로 해소된다 |
 | C-02 세션 계산 복제 유지 | backlog L583-585 | 뒤집는다(05에서 이미 판정). calendar 모듈로 |
-| S-11 "매매 helper 세분화" 유지 | memory `project_2026_07_11_full_review.md` | **유지.** 캡퍼(`BuyOrderPriceCapper`)는 계획기와 실행기가 함께 쓰고, 계획기·실행기·리포터는 `TradingService`만 부른다(2026-12-29 호출처 확인 — 처음 적은 "4갈래가 공유"는 틀렸다). 단 `TradingExecutionFacade`(순수 위임)는 지침서 01 단계 D에서 지운다. 인라인 여부는 `decisions.md` "매매 helper 세분화 유지"를 따른다 |
+| S-11 "매매 helper 세분화" 유지 | memory `project_2026_07_11_full_review.md` | **유지.** 캡퍼(`BuyOrderPriceCapper`)는 계획기와 실행기가 함께 쓰고, 계획기·실행기·리포터는 `TradingService`만 부른다(2026-12-29 호출처 확인 — 처음 적은 "4갈래가 공유"는 틀렸다. decisions.md 같은 항목의 정정은 #24-2·#24-3). 단 `TradingExecutionFacade`(순수 위임)는 지침서 01 단계 D에서 지운다. 인라인 여부는 `decisions.md` "매매 helper 세분화 유지"를 따른다 |
 | C-01·S-26 `TradingService:79,158`의 `LocalDate.now(KST)` 유지(체크포인트 키) | backlog L586-588 | 소멸. 단계가 `tradeDate`를 인자로 받는다 |
 | C-37 재개 알림이 `e.getMessage()` 기반 | backlog L605 | 판정표의 `Missed.alert` 문구로 대체. 문구는 지금 것을 유지 |
 | S-42 재발행 스케줄러 shared 추출 보류 | memory `project_review_refactor_2026_10_31.md` | 지침서 05가 EPR 한 벌로 정리하면서 소멸 |
