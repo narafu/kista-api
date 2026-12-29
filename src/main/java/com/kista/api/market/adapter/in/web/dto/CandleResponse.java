@@ -11,7 +11,9 @@ import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.List;
 
-public record TossCandleResponse(
+// 공급자 무관 캔들 응답 — 스키마 이름은 kista-ui 생성 타입 계약이라 옛 이름(TossCandleResponse)을 유지한다
+@Schema(name = "TossCandleResponse")
+public record CandleResponse(
     @Schema(description = "기준일")
     LocalDate date,    // 기준일
     @Schema(description = "시가")
@@ -37,16 +39,16 @@ public record TossCandleResponse(
 ) {
     // 일봉 목록 → 지표 포함 응답 — SMA·RSI는 DCA 판정이 쓰는 DcaIndicators 그대로 호출
     // ponytail: 캔들마다 부분 리스트로 재계산하는 O(n·창) — 5년 기간이면 약 1,260개, 느려지면 증분 계산으로
-    public static List<TossCandleResponse> fromList(List<BrokerCandle> candles) {
+    public static List<CandleResponse> fromList(List<BrokerCandle> candles) {
         List<BigDecimal> closes = candles.stream().map(BrokerCandle::close).toList();
         List<Integer> periods = DcaIndicator.SMA_PERIODS; // [20, 50, 120, 200] — sma20..sma200 필드 순서와 대응
-        List<TossCandleResponse> result = new ArrayList<>(candles.size());
+        List<CandleResponse> result = new ArrayList<>(candles.size());
         for (int i = 0; i < candles.size(); i++) {
             BrokerCandle c = candles.get(i);
             List<BigDecimal> upTo = closes.subList(0, i + 1);
             // RSI는 시작점에 민감 — DCA 판정과 같은 길이의 최근 창으로 계산
             List<BigDecimal> window = closes.subList(Math.max(0, i + 1 - DcaIndicators.CLOSE_WINDOW), i + 1);
-            result.add(new TossCandleResponse(c.date(), c.open(), c.high(), c.low(), c.close(), c.volume(),
+            result.add(new CandleResponse(c.date(), c.open(), c.high(), c.low(), c.close(), c.volume(),
                     sma(upTo, periods.get(0)), sma(upTo, periods.get(1)), sma(upTo, periods.get(2)), sma(upTo, periods.get(3)),
                     DcaIndicators.rsiWilder(window, DcaIndicators.RSI_PERIOD).orElse(null)));
         }

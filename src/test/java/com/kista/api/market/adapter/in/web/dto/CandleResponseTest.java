@@ -24,7 +24,7 @@ import java.util.Random;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-class TossCandleResponseTest {
+class CandleResponseTest {
 
     // 임의 종가 시계열 → 일봉 (300개: RSI 창 250 초과 구간 포함)
     private static List<BrokerCandle> candles(int n) {
@@ -44,13 +44,13 @@ class TossCandleResponseTest {
         List<BrokerCandle> candles = candles(300);
         List<BigDecimal> closes = candles.stream().map(BrokerCandle::close).toList();
 
-        List<TossCandleResponse> res = TossCandleResponse.fromList(candles);
+        List<CandleResponse> res = CandleResponse.fromList(candles);
 
         assertThat(res).hasSize(300);
         for (int i = 0; i < res.size(); i++) {
             List<BigDecimal> upTo = closes.subList(0, i + 1);
             List<BigDecimal> window = closes.subList(Math.max(0, i + 1 - DcaIndicators.CLOSE_WINDOW), i + 1);
-            TossCandleResponse c = res.get(i);
+            CandleResponse c = res.get(i);
             assertThat(c.sma20()).isEqualTo(DcaIndicators.sma(upTo, 20).orElse(null));
             assertThat(c.sma50()).isEqualTo(DcaIndicators.sma(upTo, 50).orElse(null));
             assertThat(c.sma120()).isEqualTo(DcaIndicators.sma(upTo, 120).orElse(null));
@@ -71,7 +71,7 @@ class TossCandleResponseTest {
         List<BrokerCandle> candles = candles(300);
         List<BigDecimal> all = candles.stream().map(BrokerCandle::close).toList();
         List<BigDecimal> dcaCloses = all.subList(all.size() - DcaIndicators.CLOSE_WINDOW, all.size());
-        TossCandleResponse last = TossCandleResponse.fromList(candles).getLast();
+        CandleResponse last = CandleResponse.fromList(candles).getLast();
 
         // 항상 미충족하는 조건으로 detail에 찍히는 판정용 지표값을 읽는다
         String rsiDetail = detail(new DcaCondition(DcaIndicator.RSI, DcaOperator.LTE, null, BigDecimal.ZERO), dcaCloses);

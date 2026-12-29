@@ -1,7 +1,7 @@
 package com.kista.api.market.adapter.in.web;
 
+import com.kista.api.market.adapter.in.web.dto.CandleResponse;
 import com.kista.api.market.adapter.in.web.dto.MarketSessionResponse;
-import com.kista.api.market.adapter.in.web.dto.TossCandleResponse;
 import com.kista.api.market.application.service.MarketHolidayService;
 import com.kista.shared.platform.page.Items;
 import com.kista.shared.platform.role.EngineEndpoint;
@@ -64,13 +64,13 @@ public class MarketHolidayController {
             description = "[전량형: count ≤ 600 또는 기간 ≤ 5년] from·to를 함께 주면 기간(양끝 포함, 최대 5년) 조회이고 시작일은 최근 5년 이내여야 합니다. 없으면 최신 count개(최대 600). 기간 조회는 원주가, 최신 count개 조회는 주식분할 조정가입니다. 전략 종목과 대시보드 차트 종목만 조회할 수 있고 그 밖의 종목은 400입니다.")
     @ApiResponse(responseCode = "200", description = "조회 성공")
     @GetMapping("/candles")
-    public Items<TossCandleResponse> getCandles(
+    public Items<CandleResponse> getCandles(
             @Parameter(description = "종목코드", example = "QQQ") @RequestParam String ticker,
             @Parameter(description = "캔들 개수 (최대 600, 초과 시 600으로 잘림, from/to 지정 시 무시)", example = "200") @RequestParam(defaultValue = "200") int count,
             @Parameter(description = "시작일 (to와 함께 지정)", example = "2025-01-01") @RequestParam(required = false) LocalDate from,
             @Parameter(description = "종료일 (from과 함께 지정)", example = "2026-10-14") @RequestParam(required = false) LocalDate to) {
         if ((from == null) != (to == null)) throw new IllegalArgumentException("from과 to는 함께 지정해야 합니다.");
-        return Items.of(TossCandleResponse.fromList(from != null
+        return Items.of(CandleResponse.fromList(from != null
                 ? marketHolidayService.getDailyCandles(ticker, from, to)
                 : marketHolidayService.getDailyCandles(ticker, count)));
     }
