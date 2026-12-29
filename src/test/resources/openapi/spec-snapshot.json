@@ -5178,6 +5178,7 @@
             "type" : "number"
           }
         },
+        "required" : [ "allowedValues", "customizable", "defaultValue" ],
         "type" : "object"
       },
       "StrategyFieldSettingsInteger" : {
@@ -5197,6 +5198,7 @@
             "type" : "integer"
           }
         },
+        "required" : [ "allowedValues", "customizable", "defaultValue" ],
         "type" : "object"
       },
       "StrategyFieldSettingsObject" : {
@@ -5210,6 +5212,7 @@
           },
           "defaultValue" : { }
         },
+        "required" : [ "allowedValues", "customizable", "defaultValue" ],
         "type" : "object"
       },
       "StrategyFieldSettingsRecurringMode" : {
@@ -5229,6 +5232,7 @@
             "type" : "string"
           }
         },
+        "required" : [ "allowedValues", "customizable", "defaultValue" ],
         "type" : "object"
       },
       "StrategyFieldSettingsStrategyTicker" : {
@@ -5248,6 +5252,7 @@
             "type" : "string"
           }
         },
+        "required" : [ "allowedValues", "customizable", "defaultValue" ],
         "type" : "object"
       },
       "StrategyFieldsMeta" : {

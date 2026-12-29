@@ -3,8 +3,12 @@ package com.kista.tradingcore.trading.domain.model;
 import java.math.BigDecimal;
 import java.util.List;
 import java.util.Objects;
+import org.jspecify.annotations.NullMarked;
+import org.jspecify.annotations.Nullable;
 
 // 전략 생성 필드 하나의 허용값/기본값 정책 — admin RuntimeSettings + trading StrategyKind.resolveCreation 공용
+// 세 컴포넌트 모두 생성자가 null을 막는다 — @NullMarked로 스펙(FieldResponses·StrategyFieldsMeta 하위 스키마)에 required로 싣는다
+@NullMarked
 public record StrategyFieldSettings<T>(
         boolean customizable, // 사용자 입력 허용 여부
         List<T> allowedValues, // 허용 값 목록
@@ -21,7 +25,7 @@ public record StrategyFieldSettings<T>(
         }
     }
 
-    public T resolve(T requestedValue) {
+    public T resolve(@Nullable T requestedValue) { // null이면 기본값
         if (requestedValue == null) {
             return defaultValue;
         }
