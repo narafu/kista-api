@@ -8,13 +8,13 @@
 
 | 단계(job) | 예약 시각 | 창 | 창 전 | 창 안 | 창 뒤 | 끝나면 |
 |---|---|---|---|---|---|---|
-| `OPEN_PLACE`(OPEN) | `openAt` | `openAt` ~ min(`closeAt`−30분, 거래일 04:30 KST) | Reserve | Run | Missed `[개장 재개 누락]` | DONE |
-| `CLOSE_PLACE`(CLOSE) 자동 | `closeAt`−30분 | `closeAt`−31분 ~ `closeAt`−10분 | Reserve | Run | Missed: 기동 재개는 `[재개 불가]`, 예약 발화·실행 직전 재판정은 `[마감 접수 불가]` | PLACED |
-| `CLOSE_PLACE` 수동 | — | `closeAt`−90분 ~ `closeAt`−10분 | Missed `[마감 접수 불가]` | Run(PLACED면 거절, DONE은 다시 돈다) | 창 전과 같음 | PLACED |
+| `OPEN_PLACE`(OPEN) | `openAt` | `openAt` ~ min(`closeAt`−30분, 거래일 04:30 KST) | Reserve | Run | Missed: 예약 발화·실행 직전 재판정은 `[개장 재개 누락]`, 기동 재개는 알림 없음(`PLACING`이면 `[재개 경고]`) | DONE |
+| `CLOSE_PLACE`(CLOSE) 자동 | `closeAt`−30분 | `closeAt`−31분 ~ `closeAt`−10분 | Reserve | Run | Missed: 기동 재개는 `[재개 불가]`, 예약 발화·실행 직전 재판정은 `[마감 접수 불가]` | PLACED(리포트할 전략이 없으면 DONE) |
+| `CLOSE_PLACE` 수동 | — | `closeAt`−90분 ~ `closeAt`−10분 | Missed `[마감 접수 불가]` | Run(PLACED면 거절, DONE은 다시 돈다) | 창 전과 같음 | PLACED(리포트할 전략이 없으면 DONE) |
 | `CLOSE_REPORT`(CLOSE) | `closeAt`+20분 | `closeAt`+20분 ~ 거래일 KST 자정 | Reserve | Run(PLACED가 아니면 `[마감 접수 미완료]` 알림과 함께) | Missed `[마감 리포트 누락]` | DONE(대상 전원 리포트 마커가 있을 때) |
 
 - 개장 수동 실행은 자동과 같은 창이고 phase를 보지 않는다(DONE 뒤에도 다시 돈다, 슬롯이 중복을 막는다).
-- 체크포인트 값: 마감 `STARTED → PLACING → PLACED → DONE`, 개장 `STARTED → PLACING → DONE`. 판정 상수(30·31·10·90·20분, 04:30)는 `TradingBatchStep`에 둔다. 단 마감 10분 전 접수 중단은 `TradingOrderExecutor.placeOrders`에도 따로 있어, 바꿀 때 함께 고친다.
+- 체크포인트 값: 마감 `STARTED → PLACING → PLACED → DONE`, 개장 `STARTED → PLACING → DONE`. 판정 상수(30·31·10·90·20분, 04:30)는 `TradingBatchStep`에 둔다. 단 마감 10분 전은 `TradingOrderExecutor.placeOrders`에, 마감 30분 전은 거래일 경계인 `MarketSessionTimes`에도 따로 있어, 바꿀 때 함께 고친다.
 
 ## 스케쥴러 실행 흐름
 - 매매 스케쥴러(`TradingBatchScheduler` — 개장·마감 접수와 리포트의 예약·재개·수동 실행을 한 클래스가 맡고, 무엇을 할지는 판정표 `TradingBatchStep`이 정한다)는 `kista-worker`에서 실행된다(시간표 → `scheduler-time-table.md`)
