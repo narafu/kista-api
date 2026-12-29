@@ -68,7 +68,7 @@ class CyclePositionPersistor {
             if (!splitGuard.convertedAfter(List.of(strategy.id()), today).isEmpty()) {
                 throw new LedgerClosedException("분할 전 거래일인데 원장이 이미 분할 뒤 기준이라 쓰지 않았습니다.");
             }
-            // 잔고를 읽은 뒤 새 행이 생겼거나 같은 행이 바뀌었으면 그 변경을 덮는다 — 던지면 매시 재시도가 새 원장으로 다시 계산한다
+            // 잔고를 읽은 뒤 새 행이 생겼거나 같은 행이 바뀌었으면 그 변경을 덮는다 — 던지면 10분 뒤 재시도(그 뒤 매시 보정)가 새 원장으로 다시 계산한다
             if (!Objects.equals(readPosition, cyclePositionStore.findLatestOne(currentCycle.id()).orElse(null))) {
                 throw new IllegalStateException("리포트하는 사이 원장이 바뀌어 쓰지 않았습니다. 다시 리포트해야 합니다.");
             }

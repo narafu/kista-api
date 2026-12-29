@@ -16,7 +16,7 @@
 - 주식 추가 매수단가: `StrategyCapability.requiresCapitalSharePrice`(INFINITE·DCA 필수, VR·PRIVACY 선택 — 비우면 계좌 증권사 현재가). UI는 메타 `strategyTypes[]`로 받는다
 - 주식 인출은 평단 원가로 원금을 줄인다(실현손익 없음). 인출 가능 수량 = 보유 − 체결 전 SELL − 리포트 전 취소 SELL 기록 체결분. INFINITE는 보유를 모두 빼면 그 트랜잭션에서 사이클을 끝내고(종료 원장 = 남은 예수금) 커밋 뒤 재시작 정책대로 연다(`FullWithdrawalCycleRestarter`, → decisions.md). PRIVACY·DCA는 0주도 유지, VR은 0주 거절
 - INFINITE는 추가 뒤 소진이 아니면 리버스 해제
-- 오늘 postClose 이후 리포트 마커 전이고 진행 중 사이클에 리포트 대상 주문이 있거나 VR·INFINITE의 마감 배치가 PLACED거나 지난 거래일 미리포트가 있으면 400(`CloseReportScope`). 수동 체결 보정도 같은 창을 거절한다. 배치 저장·인출은 계좌 락 → 사이클 행 순
+- 오늘 마감 10분 뒤(리포트 10분 전)부터 마커 전이고 진행 중 사이클에 리포트 대상 주문이 있거나 VR·INFINITE의 마감 배치가 PLACED거나 지난 거래일 미리포트가 있으면 400(`CloseReportScope`). 수동 체결 보정도 같다. 배치 저장·인출은 계좌 락 → 사이클 행 순
 - 인출 가능액 = 장부 예수금 − 체결 전 BUY 약정 − 리포트 전 취소 BUY의 기록 체결분(`StrategyLedgerBudget`). 다음 주문 계산부터 반영한다. 인출 후 `startAmount ≤ 0`이 되면 INFINITE만 400이고 VR·DCA·PRIVACY는 허용하되 `startAmount`를 0에서 멈춘다(이력 원금은 실제 인출액 그대로). 시작 금액 0인 사이클의 다음 시드는 원장 전액(`CycleRestartPolicy.nextSeed`). 거기에 추가하면 남은 장부가 + 추가 원금으로 다시 잡는다(`principalBase`). INFINITE는 인출 후 장부가 기준 다음 시드(`nextSeed`)가 최소 시드(`InfiniteMinSeedGuard`) 미만이어도 400(→ decisions.md)
 - 시드 수정은 비-VR 진행 중 사이클의 최신 포지션 `holdings=0`일 때만 허용, 종료 사이클이면 400(재개 후 수정). 체결 전 BUY 약정 미만 감액은 400
 - 응답 `ledgerDeposit`이 UI 최대 인출 기준이다(DB·도메인 이름은 `deposit`). 통화 자릿수로 절사(`Currency.truncate`)해 표시액 그대로 요청해도 통과하고, `NO_WITHDRAWABLE_BALANCE`도 이 값으로 판정한다

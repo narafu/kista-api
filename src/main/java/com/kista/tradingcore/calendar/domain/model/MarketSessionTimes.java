@@ -11,7 +11,9 @@ import java.util.Optional;
 
 public record MarketSessionTimes(Instant openAt, Instant closeAt) {
 
-    private static final Duration TRADE_DATE_SWITCH_MARGIN = Duration.ofMinutes(30); // 마감 배치가 그날 주문을 넘겨받는 여유
+    // 마감 배치가 그날 주문을 넘겨받는 여유 — 마감 접수 시작 TradingBatchStep.ORDER_MARGIN(trading)과 같아야 한다.
+    // calendar는 trading을 참조할 수 없어 값을 따로 두고 trading 쪽 CloseBatchTradeDateSwitchTest가 둘을 묶는다
+    private static final Duration TRADE_DATE_SWITCH_MARGIN = Duration.ofMinutes(30);
 
     private static final LocalTime HOLIDAY_SWITCH_TIME = LocalTime.of(4, 30); // 세션이 없는 휴장일의 전환 시각(KST)
 

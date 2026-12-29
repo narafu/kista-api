@@ -142,8 +142,8 @@ public class ManualTradeCorrectionService {
         }
     }
 
-    // 마감 리포트 창(오늘 postClose 이후 ~ 리포트 마커 전) 거절 — 리포트는 postClose 이후 읽은 최신 포지션 잔고에 브로커 호출(수 초) 뒤 체결을 반영해 새 행을 append하므로,
-    // 그 사이 append한 보정 스냅샷은 무시된다. 같은 기준: CapitalLedgerService#requireOutsideReportWindow
+    // 마감 리포트 창(오늘 마감 10분 뒤 = 리포트 10분 전 ~ 리포트 마커 전) 거절 — 리포트(마감 20분 뒤)가 잔고를 읽은 뒤 보정 스냅샷이 끼어들면
+    // 리포트가 저장을 거절하고 10분 뒤 재시도(그 뒤 매시 보정)까지 결산이 늦어진다(CyclePositionPersistor). 같은 기준: CapitalLedgerService#requireOutsideReportWindow
     private void rejectDuringReportWindow(Account account, Strategy strategy) {
         // 창 판정과 리포트 대상 판정은 마감 배치와 같은 기준(CloseReportScope)
         if (CloseReportScope.inReportWindow(strategy, clock, batchRunStore, orderStore, marketCalendarPort)) {

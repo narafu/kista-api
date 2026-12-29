@@ -323,8 +323,9 @@ public class CapitalLedgerService {
     }
 
     // 같은 기준: ManualTradeCorrectionService#rejectDuringReportWindow
-    // 마감 리포트 창(오늘 postClose 이후 ~ 리포트 마커 전) 거절 — 리포트는 postClose 이후 읽은 최신 포지션 잔고에 브로커 호출(수 초) 뒤 체결을 반영해 새 행을 append하므로,
-    // 그 사이 커밋된 in-place 변경(예수금)은 덮어써지고 startAmount 변경만 남는다. postClose 이전 변경은 리포트가 재조회하므로 안전하다.
+    // 마감 리포트 창(오늘 마감 10분 뒤 = 리포트 10분 전 ~ 리포트 마커 전) 거절 — 리포트(마감 20분 뒤)는 최신 포지션 잔고를 읽고 브로커 호출(수 초) 뒤
+    // 사이클 행을 잠가 읽은 행이 그대로일 때만 새 행을 append한다(CyclePositionPersistor). 그 사이 커밋된 변경은 덮어쓰지 않지만 그 전략 리포트가 실패해
+    // 10분 뒤 재시도(그 뒤 매시 보정)까지 결산이 늦어진다. 창 시작 전 변경은 리포트가 다시 읽으므로 안전하다.
     // 리포트가 실패해 마커가 안 찍히면 재리포트가 끝날 때까지 계속 거절된다(지난 거래일 포함). 리포트 대상이 아닌 전략(주문 없는 PRIVACY·DCA, 정지 전략의 미접수 주문)은 제외(CloseReportScope)
     private void requireOutsideReportWindow(Strategy strategy, String message) {
         if (CloseReportScope.inReportWindow(strategy, clock, batchRunStore, orderStore, marketCalendarPort)) {

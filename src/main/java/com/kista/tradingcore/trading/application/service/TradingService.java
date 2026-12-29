@@ -418,8 +418,8 @@ public class TradingService {
                         ps.state().ctx().account().id(),
                         () -> batchGuard.runSafely("체결 리포트", ps.state().ctx(), notifyUser, () -> reportFailureMessage(today, ps.state().ctx()), () -> {
                             // 계획 시점 잔고는 메모리에 오래 남아 그 사이 append된 스냅샷(투자금 추가·수동 보정)을 덮어쓰므로 최신 행으로 재조회
-                            // ponytail: 재조회~스냅샷 저장 사이에 브로커 호출(미체결 취소·체결 조회)로 수 초 창이 있다. 투자금 추가·인출(CapitalLedgerService)과 수동 체결 보정(ManualTradeCorrectionService)도 같은 창(postClose~리포트 마커)에 거절한다.
-                            // 그 창에 원장이 바뀌면(주식분할 반영, 창 검사를 지난 투자금 조정) 저장을 거절하도록 읽은 행을 함께 넘긴다 — 다음 매시 재시도가 다시 계산한다
+                            // ponytail: 재조회~스냅샷 저장 사이에 브로커 호출(미체결 취소·체결 조회)로 수 초 창이 있다. 투자금 추가·인출(CapitalLedgerService)·수동 체결 보정(ManualTradeCorrectionService)·시드 수정은 이 구간을 덮는 창(마감 10분 뒤 = 리포트 10분 전 ~ 리포트 마커)에 거절한다.
+                            // 그 창에 원장이 바뀌면(주식분할 반영, 창 검사를 지난 투자금 조정) 저장을 거절하도록 읽은 행을 함께 넘긴다 — 10분 뒤 재시도(그 뒤 매시 보정)가 다시 계산한다
                             CyclePosition readPosition = cyclePositionStore.findLatestOne(ps.state().ctx().currentCycle().id()).orElse(null);
                             AccountBalance reportBalance = readPosition == null ? ps.state().balance() : readPosition.toBalance();
                             reporter.recordAndNotify(today, ps.state().ctx(), reportBalance,

@@ -13,11 +13,12 @@ import java.util.Optional;
 // TradingBatchScheduler의 예약·발화·매시 보정·기동 재개·수동 실행이 모두 이 표로 판정한다. 같은 판정이라도 부르는 쪽마다 하는 일은 다르다
 public record TradingBatchStep(Kind kind, LocalDate tradeDate) {
 
-    public static final Duration ORDER_MARGIN = Duration.ofMinutes(30);        // 마감 30분 전 접수 시작(개장 접수 창의 끝이기도 하다)
-    static final Duration PLACEMENT_MARGIN = Duration.ofMinutes(10);    // 마감 10분 전까지만 접수
+    // 마감 30분 전 접수 시작(개장 접수 창의 끝이기도 하다). 거래일 경계 MarketSessionTimes.TRADE_DATE_SWITCH_MARGIN과 같아야 한다 — CloseBatchTradeDateSwitchTest가 묶는다
+    public static final Duration ORDER_MARGIN = Duration.ofMinutes(30);
+    public static final Duration PLACEMENT_MARGIN = Duration.ofMinutes(10); // 마감 10분 전까지만 접수(TradingOrderExecutor.placeOrders도 이 값으로 끊는다)
     static final Duration EARLY_FIRE_TOLERANCE = Duration.ofMinutes(1); // 예약이 벽시계보다 조금 일찍 발화해도 실행
     static final Duration MANUAL_WINDOW = Duration.ofMinutes(90);       // 수동 마감 접수 허용 시작
-    static final Duration REPORT_DELAY = Duration.ofMinutes(20);        // 마감 20분 뒤 체결 리포트(공용 시세 SIP 일봉 정산 대기)
+    public static final Duration REPORT_DELAY = Duration.ofMinutes(20); // 마감 20분 뒤 체결 리포트(공용 시세 SIP 일봉 정산 대기)
     static final LocalTime OPEN_TRADE_DATE_CUTOFF = LocalTime.of(4, 30); // 개장 배치의 거래일 경계(KST) — 비DST 마감 30분 전(05:30)보다 앞서 창을 닫는다
 
     public enum Kind {

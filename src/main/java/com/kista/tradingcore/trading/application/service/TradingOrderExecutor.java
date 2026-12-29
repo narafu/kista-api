@@ -6,6 +6,7 @@ import com.kista.tradingcore.trading.application.event.TradingErrorEvent;
 import com.kista.tradingcore.trading.application.event.TradingProblemEvent;
 import com.kista.tradingcore.trading.application.event.InsufficientBalanceEvent;
 import com.kista.tradingcore.trading.domain.model.TradingAccount;
+import com.kista.tradingcore.trading.domain.model.TradingBatchStep;
 import com.kista.tradingcore.trading.domain.model.Order;
 import com.kista.tradingcore.trading.domain.model.OrderStateConflictException;
 import com.kista.tradingcore.matching.domain.model.DcaRule;
@@ -25,7 +26,6 @@ import org.springframework.stereotype.Component;
 
 import java.math.BigDecimal;
 import java.time.Clock;
-import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.util.ArrayList;
@@ -78,7 +78,7 @@ class TradingOrderExecutor {
         // 조회 실패나 휴장 시 마감 시각을 추정하지 않고 신규 접수를 중단한다
         Instant cutoff = marketCalendarPort.findSession(today)
                 .orElseThrow(() -> new IllegalStateException("휴장일에는 마감 주문을 접수할 수 없습니다."))
-                .closeAt().minus(Duration.ofMinutes(10));
+                .closeAt().minus(TradingBatchStep.PLACEMENT_MARGIN);
         if (!clock.instant().isBefore(cutoff)) {
             String message = "[마감 접수 중단] 접수 마감 경과 — 계좌 " + account.nickname();
             log.warn("[accountId={}] {}", account.id(), message);

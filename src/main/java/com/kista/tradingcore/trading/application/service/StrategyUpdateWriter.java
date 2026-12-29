@@ -160,7 +160,7 @@ class StrategyUpdateWriter {
 
     // 사이클 확정 뒤 시드 수정 검사 — 마감 리포트 창, 보유 수량, INFINITE 최소 시드, 체결 전 매수 약정 순. 최신 포지션을 돌려준다
     private CyclePosition requireSeedEditable(OwnedStrategy owned, StrategyCycle cycle, BigDecimal newSeed, BigDecimal minSeed) {
-        // 마감 리포트 창에는 in-place 예수금 변경이 리포트 append에 덮어써진다
+        // 마감 리포트 창(마감 10분 뒤 = 리포트 10분 전 ~ 마커)의 in-place 예수금 변경은 리포트 저장을 실패시킨다(CyclePositionPersistor)
         if (CloseReportScope.inReportWindow(owned.strategy(), clock, batchRunStore, orderStore, marketCalendarPort)) {
             throw new IllegalStateException("마감 리포트가 끝나기 전에는 예수금을 수정할 수 없습니다.");
         }

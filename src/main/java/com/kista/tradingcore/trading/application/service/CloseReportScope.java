@@ -8,6 +8,7 @@ import com.kista.tradingcore.trading.domain.model.Order;
 import com.kista.tradingcore.trading.domain.model.Strategy;
 import com.kista.tradingcore.trading.domain.model.TradingBatchJob;
 import com.kista.tradingcore.trading.domain.model.TradingBatchPhase;
+import com.kista.tradingcore.trading.domain.model.TradingBatchStep;
 
 import java.time.Clock;
 import java.time.Duration;
@@ -19,9 +20,14 @@ import java.util.List;
 // 마감 배치 리포트 대상 판정 SSOT — 정지 전략은 증권사 접수 주문이 있을 때만 리포트(CQ-25), 활성은 전략 주문이 있거나 리포트가 상태를 넘기는 전략이면
 final class CloseReportScope {
 
+    // 변경 거절은 마감 리포트(TradingBatchStep.REPORT_DELAY, 마감 20분 뒤)보다 이만큼 앞서 시작한다 — 먼저 시작한 변경이 리포트 전에 커밋될 여유(decisions.md 3절).
+    // 마감 전 접수 마감(PLACEMENT_MARGIN)과는 뜻이 달라 따로 둔다
+    static final Duration REJECT_LEAD_BEFORE_REPORT = Duration.ofMinutes(10);
+
     private CloseReportScope() {}
 
-    // 창 거절 로직(CapitalLedgerService·ManualTradeCorrectionService·StrategyUpdateWriter)의 공통 판정 — 실제 postClose 이전에는 리포트가 최신 상태를 재조회한다. 휴장은 보수적으로 종일 보호하고 미적재 예외는 전파한다
+    // 창 거절 로직(CapitalLedgerService·ManualTradeCorrectionService·StrategyUpdateWriter)의 공통 판정 — 마감 10분 뒤(리포트 10분 전)부터 리포트 마커 전까지 거절한다.
+    // 그보다 앞선 변경은 리포트(마감 20분 뒤)가 최신 포지션을 다시 읽어 반영한다. 휴장은 보수적으로 종일 보호하고 미적재 예외는 전파한다
     static boolean inReportWindow(Strategy strategy, Clock clock, TradingBatchRunStore batchRunStore, OrderStore orderStore,
                                   MarketCalendarPort calendar) {
         ZonedDateTime now = ZonedDateTime.now(clock).withZoneSameInstant(TimeZones.KST);
@@ -30,10 +36,15 @@ final class CloseReportScope {
             return true;
         }
         var session = calendar.findSession(now.toLocalDate());
-        if (session.isPresent() && now.toInstant().isBefore(session.get().closeAt().plus(Duration.ofMinutes(10)))) {
+        if (session.isPresent() && now.toInstant().isBefore(rejectFrom(session.get().closeAt()))) {
             return false;
         }
         return awaitsReportToday(strategy, clock, batchRunStore, orderStore);
+    }
+
+    // 변경 거절 시작 = 리포트 시각 − 여유 = 마감 10분 뒤
+    private static Instant rejectFrom(Instant closeAt) {
+        return closeAt.plus(TradingBatchStep.REPORT_DELAY).minus(REJECT_LEAD_BEFORE_REPORT);
     }
 
     // 오늘(KST) 리포트가 아직 원장을 쓸 전략인지
