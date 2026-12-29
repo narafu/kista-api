@@ -263,17 +263,30 @@ class TradingCycleControllerTest {
     @Test
     void previewBatch_returns200_withMapKeyedByStrategyId() throws Exception {
         UUID strategyId = UUID.fromString("00000000-0000-0000-0000-000000000030");
+        var ledgerCheck = new com.kista.tradingcore.trading.domain.model.LedgerCheckPreview(
+                new BigDecimal("177.61"), new BigDecimal("304.32"), false, true, 8, 2);
+        var planned = com.kista.tradingcore.matching.domain.model.PlannedOrder.of(
+                java.time.LocalDate.of(2026, 1, 5), StrategyTicker.SOXL, OrderType.LIMIT,
+                OrderDirection.SELL, 3, new BigDecimal("10"), com.kista.shared.kernel.OrderTiming.AT_OPEN);
         var preview = new com.kista.tradingcore.trading.domain.model.NextOrdersPreview(
-                java.time.LocalDate.of(2026, 1, 5), null, List.of(),
-                null, List.of(), BigDecimal.ZERO, null, 0, null, null, false);
+                java.time.LocalDate.of(2026, 1, 5), null, List.of(planned),
+                null, List.of(), BigDecimal.ZERO, ledgerCheck, 0, null, null, false);
         when(tradingPreview.previewBatch(eq(ACCOUNT_ID), any()))
                 .thenReturn(java.util.Map.of(strategyId, preview));
 
+        String root = "$['" + strategyId + "']";
         mockMvc.perform(get("/api/accounts/{accountId}/trading-cycles/previews", ACCOUNT_ID)
                         .with(authentication(userToken(USER_ID))))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$['" + strategyId + "'].tradeDate").value("2026-01-05"))
-                .andExpect(jsonPath("$['" + strategyId + "'].skipReason").doesNotExist());
+                .andExpect(jsonPath(root + ".tradeDate").value("2026-01-05"))
+                .andExpect(jsonPath(root + ".skipReason").doesNotExist())
+                .andExpect(jsonPath(root + ".orders[0].timing").value("AT_OPEN"))
+                .andExpect(jsonPath(root + ".ledgerCheck.remainingLedger").value(177.61))
+                .andExpect(jsonPath(root + ".ledgerCheck.requiredBuyUsd").value(304.32))
+                .andExpect(jsonPath(root + ".ledgerCheck.sufficient").value(false))
+                .andExpect(jsonPath(root + ".ledgerCheck.trimmed").value(true))
+                .andExpect(jsonPath(root + ".ledgerCheck.requiredBuyQuantity").value(8))
+                .andExpect(jsonPath(root + ".ledgerCheck.fittedBuyQuantity").value(2));
     }
 
     @Test
@@ -499,7 +512,22 @@ class TradingCycleControllerTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.id").value(CYCLE_ID.toString()))
                 .andExpect(jsonPath("$.type").value("DCA"))
+                .andExpect(jsonPath("$.startDate").value("2026-10-20"))
+                .andExpect(jsonPath("$.currentHoldings").value(0))
+                .andExpect(jsonPath("$.cycleInProgress").value(true))
                 .andExpect(jsonPath("$.todayOpenBatchMissed").doesNotExist());
+    }
+
+    @Test
+    void get_endedCycle_returnsCycleInProgressFalse() throws Exception {
+        // 최신 사이클이 끝난 전략 — 투자금 추가 버튼 판정에 쓰인다
+        StrategyDetail d = dcaDetail();
+        when(tradingCycle.getById(CYCLE_ID, USER_ID)).thenReturn(new StrategyDetail(d.strategy(), d.initialDeposit(),
+                d.startDate(), d.currentHoldings(), d.kind(), false, d.ledgerDeposit(), d.avgPrice(), d.todayOpenBatchMissed()));
+
+        mockMvc.perform(get("/api/trading-cycles/{id}", CYCLE_ID).with(authentication(userToken(USER_ID))))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.cycleInProgress").value(false));
     }
 
     @Test

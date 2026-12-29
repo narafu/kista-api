@@ -125,7 +125,7 @@
 | T3 | 보안 정책 테스트 보강 → 슬라이스의 401/403 삭제 → 400·404 축약, `MAPPINGS` 표 기반 테스트 | 지침서 05 P1(예외 처리기 통합). 05 전에 하면 root·trading 두 벌을 고친다 | Opus(정책 테스트), Sonnet(삭제) |
 | T4 | Finance 소유권 표 기반화, 통계·벤치마크 값 단언 중복 정리 | 지침서 01 단계 B(해당 모듈) | Sonnet |
 | T5 | 저장 테스트 정리(2-5). 메서드 단위 판정표를 먼저 만든다 | 지침서 02의 해당 모듈 Store 전환 | Opus(판정), Sonnet(적용) |
-| T6 | 배선 테스트 삭제(2-6) | 지침서 01 단계 D | Sonnet |
+| T6 | 배선 테스트 삭제(2-6). DTO 복사 테스트 2개(`NextOrdersResponseTest`, `TradingCycleResponseTest`)는 2026-12-29 `duet/test/07-t6-dto-copy-tests`에서 지우고 같은 필드를 `TradingCycleControllerTest`의 `jsonPath`로 옮겼다(배포 전) | 지침서 01 단계 D | Sonnet |
 | T7 | `TradingServiceTest`·`TradingOrderExecutorTest`·`ManualTradingServiceTest` 시나리오 헬퍼화. `verify`·단언 수가 전후 같음을 `grep -c`로 확인 | 지침서 06 T4 | Opus |
 | T8 ✅ 2026-12-24 `docs/07-t8-testing-rules` | `testing.md` 개정: 2-1의 표, 2-3·2-4의 규칙, 소멸한 주의사항 삭제. 지침서 09의 문서 예산 안에서 | T1~T7 중 적용된 것 | Sonnet |
 
