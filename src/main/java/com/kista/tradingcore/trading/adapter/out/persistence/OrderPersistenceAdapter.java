@@ -225,7 +225,7 @@ class OrderPersistenceAdapter implements OrderPort {
 
     @Override
     public List<Order> findPlannedOrPlacedByCycleAndDate(UUID strategyCycleId, LocalDate tradeDate) {
-        // 스케쥴러 재계산 skip 판정 — 열린 주문(PLANNED·SUBMITTING·PLACED)이 하나라도 있으면 skip
+        // 열린 주문(PLANNED·SUBMITTING·PLACED) — 재실행이 이미 있는 슬롯을 다시 만들지 않게 판정한다
         return toDomainList(repository.findByStrategyCycleIdAndTradeDateAndStatusIn(
                 strategyCycleId, tradeDate,
                 OPEN_STATUSES));

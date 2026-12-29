@@ -51,38 +51,59 @@ public class SchedulerLockService {
     private final String ownerId = buildOwnerId();
 
     public boolean tryRun(String lockName, Duration lockAtMostFor, LockedTask task) throws InterruptedException {
+        return tryRunJob(lockName, lockAtMostFor, asJob(task));
+    }
+
+    // 예외를 삼키고 성공 여부를 돌려주는 작업(SchedulerJobRunner.run(name, Runnable))용 — false면 실패로 보고 락을 즉시 푼다.
+    // tryRun에 그대로 넘기면 예외가 없어 성공으로 보고 TTL 동안 락을 쥐어, 실패 직후 수동 재실행이 막혔다.
+    // 반환: 락을 얻어 실행했으면 true(작업 성패와 무관), 락을 못 얻었으면 false — 수동 실행은 false일 때 건너뜀을 알린다
+    public boolean tryRunJob(String lockName, Duration lockAtMostFor, LockedJob job) throws InterruptedException {
         if (!tryAcquire(lockName, lockAtMostFor)) {
             log.info("[{}] 스케쥴러 락 획득 실패 — 다른 인스턴스가 실행 중", lockName);
             return false;
         }
-        return runAcquired(lockName, task);
+        runAcquired(lockName, job);
+        return true;
     }
 
     // 재기동 재개 전용 — 죽은 이전 프로세스가 남긴 미만료 락을 인수해 실행한다.
     // 단일 인스턴스·비겹침 배포 전제에서만 안전. 자기 프로세스가 쥔 락(기동 직후 cron 선발화)은 인수하지 않는다
     public boolean takeOver(String lockName, Duration lockAtMostFor, LockedTask task) throws InterruptedException {
+        return takeOverJob(lockName, lockAtMostFor, asJob(task));
+    }
+
+    // takeOver와 같되 작업이 false를 돌려주면 실패로 보고 락을 즉시 푼다 — 반환은 tryRunJob과 같다(인수했으면 true)
+    public boolean takeOverJob(String lockName, Duration lockAtMostFor, LockedJob job) throws InterruptedException {
         if (!forceAcquire(lockName, lockAtMostFor)) {
             log.info("[{}] 락 인수 생략 — 이 프로세스가 이미 실행 중", lockName);
             return false;
         }
         log.warn("[{}] 이전 프로세스 락 인수 — 재개 실행", lockName);
-        return runAcquired(lockName, task);
+        runAcquired(lockName, job);
+        return true;
     }
 
     // 작업 성공 시 락을 lockAtMostFor 동안 유지 — 즉시 해제하면 스케쥴링 지터로 다른 인스턴스가 순차 획득 가능
-    // 작업 실패(예외) 시에만 즉시 해제해 다른 인스턴스가 재시도할 수 있도록 허용
-    private boolean runAcquired(String lockName, LockedTask task) throws InterruptedException {
+    // 작업 실패(예외 또는 false 반환) 시에만 즉시 해제해 재시도할 수 있도록 허용
+    private void runAcquired(String lockName, LockedJob job) throws InterruptedException {
         boolean completed = false;
         try {
-            task.run();
-            completed = true;
-            markFinished(lockName);
-            return true;
+            completed = job.run();
+            if (completed) {
+                markFinished(lockName);
+            }
         } finally {
             if (!completed) {
                 release(lockName);
             }
         }
+    }
+
+    private static LockedJob asJob(LockedTask task) {
+        return () -> {
+            task.run();
+            return true;
+        };
     }
 
     // 획득 시 finished_at을 비워 "실행 중"으로 표시(운영 진단용 — 이를 읽던 배포 가드는 폐지됐다)
@@ -131,5 +152,11 @@ public class SchedulerLockService {
     @FunctionalInterface
     public interface LockedTask {
         void run() throws InterruptedException;
+    }
+
+    // 성공 여부를 돌려주는 작업 — false면 실패로 보고 락을 푼다
+    @FunctionalInterface
+    public interface LockedJob {
+        boolean run() throws InterruptedException;
     }
 }

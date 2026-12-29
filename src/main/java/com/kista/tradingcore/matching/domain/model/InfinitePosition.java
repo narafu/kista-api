@@ -173,10 +173,10 @@ public record InfinitePosition(
     }
 
     // 최종회차(리버스 플래그가 아직 꺼진 채 isFinalRound) MOC 매도 수량 — 리버스 첫날 규칙과 같은 보유 ÷ (분할수/2)
-    // 보유가 분할수/2 미만이어도 최소 1주 — 주문이 0건이면 후보가 빠져 마감 리포트가 돌지 않고 리버스 플래그가 영영 켜지지 않는다
+    // 보유가 분할수/2 미만이어도 최소 1주 — 소진 구간 진입일에 매도를 시작한다(리포트는 주문 0건이어도 돌므로 상태 전이에는 필요하지 않다)
     public int calcMocSellQuantity() {
         if (holdings() == 0) return 0;
-        return Math.max(1, ReverseModePosition.of(balance, ticker, divisionCount, null, true).calcMocSellQuantity());
+        return Math.max(1, ReverseModePosition.sellQuantity(holdings(), divisionCount));
     }
 
     private int sellQuantityQuarter() {

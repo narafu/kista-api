@@ -12,28 +12,25 @@ import com.kista.shared.kernel.StrategyTicker;
 public record ReverseModePosition(
         int holdings,                   // 현재 보유 수량
         BigDecimal avgPrice,            // 평단가
-        BigDecimal deposit,          // 가용 잔금
+        BigDecimal deposit,             // 가용 잔금
         StrategyTicker ticker,         // 거래 종목
         int divisionCount,              // 분할 수 (20/30/40)
-        BigDecimal starPointPrice,      // 별지점 = 직전 5거래일 종가 평균 (null이면 계산 불가)
-        boolean isFirstDay              // 소진 직후 첫날 여부
+        BigDecimal starPointPrice       // 별지점 = 직전 5거래일 종가 평균 (null이면 계산 불가)
 ) {
-    // 잔고 스냅샷 기반 생성 — 리버스모드 전용 필드(별지점·첫날 여부)만 별도 전달
+    // 잔고 스냅샷 기반 생성 — 리버스모드 전용 필드(별지점)만 별도 전달
     public static ReverseModePosition of(AccountBalance balance, StrategyTicker ticker, int divisionCount,
-                                         BigDecimal starPointPrice, boolean isFirstDay) {
+                                         BigDecimal starPointPrice) {
         return new ReverseModePosition(balance.wholeShares(), balance.avgPrice(), balance.deposit(),
-                ticker, divisionCount, starPointPrice, isFirstDay);
+                ticker, divisionCount, starPointPrice);
     }
 
-    // 첫날 MOC 매도 수량 — holdings / (divisionCount/2)
-    // 20분할이면 holdings/10, 40분할이면 holdings/20
-    public int calcMocSellQuantity() {
-        int divisor = divisionCount / 2;
-        return divisor > 0 ? holdings / divisor : 0;
+    // 매도 수량(첫날·예산 소진 MOC, 이후 LOC 공통) — 보유 ÷ (분할수/2) 내림. 20분할이면 보유/10, 40분할이면 보유/20
+    public int calcSellQuantity() {
+        return sellQuantity(holdings, divisionCount);
     }
 
-    // 이후 LOC 매도 수량 — 직전보유 / (divisionCount/2)
-    public int calcLocSellQuantity() {
+    // static 헬퍼: 일반모드 최종회차 MOC(InfinitePosition.calcMocSellQuantity)와 공용
+    static int sellQuantity(int holdings, int divisionCount) {
         int divisor = divisionCount / 2;
         return divisor > 0 ? holdings / divisor : 0;
     }

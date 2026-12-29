@@ -32,6 +32,11 @@ public final class PriceCapPolicy {
         return price.compareTo(cap) > 0 ? cap : price;
     }
 
+    // 가격만 캡으로 치환 — 개수·순서·leg·수량 불변
+    public static List<PlannedOrder> capPrices(List<PlannedOrder> orders, BigDecimal cap) {
+        return orders.stream().map(o -> o.price().compareTo(cap) > 0 ? o.withPrice(cap) : o).toList();
+    }
+
     // 재산정 BUY는 원래 BUY 슬롯을 채우고, 추가 correction BUY는 기존 상대 순서 뒤에 붙인다 — SELL 등 비-BUY는 원 순서 그대로 유지
     // 캡 초과로 BUY 사다리를 재산정(buildCappedBuyOrders)한 뒤 원본 주문 목록에 순서를 보존하며 병합하는 공통 로직 —
     // 라이브 실행(BuyOrderPriceCapper)·백테스트(BacktestEngine) 양쪽이 동일 구현을 공유

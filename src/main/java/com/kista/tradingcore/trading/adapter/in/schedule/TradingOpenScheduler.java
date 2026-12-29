@@ -117,9 +117,9 @@ public class TradingOpenScheduler {
                 TradingBatchStep.Decision decision = openStepOrReport(tradeDate);
                 if (decision == null) return;
                 switch (decision) {
-                    // 락을 못 잡았는데 아직 DONE이 아니면 알린다 — 다른 실행이 남긴 락 때문에 자동 개장이 조용히 빠지지 않게
+                    // 락을 못 잡았는데 아직 DONE이 아니면 알린다 — 다른 실행이 락을 쥔 채 끝내지 못하면 자동 개장이 조용히 빠진다(실패한 실행의 락은 바로 풀린다)
                     case TradingBatchStep.Decision.Run _ -> {
-                        if (!schedulerLockService.tryRun(TradingBatchJob.OPEN.lockName(), LOCK_TTL, () -> runLocked(tradeDate))
+                        if (!schedulerLockService.tryRunJob(TradingBatchJob.OPEN.lockName(), LOCK_TTL, () -> runLocked(tradeDate))
                                 && batchRunPort.findPhase(TradingBatchJob.OPEN, tradeDate).orElse(null) != TradingBatchPhase.DONE) {
                             alert("[개장 예약 누락] 락 획득 실패 — 거래일 " + tradeDate);
                         }
@@ -148,7 +148,7 @@ public class TradingOpenScheduler {
         serialExecutor.run(() -> {
             Optional<LocalDate> tradeDate = manualTradeDate();
             if (tradeDate.isEmpty()) return;
-            schedulerLockService.tryRun(TradingBatchJob.OPEN.lockName(), LOCK_TTL, () ->
+            schedulerLockService.tryRunJob(TradingBatchJob.OPEN.lockName(), LOCK_TTL, () ->
                     jobRunner.run("장 개시 스케쥴러 수동",
                             () -> contextFactory.buildAll(strategyPort.findAllActive(userProfilePort.findActiveUserIds())),
                             contexts -> useCase.placeOpen(contexts, tradeDate.get())));
@@ -177,10 +177,11 @@ public class TradingOpenScheduler {
 
     // 재기동 재개 — 이전 프로세스 락을 인수해 개장 배치 재실행 (AT_OPEN slot 멱등, 개장 뒤라 즉시 접수)
     public void resume(LocalDate tradeDate) throws InterruptedException {
-        serialExecutor.run(() -> schedulerLockService.takeOver(TradingBatchJob.OPEN.lockName(), LOCK_TTL, () -> runLocked(tradeDate)));
+        serialExecutor.run(() -> schedulerLockService.takeOverJob(TradingBatchJob.OPEN.lockName(), LOCK_TTL, () -> runLocked(tradeDate)));
     }
 
-    private void runLocked(LocalDate tradeDate) throws InterruptedException {
+    // 반환: 정상 완료 여부 — 실패면 락을 바로 풀어 수동 재실행을 막지 않는다(재기동 재개와 같은 재실행 — 이미 접수된 leg는 다시 만들지 않는다)
+    private boolean runLocked(LocalDate tradeDate) throws InterruptedException {
         // PRIVACY 기준표 장전 점검은 TradingService가 계획 직전에 공용 가드(PrivacyBaseGuard)로 수행한다
         // 대상 전략은 개장 시각에 확정한다(06 D1 — 옛 22:00 확정에서 옮김)
         boolean completed = jobRunner.run("장 개시 스케쥴러",
@@ -201,6 +202,7 @@ public class TradingOpenScheduler {
                     }
                 });
         if (completed) heartbeatPort.pingOpen(); // 실패·인터럽트 시 미발송 — dead-man's switch가 실패도 감지
+        return completed;
     }
 
     // healthchecks.io 개장 체크는 cron(월~금 22:30 KST, grace 2h)이라 22:30 슬롯 "뒤"에 온 핑만 그날 몫으로 센다 — 슬롯 전 핑은 00:30에 DOWN이 났다(2026-11-26 추수감사절)

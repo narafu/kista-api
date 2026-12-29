@@ -15,7 +15,7 @@ import java.util.Set;
 @RequiredArgsConstructor
 public class SchedulerNotifier {
 
-    // trading-core 잡 이름 — 시작·완료는 매 거래일 반복돼 알리지 않고 실패만 알린다. 배치가 통째로 실패하면
+    // trading-core 잡 이름 — 완료는 매 거래일 반복돼 알리지 않고 실패만 알린다. 배치가 통째로 실패하면
     // (대상 조회·계획 예외) SchedulerJobRunner가 예외를 삼켜 이 알림이 없으면 드러나지 않는다. 스케줄러가 먼저 알린 실패(창 경과·세션 조회 실패)는 2건이 간다
     // 캘린더 갱신이 계속 실패하면(API 키 만료 등) 임시 휴장이 예약에 반영되지 않는다
     // trading-core에 잡이 생기거나 이름이 바뀌면 SchedulerNotifierTradingJobsTest가 실패한다
@@ -30,8 +30,8 @@ public class SchedulerNotifier {
     public void onSchedulerLifecycle(SchedulerLifecycleEvent event) {
         if (TRADING_JOBS.contains(event.jobName()) && event.phase() != SchedulerLifecycleEvent.Phase.FAILED) return;
         switch (event.phase()) {
-            case STARTED -> notifyPort.notifyInfo(event.jobName() + " 시작");
             case COMPLETED -> notifyPort.notifyInfo(event.jobName() + " 완료");
+            case SKIPPED -> notifyPort.notifyInfo(event.jobName() + " 건너뜀 — 같은 작업이 실행 중이거나 방금 성공해 락이 남아 있어요");
             // 전체 스택은 SchedulerJobRunner.log.error가 남기므로 여기선 message만 래핑 (EPR 직렬화 안전)
             case FAILED -> notifyPort.notifyError(new RuntimeException("[" + event.jobName() + "] " + event.errorMessage()));
         }

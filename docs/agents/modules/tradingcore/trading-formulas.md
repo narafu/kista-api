@@ -60,7 +60,8 @@ isFinalRound = unitAmount > deposit  또는  referencePrice > deposit
 - **최소 1주 보장**: 전반 매수②(별지점)·매수①(잔여 > 0일 때)·후반 매수·첫 매수·최종회차 MOC.
 - **리버스 진입 추가 조건** `referencePrice > deposit`: 기준가로 1주도 못 사면 진입. 진입 `unitAmount > deposit`은 문헌 `T > n − 1`과 같다(`(D+C)/n > D ⟺ n·C/(D+C) > n − 1`).
 - **리버스 예산 소진**: 쿼터매수로 1주도 못 사면 같은 수량을 MOC 매도(`REVERSE_INFINITE_QUOTA_MOC_SELL`). 고유 요소가 아니라 원문 규칙이다(`laor/infinite-v4.md` 5절, quantstack에는 누락).
-- **리버스 종료**: 종가 > round2(평단 × (1 − targetProfitRate)), holdings > 0, 체결 후 평단 기준(`ReverseModePosition.shouldExit`). 원문과 일치(2026-11-15 `≥`에서 변경).
+- **리버스 종료**: 종가 > round2(평단 × (1 − targetProfitRate)), holdings > 0, 체결 후 평단 기준(`ReverseModePosition.shouldExit`). 원문과 일치(2026-11-15 `≥`에서 변경). 투자금 추가 뒤 원장이 isFinalRound가 아니어도 종료한다(추가액 무관)(KISTA 고유 — 원문은 외부 자금을 넣지 않는다).
+- **리버스 소량 보유**: 보유 < 분할수/2면 매도 0주(원문 내림 그대로). 주문 0건인 날도 마감 리포트가 상태를 넘긴다.
 - **보정 주문·가격 cap**: 아래 1-5·1-6.
 
 ### 1-5. 보정 주문 (INFINITE 가격 캡 경로)

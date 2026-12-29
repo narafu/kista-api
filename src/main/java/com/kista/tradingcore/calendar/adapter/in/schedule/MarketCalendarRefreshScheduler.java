@@ -44,27 +44,28 @@ public class MarketCalendarRefreshScheduler {
     @EventListener(ApplicationReadyEvent.class)
     @Order(Ordered.HIGHEST_PRECEDENCE) // 마감 예약 복구(TradingBatchResumer)보다 먼저 세션을 적재 — 동기 실행
     public void onStartup() throws InterruptedException {
-        schedulerLockService.tryRun("market-calendar-startup", Duration.ofHours(1), () -> {
+        // 실패면 락을 바로 풀어 재기동·수동 재시도를 막지 않는다(tryRunJob)
+        schedulerLockService.tryRunJob("market-calendar-startup", Duration.ofHours(1), () -> {
             int year = LocalDate.now(clock).getYear();
             if (allYearsPresentSafely(year, 3)) {
                 // 적재할 데이터 없음 — jobRunner 알림 자체를 생략해 매 기동마다 텔레그램 오는 것 방지
                 log.debug("캘린더 {}~{} 이미 적재됨 — 기동 시 초기 적재 스킵", year, year + 2);
-                return;
+                return true;
             }
             // 기동 중단 방지 — jobRunner가 오류 처리 및 알림 담당
-            jobRunner.run("기동 시 캘린더 초기 적재", () -> refreshYearsIfMissing(year, 3));
+            return jobRunner.run("기동 시 캘린더 초기 적재", () -> refreshYearsIfMissing(year, 3));
         });
     }
 
     // 매년 1월 1일 00:00 KST — 당해 연도 포함 향후 3년치 적재
     @Scheduled(cron = "0 0 0 1 1 *", zone = TimeZones.KST_ID)
     public void refreshForNewYear() throws InterruptedException {
-        schedulerLockService.tryRun("market-calendar-yearly", Duration.ofHours(1), this::refreshForNewYearLocked);
+        schedulerLockService.tryRunJob("market-calendar-yearly", Duration.ofHours(1), this::refreshForNewYearLocked);
     }
 
-    private void refreshForNewYearLocked() {
+    private boolean refreshForNewYearLocked() {
         int year = LocalDate.now(clock).getYear();
-        jobRunner.run("연간 캘린더 갱신 스케쥴러", () -> refreshYears(year, 3));
+        return jobRunner.run("연간 캘린더 갱신 스케쥴러", () -> refreshYears(year, 3));
     }
 
     // 매일 12:00 KST — 이번 달과 다음 달을 다시 받는다. 임시 휴장·조기 마감은 며칠 전에 공지되므로(국장·기상 등)
@@ -72,12 +73,12 @@ public class MarketCalendarRefreshScheduler {
     // 매시 :05 예약 보정이 바뀐 시각을 취소·재등록한다. 12:00은 개장·마감 배치와 겹치지 않는 시각이다
     @Scheduled(cron = "0 0 12 * * *", zone = TimeZones.KST_ID)
     public void refreshCurrentAndNextMonth() throws InterruptedException {
-        schedulerLockService.tryRun("market-calendar-daily", Duration.ofMinutes(30), this::refreshCurrentAndNextMonthLocked);
+        schedulerLockService.tryRunJob("market-calendar-daily", Duration.ofMinutes(30), this::refreshCurrentAndNextMonthLocked);
     }
 
-    private void refreshCurrentAndNextMonthLocked() {
+    private boolean refreshCurrentAndNextMonthLocked() {
         YearMonth thisMonth = YearMonth.now(clock);
-        jobRunner.run("일간 캘린더 갱신 스케쥴러", () -> refreshEach(List.of(thisMonth, thisMonth.plusMonths(1)),
+        return jobRunner.run("일간 캘린더 갱신 스케쥴러", () -> refreshEach(List.of(thisMonth, thisMonth.plusMonths(1)),
                 month -> marketCalendarRefreshPort.refreshMonth(month.getYear(), month.getMonthValue())));
     }
 

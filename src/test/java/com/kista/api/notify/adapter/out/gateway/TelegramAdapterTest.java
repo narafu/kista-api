@@ -56,6 +56,32 @@ class TelegramAdapterTest {
     }
 
     @Test
+    void notifyError_긴_오류_본문은_앞부분만_보내_텔레그램_한도를_넘지_않는다() {
+        ArgumentCaptor<String> textCaptor = ArgumentCaptor.forClass(String.class);
+        String body = "<html>" + "x".repeat(10_000) + "</html>";
+
+        adapter.notifyError(new RuntimeException("502 Bad Gateway: \"" + body + "\""));
+
+        verify(telegramHttpClient).sendMessage(org.mockito.ArgumentMatchers.eq("chat-123"), textCaptor.capture(),
+                org.mockito.ArgumentMatchers.eq("test-token"));
+        assertThat(textCaptor.getValue())
+                .startsWith("<b>⚠️ 관리자 알림</b>\n502 Bad Gateway")
+                .contains("자 생략, 전체는 오류 로그)")
+                .hasSizeLessThan(4_096);
+    }
+
+    @Test
+    void notifyError_긴_메시지도_오류_로그에는_전체가_남는다() {
+        String longMessage = "y".repeat(10_000);
+
+        adapter.notifyError(new RuntimeException(longMessage));
+
+        ArgumentCaptor<AppErrorRaisedEvent> captor = ArgumentCaptor.forClass(AppErrorRaisedEvent.class);
+        verify(eventPublisher).publishEvent(captor.capture());
+        assertThat(captor.getValue().message()).isEqualTo(longMessage);
+    }
+
+    @Test
     void notifyError_AppErrorRaisedEvent를_발행해_오류_로그_저장을_위임한다() {
         adapter.notifyError(new RuntimeException("Toss API 호출 실패"));
 

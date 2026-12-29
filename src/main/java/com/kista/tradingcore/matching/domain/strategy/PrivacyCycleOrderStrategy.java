@@ -52,8 +52,6 @@ public class PrivacyCycleOrderStrategy implements CycleOrderStrategy<PrivacyInpu
     @Override
     public List<PlannedOrder> capBuyOrders(List<PlannedOrder> buyOrders, BigDecimal cap, PlanState state,
                                             StrategyTicker ticker, LocalDate tradeDate) {
-        return buyOrders.stream()
-                .map(o -> o.price().compareTo(cap) > 0 ? o.withPrice(cap) : o)
-                .toList();
+        return PriceCapPolicy.capPrices(buyOrders, cap);
     }
 }

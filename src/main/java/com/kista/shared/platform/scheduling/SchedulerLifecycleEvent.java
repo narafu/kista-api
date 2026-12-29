@@ -6,12 +6,10 @@ package com.kista.shared.platform.scheduling;
 // 전체 스택은 SchedulerJobRunner의 log.error가 이미 남긴다.
 public record SchedulerLifecycleEvent(String jobName, Phase phase, String errorMessage) {
 
-    // 스케쥴러 실행 단계 — 발행 측(SchedulerJobRunner) 분기와 소비 측(SchedulerNotifier) 라우팅에 함께 쓰인다
-    public enum Phase { STARTED, COMPLETED, FAILED }
-
-    public static SchedulerLifecycleEvent started(String jobName) {
-        return new SchedulerLifecycleEvent(jobName, Phase.STARTED, null);
-    }
+    // 스케쥴러 실행 결과 — 발행 측(SchedulerJobRunner) 분기와 소비 측(SchedulerNotifier) 라우팅에 함께 쓰인다.
+    // 시작은 알리지 않는다(정상 실행마다 알림 두 통이 실패 알림을 묻었다 — 시작 로그는 SchedulerJobRunner가 남긴다).
+    // SKIPPED: 수동 실행이 락에 막혀 아무것도 하지 않았음(202만 받고 조용히 끝나지 않도록)
+    public enum Phase { COMPLETED, FAILED, SKIPPED }
 
     public static SchedulerLifecycleEvent completed(String jobName) {
         return new SchedulerLifecycleEvent(jobName, Phase.COMPLETED, null);
@@ -19,5 +17,9 @@ public record SchedulerLifecycleEvent(String jobName, Phase phase, String errorM
 
     public static SchedulerLifecycleEvent failed(String jobName, Throwable error) {
         return new SchedulerLifecycleEvent(jobName, Phase.FAILED, error.getMessage());
+    }
+
+    public static SchedulerLifecycleEvent skipped(String jobName) {
+        return new SchedulerLifecycleEvent(jobName, Phase.SKIPPED, null);
     }
 }

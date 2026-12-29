@@ -6,6 +6,8 @@ import com.kista.shared.platform.time.TimeZones;
 import com.kista.tradingcore.calendar.application.port.output.MarketCalendarPort;
 import com.kista.tradingcore.trading.domain.model.Order;
 import com.kista.tradingcore.trading.domain.model.Strategy;
+import com.kista.tradingcore.trading.domain.model.TradingBatchJob;
+import com.kista.tradingcore.trading.domain.model.TradingBatchPhase;
 
 import java.time.Clock;
 import java.time.Duration;
@@ -14,7 +16,7 @@ import java.time.LocalDate;
 import java.time.ZonedDateTime;
 import java.util.List;
 
-// 마감 배치 리포트 대상 판정 SSOT — 정지 전략은 증권사 접수 주문이 있을 때만 리포트(CQ-25), 활성은 전략 주문이 있으면
+// 마감 배치 리포트 대상 판정 SSOT — 정지 전략은 증권사 접수 주문이 있을 때만 리포트(CQ-25), 활성은 전략 주문이 있거나 리포트가 상태를 넘기는 전략이면
 final class CloseReportScope {
 
     private CloseReportScope() {}
@@ -35,7 +37,15 @@ final class CloseReportScope {
         if (batchRunPort.isReported(today, strategy.id())) {
             return false;
         }
-        return awaitsCloseReport(strategy, orderPort.findByStrategyId(strategy.id(), today, today));
+        // 주문 0건이어도 리포트하는 전략은 마감 배치가 리포트를 남겨 둔 동안(PLACED)만 막는다 — 휴장일, 접수가 중단된 날, 배치가 끝난 뒤 등록한 전략은 기다릴 리포트가 없다
+        return awaitsCloseReport(strategy, orderPort.findByStrategyId(strategy.id(), today, today))
+                || reportsWithoutOrders(strategy) && batchRunPort.findPhase(TradingBatchJob.CLOSE, today)
+                        .filter(phase -> phase == TradingBatchPhase.PLACED).isPresent();
+    }
+
+    // 주문 0건이어도 리포트해야 하는 활성 전략 — 정지 전략은 0체결 스냅샷을 남기지 않게 제외
+    static boolean reportsWithoutOrders(Strategy strategy) {
+        return strategy.isActive() && strategy.type().capability().advancesStateOnReport();
     }
 
     // 수동 보정 행(UNKNOWN_LEG)은 전략 주문이 아니므로 제외

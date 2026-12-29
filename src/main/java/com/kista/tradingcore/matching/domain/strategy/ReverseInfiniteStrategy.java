@@ -24,16 +24,21 @@ public class ReverseInfiniteStrategy {
     // 리버스 LOC 쿼터매수 leg (별지점 − 0.01, 가격 캡 재산정 대상)
     public static final String LOC_BUY_LEG = "REVERSE_INFINITE_LOC_BUY";
 
+    // 첫날 MOC 매도 leg
+    static final String MOC_SELL_LEG = "REVERSE_INFINITE_MOC_SELL";
+    // 쿼터매수 예산 소진 MOC 매도 leg
+    static final String QUOTA_MOC_SELL_LEG = "REVERSE_INFINITE_QUOTA_MOC_SELL";
+
     // 소진 직후 첫날: MOC 매도만 생성 (별지점 계산 없이 즉시 청산 시작)
     public List<PlannedOrder> buildFirstDayOrders(ReverseModePosition position, LocalDate tradeDate) {
-        int mocSellQuantity = position.calcMocSellQuantity();
+        int mocSellQuantity = position.calcSellQuantity();
         if (mocSellQuantity < 1) {
             log.warn("[리버스모드 첫날] MOC 매도 수량 0 — holdings={}, divisionCount={}", position.holdings(), position.divisionCount());
             return List.of();
         }
         log.info("[리버스모드 첫날] MOC 매도 {}주", mocSellQuantity);
         return List.of(PlannedOrder.of(tradeDate, position.ticker(), MOC, SELL, mocSellQuantity,
-                BigDecimal.ZERO, "REVERSE_INFINITE_MOC_SELL"));
+                BigDecimal.ZERO, MOC_SELL_LEG));
     }
 
     // 두번째 날 이후: LOC 쿼터매수(별지점 아래) + LOC 매도(별지점 위) — 일반모드처럼 매수를 먼저 둔다(접수 순서는 DB 재조회라 무관, 표시 순서용)
@@ -55,7 +60,7 @@ public class ReverseInfiniteStrategy {
         }
 
         // LOC 매도 — 별지점 위에서 (starPointPrice 가격으로 LOC)
-        int locSellQuantity = position.calcLocSellQuantity();
+        int locSellQuantity = position.calcSellQuantity();
         if (locSellQuantity >= 1 && position.starPointPrice() != null) {
             orders.add(PlannedOrder.of(tradeDate, position.ticker(), LOC, SELL, locSellQuantity,
                     position.starPointPrice(), LOC_SELL_LEG));
@@ -67,13 +72,13 @@ public class ReverseInfiniteStrategy {
 
     // 쿼터매수 예산 소진 — 매수 생략, 동일 수량(quarter) MOC 매도로 청산 가속
     private List<PlannedOrder> buildQuotaExhaustedOrders(ReverseModePosition position, LocalDate tradeDate) {
-        int mocSellQuantity = position.calcLocSellQuantity();
+        int mocSellQuantity = position.calcSellQuantity();
         if (mocSellQuantity < 1) {
             log.warn("[리버스모드 예산소진] MOC 매도 수량 0 — holdings={}", position.holdings());
             return List.of();
         }
         log.info("[리버스모드 예산소진] 쿼터매수 불가 → MOC 매도 {}주", mocSellQuantity);
         return List.of(PlannedOrder.of(tradeDate, position.ticker(), MOC, SELL, mocSellQuantity,
-                BigDecimal.ZERO, "REVERSE_INFINITE_QUOTA_MOC_SELL"));
+                BigDecimal.ZERO, QUOTA_MOC_SELL_LEG));
     }
 }

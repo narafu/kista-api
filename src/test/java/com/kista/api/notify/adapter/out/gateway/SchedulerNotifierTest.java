@@ -18,9 +18,9 @@ class SchedulerNotifierTest {
     @Mock NotifyPort notifyPort;
 
     @Test
-    void STARTED는_시작_정보_알림() {
-        new SchedulerNotifier(notifyPort).onSchedulerLifecycle(SchedulerLifecycleEvent.started("공포탐욕지수 수집 스케쥴러"));
-        verify(notifyPort).notifyInfo("공포탐욕지수 수집 스케쥴러 시작");
+    void SKIPPED는_건너뜀_정보_알림() {
+        new SchedulerNotifier(notifyPort).onSchedulerLifecycle(SchedulerLifecycleEvent.skipped("KB Land 주택 벤치마크 수집 스케쥴러 수동"));
+        verify(notifyPort).notifyInfo(org.mockito.ArgumentMatchers.startsWith("KB Land 주택 벤치마크 수집 스케쥴러 수동 건너뜀"));
     }
 
     @Test
@@ -39,23 +39,23 @@ class SchedulerNotifierTest {
     }
 
     @Test
-    void 매매_잡은_시작_완료를_알리지_않는다() {
+    void 매매_잡은_건너뜀_완료를_알리지_않는다() {
         SchedulerNotifier notifier = new SchedulerNotifier(notifyPort);
 
         for (String job : SchedulerNotifier.TRADING_JOBS) {
-            notifier.onSchedulerLifecycle(SchedulerLifecycleEvent.started(job));
+            notifier.onSchedulerLifecycle(SchedulerLifecycleEvent.skipped(job));
             notifier.onSchedulerLifecycle(SchedulerLifecycleEvent.completed(job));
         }
 
         verifyNoInteractions(notifyPort);
     }
 
-    // 캘린더 갱신 잡은 STARTED·COMPLETED를 따로 거르지 않아도 TRADING_JOBS 규칙이 같이 거른다
+    // 캘린더 갱신 잡은 SKIPPED·COMPLETED를 따로 거르지 않아도 TRADING_JOBS 규칙이 같이 거른다
     @Test
     void 캘린더_잡도_실패만_알린다() {
         SchedulerNotifier notifier = new SchedulerNotifier(notifyPort);
 
-        notifier.onSchedulerLifecycle(SchedulerLifecycleEvent.started("일간 캘린더 갱신 스케쥴러"));
+        notifier.onSchedulerLifecycle(SchedulerLifecycleEvent.skipped("일간 캘린더 갱신 스케쥴러"));
         notifier.onSchedulerLifecycle(SchedulerLifecycleEvent.completed("일간 캘린더 갱신 스케쥴러"));
         verifyNoInteractions(notifyPort);
 

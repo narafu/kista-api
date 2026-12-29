@@ -9,6 +9,7 @@ import com.kista.tradingcore.broker.application.service.BrokerCallGuard;
 import com.kista.tradingcore.broker.domain.model.BrokerCandle;
 import com.kista.tradingcore.broker.domain.model.DailyCandleQuery;
 import com.kista.tradingcore.calendar.application.port.output.MarketCalendarPort;
+import com.kista.tradingcore.matching.domain.model.InfinitePosition;
 import com.kista.tradingcore.matching.domain.strategy.InfiniteInput;
 import com.kista.tradingcore.matching.domain.strategy.PlanInput;
 import com.kista.tradingcore.matching.domain.strategy.ReverseInfiniteStrategy;
@@ -157,9 +158,26 @@ public class InfiniteKind implements StrategyKind {
     @Override
     public void beforeCapitalWithdrawn(CapitalAdjustment adjustment) {
         if (adjustment.after().holdings().signum() != 0) return;
+        releaseReverseMode(adjustment);
+    }
+
+    // 리버스 중 투자금 추가 — 추가 뒤 원장으로 더 이상 최종회차(소진)가 아니면 일반모드로 돌린다. 리버스로 두면 쿼터매수(예수금/4)가 1회분의 몇 배로 커진다
+    // 추가액 크기는 보지 않는다. 오늘 이미 만든 리버스 주문은 취소하지 않고 다음 계획부터 일반모드다
+    @Override
+    public void afterCapitalInjected(CapitalAdjustment adjustment) {
+        // 전일종가는 보유 0일 때만 쓰인다 — 리버스는 보유가 있는 사이클이라 최신 행 종가로 충분하다
+        InfinitePosition position = new InfinitePosition(adjustment.after(), adjustment.strategy().ticker(),
+                adjustment.latest().closingPrice(), resolveDivisionCount(adjustment.strategy(), adjustment.cycle()));
+        if (position.holdings() == 0 || position.isFinalRound()) return;
+        releaseReverseMode(adjustment);
+    }
+
+    // 최신 행의 리버스모드 해제 — 리버스가 아니면 아무것도 하지 않는다
+    private void releaseReverseMode(CapitalAdjustment adjustment) {
         List<CyclePositionInfiniteDetail> recent = cyclePositionInfiniteDetailPort.findLatestByCycleId(adjustment.cycle().id(), 1);
         if (!recent.isEmpty() && recent.getFirst().isReverseMode()) {
             cyclePositionInfiniteDetailPort.save(new CyclePositionInfiniteDetail(adjustment.latest().id(), false));
+            log.info("[strategyId={}] 투자금 조정으로 리버스모드 해제", adjustment.strategy().id());
         }
     }
 }

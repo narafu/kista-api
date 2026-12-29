@@ -58,7 +58,7 @@ public interface OrderPort {
     // 사이클·거래일의 PLANNED 주문 일괄 삭제 — 접수 중 PLACED로 바뀐 행은 지우지 않음, 실제 삭제 건수 반환
     int deletePlannedByCycleAndDate(UUID strategyCycleId, LocalDate tradeDate);
 
-    // 오늘 열린 주문(PLANNED·SUBMITTING·PLACED) 조회 (스케쥴러 재계산 skip·슬롯 점유·이중 실행 판정용)
+    // 오늘 열린 주문(PLANNED·SUBMITTING·PLACED) 조회 (슬롯 점유·재실행 이중 주문 판정용)
     List<Order> findPlannedOrPlacedByCycleAndDate(UUID strategyCycleId, LocalDate tradeDate);
 
     // 여러 사이클의 오늘 열린 주문(PLANNED·SUBMITTING·PLACED) 배치 조회 (미리보기 N+1 방지) — strategyCycleId 기준 그룹핑

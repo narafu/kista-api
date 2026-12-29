@@ -20,7 +20,7 @@ class ReverseModePositionTest {
         // deposit=3.00 → 쿼터매수 예산 0.75, buyPrice=19.99 → floor(0.75/19.99)=0
         ReverseModePosition position = new ReverseModePosition(
                 100, new BigDecimal("10.00"), new BigDecimal("3.00"),
-                StrategyTicker.SOXL, 20, new BigDecimal("20.00"), false);
+                StrategyTicker.SOXL, 20, new BigDecimal("20.00"));
 
         assertThat(position.isQuotaBuyExhausted()).isTrue();
     }
@@ -30,7 +30,7 @@ class ReverseModePositionTest {
     void isQuotaBuyExhausted_falseWhenStarPointMissing() {
         ReverseModePosition position = new ReverseModePosition(
                 100, new BigDecimal("10.00"), new BigDecimal("3.00"),
-                StrategyTicker.SOXL, 20, null, false);
+                StrategyTicker.SOXL, 20, null);
 
         assertThat(position.isQuotaBuyExhausted()).isFalse();
     }
@@ -41,7 +41,7 @@ class ReverseModePositionTest {
         // deposit=1000.00 → 쿼터매수 예산 250.00, buyPrice=19.99 → floor(250/19.99)=12 (>0)
         ReverseModePosition position = new ReverseModePosition(
                 100, new BigDecimal("10.00"), new BigDecimal("1000.00"),
-                StrategyTicker.SOXL, 20, new BigDecimal("20.00"), false);
+                StrategyTicker.SOXL, 20, new BigDecimal("20.00"));
 
         assertThat(position.isQuotaBuyExhausted()).isFalse();
     }
@@ -58,10 +58,9 @@ class ReverseModePositionTest {
     void sellQuantity_dividesByHalfDivisionCount(int div, int holdings, int expected) {
         ReverseModePosition position = new ReverseModePosition(
                 holdings, new BigDecimal("10.00"), new BigDecimal("1000.00"),
-                StrategyTicker.SOXL, div, new BigDecimal("20.00"), false);
+                StrategyTicker.SOXL, div, new BigDecimal("20.00"));
 
-        assertThat(position.calcMocSellQuantity()).isEqualTo(expected);
-        assertThat(position.calcLocSellQuantity()).isEqualTo(expected);
+        assertThat(position.calcSellQuantity()).isEqualTo(expected);
     }
 
     @Test
@@ -69,7 +68,7 @@ class ReverseModePositionTest {
     void quotaBuyQuantity_sharedByStarPointAndCap() {
         ReverseModePosition position = new ReverseModePosition(
                 100, new BigDecimal("10.00"), new BigDecimal("1000.00"),
-                StrategyTicker.SOXL, 20, new BigDecimal("100.00"), false);
+                StrategyTicker.SOXL, 20, new BigDecimal("100.00"));
 
         // 별지점 경로: 250 / 99.99 = 2
         assertThat(position.calcLocBuyQuantity())
