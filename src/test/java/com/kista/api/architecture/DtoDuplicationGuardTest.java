@@ -32,7 +32,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 @DisplayName("DTO 사본 가드(지침서 02 T9)")
 class DtoDuplicationGuardTest {
 
-    // 모듈별로 남은 같은 필드 record 쌍의 상한 — 02 T3·T4·T5·T7이 사본을 지우면 내린다(올리지 않는다)
+    // 모듈별로 남은 같은 필드 record 쌍의 수 — 02 T3·T4·T5·T7이 사본을 지우면 같은 커밋에서 내린다(올리지 않는다)
     private static final Map<String, Integer> SAME_FIELD_PAIR_CEILING = Map.of(
             "com.kista.api.finance", 21,          // 02 T3 대기: Request↔Command, Response↔도메인 집계 사본
             "com.kista.tradingcore.trading", 15,  // 02 T5 남은 것: 미리보기·검증·자본 입출금 Request·Response 사본
@@ -69,13 +69,18 @@ class DtoDuplicationGuardTest {
                 }
             }
         }
-        List<String> overCeiling = new ArrayList<>();
-        pairsByModule.forEach((module, pairs) -> {
-            if (pairs.size() > SAME_FIELD_PAIR_CEILING.getOrDefault(module, 0)) {
-                overCeiling.add(module + " " + pairs.size() + "쌍(상한 " + SAME_FIELD_PAIR_CEILING.getOrDefault(module, 0) + "): " + pairs);
+        // 상한과 정확히 같아야 한다: 넘으면 새 사본, 모자라면 사본을 지운 것이니 상한을 내린다(내린 값이 다음 상한)
+        Set<String> modules = new TreeSet<>(SAME_FIELD_PAIR_CEILING.keySet());
+        modules.addAll(pairsByModule.keySet());
+        List<String> mismatched = new ArrayList<>();
+        for (String module : modules) {
+            List<String> pairs = pairsByModule.getOrDefault(module, List.of());
+            int ceiling = SAME_FIELD_PAIR_CEILING.getOrDefault(module, 0);
+            if (pairs.size() != ceiling) {
+                mismatched.add(module + " " + pairs.size() + "쌍(상한 " + ceiling + "): " + pairs);
             }
-        });
-        assertThat(overCeiling).as("같은 필드 record 사본 — 하나를 지우고 남은 타입을 그대로 쓴다(View·Command 직접 바인딩)").isEmpty();
+        }
+        assertThat(mismatched).as("같은 필드 record 사본 — 늘었으면 하나를 지우고 남은 타입을 쓴다(View·Command 직접 바인딩), 줄었으면 상한을 내린다").isEmpty();
     }
 
     @Test
