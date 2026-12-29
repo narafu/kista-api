@@ -212,11 +212,12 @@ grep -rc "@Test" --include='*.java' src/test trading-core/src/test | awk -F: '{s
 | `AccountPersistenceAdapterTest.delete_delegates_to_jpa` | `AccountPersistenceAdapterDbTest.deleteAndDeleteByUserIdClearCredentials` |
 | `FinanceGroupServiceTest.listMyGroups_delegatesToStore` | `FinanceGroupDataRulesTest.해체된_그룹에_남은_활성_멤버십이_있어도_…` |
 | `TradingReportNotifierTest.리포트_발송을_요청한다` | 같은 클래스 `SSE_발행이_실패해도_…`, `NotificationMessageSnapshotTest` |
-| `AdminActionAuditListenerTest`(파일) | `AdminActionAuditRollbackIT.감사_기록이_실패하면_…` |
 
 `*IT`가 유일한 대신 잡는 테스트인 것은 `./gradlew test`가 아니라 `integration`(PR CI·배포 워크플로)에서 잡힌다.
 
 **남김 — 순수 위임이지만 다른 테스트가 잡지 않는다**: `MarketHolidayServiceTest.getMonthlyHolidays_포트에_그대로_위임한다`, `FinanceUserCascadeListenerTest.탈퇴_이벤트는_finance_정리로_위임한다`, `UserDeletedNotifierTest`, `AccountCascadeListenerTest` 2건, `MarketCalendarChangeNotifierTest`, `FinanceReminderChannelNotifierTest`. 위임 줄을 지워도 전체 `test`·`integration`이 통과했다. 지우려면 그 경로를 지나는 통합 테스트가 먼저 있어야 한다.
+
+**다시 남김**: `AdminActionAuditListenerTest` — `AdminActionAuditRollbackIT`는 `log(any(), …)`라 호출이 빠지는 것만 잡고, 같은 UUID 타입인 adminId·targetId를 바꿔 넣는 실수는 이 테스트만 잡는다(12-29 별도 검토).
 
 **남김 — 위임이 아니다**
 
