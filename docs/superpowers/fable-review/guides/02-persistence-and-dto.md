@@ -207,3 +207,7 @@ Spring Data JDBC로 바꾸면 record를 그대로 저장해 Entity 44개와 변�
 - 이어지는 것은 11 T7(1:1 상세 테이블 접기), 07 T5(저장 테스트 정리)다. trading의 저장 외 포트(하트비트·오류 리포트 등)는 01 단계 C에 남는다.
 
 배포: T5·T6은 원장 저장 경로를 건드리지만 동작은 같다. 승인 대상은 아니고 매매 시간대 밖에 배포한 뒤 다음 마감 리포트의 원장 행(보유 수량·평단·예수금)을 전날 방식과 대조한다.
+
+### T9 실행 결과 (2026-12-29, 브랜치 `duet/test/02-t9-guards` — `refactor/02-t6-trading-store` 위)
+
+- `DtoDuplicationGuardTest` 둘. ① 같은 모듈 안 record 중 컴포넌트 이름·타입 집합이 같은 쌍을 센다(컴포넌트 1개 이하와 `*Event` 제외). 남은 사본이 59쌍(finance 21·trading 15·stats 9·ops 7·account 3·benchmark 2·user 1·privacy 1)이라 쌍 목록 대신 모듈별 상한을 둔다. T3·T4·T5·T7이 사본을 지우면 상한을 내린다. 모듈 사이 같은 필드 쌍(37쌍, own-type·05 소관)은 보지 않는다. ② 컨트롤러 반환 타입과 제네릭 인자에 도메인 타입(enum·`*View` 제외)이, 응답 record 안 어디에도 Entity가 나오면 실패한다. 응답 DTO가 도메인 값 record(`VrSummary`·`VrRampParams`·`StrategyFieldSettings`)를 품는 것은 사본을 줄이는 방향이라 허용한다. 변이 확인: 사본 record 하나, `List<Strategy>` 반환, Entity를 품은 응답 각각 실패. 패키지 이름은 R7 때 스크립트로 바꾼다.
