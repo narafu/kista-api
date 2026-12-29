@@ -21,8 +21,6 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 
-import java.io.IOException;
-import java.nio.charset.StandardCharsets;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.LocalDate;
@@ -72,8 +70,6 @@ class HexagonalArchitectureTest {
             resideInAnyPackage("jakarta.persistence..", "org.springframework.data.jpa..", "org.springframework.data.redis..", "org.springframework.web.client..")
                     .or(resideInAnyPackage(VENDOR_MODEL_PACKAGES))
                     .or(IS_ENTITY).or(simpleNameEndingWith("JpaRepository")).as("인프라 타입");
-    // 제거 대기 목록(single-impl-interfaces.txt)의 상한 — 목록에 새 항목을 더해 통과시키는 것을 막는다
-    private static final int PENDING_REMOVAL_CEILING = 0;
     // 같은 모듈 구현이지만 유지하는 단일 구현 포트(이름 → 사유, decisions.md에 같은 이유를 적는다)
     private static final Map<String, String> KEPT_SINGLE_IMPL_PORTS = Map.ofEntries(
             Map.entry("com.kista.tradingcore.calendar.application.port.output.MarketCalendarPort",
@@ -438,15 +434,8 @@ class HexagonalArchitectureTest {
     }
 
     @Test
-    @DisplayName("최상위 인터페이스는 구현이 2개 이상이거나 다른 모듈이 구현하거나 허용 목록(유지·제거 대기)에 있어야 한다 — 거울 인터페이스 재발 방지")
-    void interfaces_must_earn_their_keep() throws IOException {
-        // 제거 대기 목록은 줄어들기만 한다 — 포트를 지우거나 구현이 늘면 목록에서도 빼야 통과한다(지침서 01 단계 C)
-        Set<String> pendingRemoval;
-        try (var in = getClass().getResourceAsStream("/architecture/single-impl-interfaces.txt")) {
-            pendingRemoval = new String(in.readAllBytes(), StandardCharsets.UTF_8).lines()
-                    .map(String::strip).filter(line -> !line.isEmpty() && !line.startsWith("#"))
-                    .collect(Collectors.toSet());
-        }
+    @DisplayName("최상위 인터페이스는 구현이 2개 이상이거나 다른 모듈이 구현하거나 유지 포트 목록에 있어야 한다 — 거울 인터페이스 재발 방지")
+    void interfaces_must_earn_their_keep() {
         // 프레임워크·람다가 구현을 만드는 타입과 sealed 값 타입은 구현 수를 세지 않는다(지침서 01의 9절 답)
         Set<String> singleImpl = mainClasses.stream()
                 .filter(c -> c.isInterface() && c.isTopLevelClass() && !c.isAnnotation() && !c.getSimpleName().equals("package-info"))
@@ -462,11 +451,7 @@ class HexagonalArchitectureTest {
 
         assertThat(KEPT_SINGLE_IMPL_PORTS.keySet()).as("유지 포트 목록의 포트가 존재한다").allMatch(mainClasses::contain);
         assertThat(singleImpl).as("구현이 하나뿐인 새 인터페이스 — 구체 클래스를 직접 쓴다")
-                .allMatch(name -> KEPT_SINGLE_IMPL_PORTS.containsKey(name) || pendingRemoval.contains(name));
-        assertThat(pendingRemoval).as("제거 대기 목록은 줄어들기만 한다 — 줄이면 PENDING_REMOVAL_CEILING도 내린다")
-                .hasSizeLessThanOrEqualTo(PENDING_REMOVAL_CEILING);
-        assertThat(pendingRemoval).as("제거 대기 목록에 남은 낡은 항목 — single-impl-interfaces.txt에서 지운다")
-                .allMatch(name -> singleImpl.contains(name) && !KEPT_SINGLE_IMPL_PORTS.containsKey(name));
+                .allMatch(KEPT_SINGLE_IMPL_PORTS::containsKey);
         // 유지 목록도 낡으면 지운다 — 구현이 늘거나 다른 모듈로 옮겨 간 포트가 남지 않게
         assertThat(KEPT_SINGLE_IMPL_PORTS.keySet()).as("유지 포트 목록에 남은 낡은 항목").allMatch(singleImpl::contains);
     }

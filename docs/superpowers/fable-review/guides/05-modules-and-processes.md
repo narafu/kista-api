@@ -642,7 +642,7 @@ ssh kista-server 'docker ps -a --format "{{.Names}}\t{{.Status}}" | grep kista-'
 - X6: `TradingUserProfilePort` 주입처 14곳(알림 notifier 6, `TradingUserProfiles`, `UserNotifyProfileSyncListener`, `BatchContextFactory`, `UserNotifyProfilePersistenceAdapter`, `CryptoDcaRunner`, `MarketEventNotifier`, `StrategyCreationService`, `UserTradingDataEraseService`). X7의 채널 판정 줄 번호는 낡았다 — `includesFcm`으로 찾는다.
 - X8: `shared.contract` 타입 19개. 남는 것은 FIDA 2개(`FidaOrderRequest`·`FidaOrderResponse`)와, 단계 X 뒤에도 role 경계를 넘는 `notify`의 `TradeEventEnvelope`·`TradeEventMessage`(worker → web Pub/Sub). 뒤의 둘은 본문 X8이 빠뜨렸다 — 지우지 말고 notification 모듈의 `events`로 옮긴다.
 - R: `shared.kernel` 타입 42개, 그중 이벤트 4개 + `platform.scheduling.SchedulerLifecycleEvent`. EPR 대상 리스너는 R 16·T 20개. 이벤트 클래스 34개 가운데 22개가 `tradingcore.*.application.event`·`api.*.application.event`에 있어 ⑦에서 전부 FQCN이 바뀐다.
-- 6절 규칙 7("1,500줄 미만 모듈은 3단 패키지를 강제하지 않는다")과 `PENDING_REMOVAL_CEILING`: 지금 82/82다. R ⑥(01 단계 C와 묶음)에서 포트를 지울 때마다 목록과 상한을 같이 내린다.
+- 6절 규칙 7("1,500줄 미만 모듈은 3단 패키지를 강제하지 않는다")과 `PENDING_REMOVAL_CEILING`: 지금 82/82다. R ⑥(01 단계 C와 묶음)에서 포트를 지울 때마다 목록과 상한을 같이 내린다. (2026-12-29 목록이 0줄이 되어 목록과 상한을 지웠다. 01의 10절)
 - 8절 단계 C의 선행은 넷에서 셋이 됐다(`findings/29` 1-3): 메리츠 호출 간격의 공유, `remaining()`을 사이클 행 락 안에서 구하기, 유일 제약 위반의 409 매핑. 토큰 lease 일반화는 KIS 삭제로 빠진다. 여전히 하지 않는다.
 - 11절의 "`AccountBudgetLock` JVM 락 유지"에 덧붙인다: 주석의 "계좌 row FOR UPDATE로 승격"은 틀린 방향이다. 불변식이 사이클 단위라 승격한다면 사이클 행 락이다. 지금은 주석만 "엔진 단일 프로세스 전제(05 1-1)"로 고친다(단계 R의 문서 반영 때).
 
