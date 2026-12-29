@@ -4,7 +4,7 @@
 
 작성 2026-11-11, **전면 개정 2026-11-12** (Fable). 이 문서는 Fable 없이 Opus/Sonnet이 실행하는 것을 전제로 쓴다.
 
-> **2026-11-14 갱신**: X6의 호출처 목록에서 `CryptoDcaRunner`가 빠진다(`15-crypto-removal.md`). 단계 R에서 `MarketDataPort`와 Alpaca 어댑터를 `market` 모듈로 옮긴다(`14-market-data-provider.md` 4-1절). 단계 P의 선행인 04 단계 A는 KIS만 다룬다.
+> **2026-11-14 갱신**: X6의 호출처 목록에서 `CryptoDcaRunner`가 빠진다(`15-crypto-removal.md`). 단계 R에서 `MarketDataPort`와 Alpaca 어댑터를 `market` 모듈로 옮긴다(`14-market-data-provider.md` 4-1절). → 옮기지 않는다(2026-12-29 사용자 결정, `decisions.md` "Alpaca 시세 클라이언트는 broker에 남긴다"). 단계 P의 선행인 04 단계 A는 KIS만 다룬다.
 
 근거(구현 전에 해당 절을 직접 읽는다):
 - `findings/09-process-local-state.md` — trading 코드가 여러 프로세스에서 돌 때 깨지는 것 전수
@@ -634,7 +634,7 @@ ssh kista-server 'docker ps -a --format "{{.Names}}\t{{.Status}}" | grep kista-'
 | ⑥에서 공개 범위를 줄이니 `verify()`가 깨진다 | 깨진 참조를 `api`에 올리지 말고 호출 쪽이 `api` 서비스를 쓰게 고친다. 한 모듈씩 | 도메인 타입을 통째로 공개해야만 풀릴 때 — 그 모듈은 지금 공개 범위를 유지하고 `decisions.md`에 이유를 적는다 |
 | ⑦ 패키지 루트 rename | 가장 마지막. 한 커밋·한 배포. 직전에 EPR 미완료 0, web·worker 같은 SHA로 함께 | 15·N8·N9 등 다른 큰 작업이 열려 있으면 미룬다 |
 | `HexagonalArchitectureTest` 줄 번호가 지침서와 다르다 | 규칙 이름으로 찾는다(13절 표의 줄 번호는 S6 뒤 밀렸다. `ClockConfig` FQCN은 `:210-211`) | — |
-| 14의 `MarketDataPort`·Alpaca 어댑터를 `market`으로 옮긴다 | 인터페이스를 만들지 않는다(Q-12). 클래스만 옮긴다 | — |
+| 14의 `MarketDataPort`·Alpaca 어댑터를 `market`으로 옮긴다 | 인터페이스를 만들지 않는다(Q-12). 클래스만 옮긴다 → 옮기지 않는다(2026-12-29 사용자 결정, `decisions.md` "Alpaca 시세 클라이언트는 broker에 남긴다") | — |
 
 ### 14-5. 단계 X·R의 전제 확인 (2026-11-15)
 

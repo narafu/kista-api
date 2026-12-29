@@ -133,7 +133,7 @@ Alpaca를 권고하는 이유:
 ### 4-1. 포트 하나
 
 ```java
-// broker.application.port.output — 계좌 인자가 없다. 지침서 05 단계 R에서 market 모듈로 옮긴다
+// broker.application.port.output — 계좌 인자가 없다. 지침서 05 단계 R에서 market 모듈로 옮긴다 (2026-12-29: 옮기지 않는다, decisions.md)
 public interface MarketDataPort {
     Map<StrategyTicker, BigDecimal> latestPrices(Collection<StrategyTicker> tickers);                 // 근사 현재가
     Map<StrategyTicker, DailyBar> confirmedBars(Collection<StrategyTicker> tickers, LocalDate sessionDate); // 그 세션의 확정 일봉(OHLC). 없으면 키 없음
@@ -268,7 +268,7 @@ KIS 관리자 소스(`KisAdminPriceSource`·`KisAdminTokenCoordinator` 187줄)�
 
 - **04**: 4절 전체와 단계 F를 이 지침서가 대체한다. 2-2절의 시세 포트 분리와 `MockBrokerAdapter` 포트 주입은 T1·T3이다. 단계 A(KIS 삭제)가 먼저 끝나 있으면 T5의 범위에서 KIS 관리자 소스가 빠져 있다. 순서는 어느 쪽이 먼저여도 된다.
 - **06**: `CLOSE_REPORT` 창 시작이 `closeAt + 20분`이 된다. T7은 06 T2·T3 뒤다. 13에서 지적한 `TossPriceApi`의 세션 판정 복제는 T5에서 사라진다.
-- **05**: 단계 R에서 `MarketDataPort`와 어댑터를 `market` 모듈로 옮긴다. 통합 뒤 root의 캔들 중계(`CandleQueryHttpAdapter` → `CandleInternalController`)는 프로세스 내 호출이 된다. Alpaca 설정 3벌 정리는 13의 작은 수정 그대로다.
+- **05**: 단계 R에서 `MarketDataPort`와 어댑터를 `market` 모듈로 옮긴다. → 옮기지 않는다(2026-12-29 사용자 결정, `decisions.md` "Alpaca 시세 클라이언트는 broker에 남긴다"). 통합 뒤 root의 캔들 중계(`CandleQueryHttpAdapter` → `CandleInternalController`)는 프로세스 내 호출이 된다. Alpaca 설정 3벌 정리는 13의 작은 수정 그대로다.
 - **12**: F1(Alpaca 일봉 페이지네이션 없음)은 T1의 어댑터에서 `next_page_token`을 따라가게 만들어 함께 닫는다.
 - **15**: 코인 지표가 쓰던 Frankfurter 과거 환율 조회(`HistoricalFxRatePort`)는 15가 지운다. T4는 같은 설정으로 최신 환율만 남긴다. 15가 먼저 실행되면 `FrankfurterConfig`를 지우지 말라고 15에 적어 두었다.
 - **cross-repo**: G절(환율 라벨·날짜, 차트 엔드포인트 인증, 운영 secret).
@@ -309,7 +309,7 @@ KIS 관리자 소스(`KisAdminPriceSource`·`KisAdminTokenCoordinator` 187줄)�
 
 T1 실행 결과(2026-11-15, S15):
 
-- **`MarketDataPort` 인터페이스는 만들지 않았다.** `broker/adapter/out/marketdata/AlpacaMarketDataAdapter`(public, 타입 단위 `@NamedInterface("marketdata")`)가 4-1절의 메서드 넷을 그대로 가진다: `latestPrices`, `confirmedBars`, `closesBefore`, `dailyCandles`. T3·T7과 04 단계 D는 이 클래스를 주입한다. 05 단계 R에서 `market` 모듈로 옮길 때도 클래스째 옮긴다.
+- **`MarketDataPort` 인터페이스는 만들지 않았다.** `broker/adapter/out/marketdata/AlpacaMarketDataAdapter`(public, 타입 단위 `@NamedInterface("marketdata")`)가 4-1절의 메서드 넷을 그대로 가진다: `latestPrices`, `confirmedBars`, `closesBefore`, `dailyCandles`. T3·T7과 04 단계 D는 이 클래스를 주입한다. 05 단계 R에서 `market` 모듈로 옮길 때도 클래스째 옮긴다. → 옮기지 않는다(2026-12-29 사용자 결정, `decisions.md` "Alpaca 시세 클라이언트는 broker에 남긴다").
 - 반환 타입은 기존 `BrokerCandle`이다(새 `DailyBar`·`Candle` 타입 없음). 새 값 타입은 조회 조건 `DailyCandleQuery`(기간 / 최근 N개 / 세션일 이전 N개, 조정 방식 RAW·SPLIT·ALL) 하나다. `dailyCandles`의 종목은 `String`이다(차트가 `QQQ` 같은 전략 밖 종목을 묻는다).
 - 날짜 인자는 전부 미국 세션일이다. KST 거래일을 세션일로 바꾸는 것은 호출하는 쪽이다(어댑터는 `UsTradeDates`를 쓰지 않는다). T2는 `UsTradeDates.toUsTradeDate`와 같은 규칙(KST 거래일 − 1일)을 `TradingService`의 임시 헬퍼로 썼다(`DstInfo.marketOpen()`의 뉴욕 날짜는 수동 개장에서 틀린다).
 - `confirmedBars`는 뉴욕 16:16(정규 마감 + 지연 15분) 전에 읽은 봉을 캐시하지 않는다. **완결 전 호출을 거부하지는 않는다** — 장중에 부르면 진행 중인 봉이 온다. T3에서 리포트 단계가 세션의 `closeAt + 20분` 뒤에만 부르게 하거나 `closeAt`을 인자로 받아 거부하게 한다(조기 마감일 포함).

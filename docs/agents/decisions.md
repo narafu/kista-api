@@ -413,6 +413,9 @@ DB 제약 위반은 미매핑 500 + 오류 보고로 둔다. 이유: 예상한 �
 - `NotificationRecipient`(api.notify, User 6필드): notify가 User를 모르게 한다. 변환은 `NotificationRecipients.from(User)`.
 - `TradingAccount`(trading, Account 4필드): 변환 `from(Account)`. 가드 `trading_batch_path_must_not_carry_account_aggregate`.
 
+### Alpaca 시세 클라이언트는 broker에 남긴다
+대상: `MarketDataClient`(`tradingcore.broker.adapter.out.marketdata`). 05 단계 R·14가 `market` 모듈로 옮긴다고 적었지만 옮기지 않는다. 이유: 호출처 대부분이 tradingcore(broker 모의계좌, stats, trading)라 `api.market`로는 tradingcore→api 금지에 걸리고, R7 뒤 `com.kista.market`로 가도 broker↔market(`BrokerCandle`·`BrokerApiException`)·stats↔market(`FearGreedHistoryPort`) 순환이 생긴다. 예정 브랜치 다수가 이 파일을 고친다. 재검토 조건: 시세 제공자를 바꾸거나 broker 예외 계층을 나눌 때. (2026-12-29 사용자 결정, fable 05·14)
+
 ### 게이트 대상 아님: 단일 소유 포트 시그니처 타입
 `OrderInstruction`·`OrderResult`·`CancelInstruction`·`PriceSnapshot`(broker)은 복제본이 없고 trading이 직접 소비한다. 순환은 `BrokerAccountRef`로 끊는다.
 
