@@ -404,6 +404,69 @@ class InvestmentIndexCalculatorTest {
         assertThat(result.getLast().investmentIndex()).isEqualTo(new BigDecimal("110.0000000000"));
     }
 
+    // 앞 사이클에 종료일 뒤 교체일 스냅샷이 남아 있어도 교체 흐름에는 쓰지 않는다
+    @Test
+    void 지연_롤오버_교체_흐름은_전날까지_쓴_앞_사이클_값과_비교한다() {
+        UUID strategyId = UUID.randomUUID();
+        LocalDate march10 = LocalDate.of(2026, 3, 10);
+        LocalDate march12 = LocalDate.of(2026, 3, 12);
+        StrategyCycle previous = closedCycle(strategyId, "1000", "1100", JANUARY_1, march10);
+        StrategyCycle next = activeCycle(strategyId, "5000", march10);
+
+        List<InvestmentPoint> result = calculate(
+                List.of(previous, next),
+                List.of(position(previous, LocalDate.of(2026, 3, 9), "1050"),
+                        position(previous, march12, "1200"), // 종료일 뒤에 남은 앞 사이클 스냅샷
+                        position(next, march12, "5000")),
+                LocalDate.of(2026, 3, 9), march12);
+
+        // 3/10·3/11은 앞 사이클 1050을 이어 쓰고, 3/12 교체 흐름은 5000 − 1050이라 일수익률 0
+        assertThat(pointOn(result, march12).periodReturn()).isEqualByComparingTo("0");
+    }
+
+    // 이벤트 행에 종가가 없으면 주식분 흐름은 이벤트 시각 이후(같은 시각 포함) 첫 종가로 잰다
+    @Test
+    void 종가_없는_이벤트_행의_주식분_흐름은_같은_시각의_종가부터_찾는다() {
+        StrategyCycle cycle = activeCycle(UUID.randomUUID(), "200", JANUARY_1);
+        Instant eventAt = at(FEBRUARY_1, LocalTime.of(11, 0));
+        CyclePosition base = position(cycle, UUID.randomUUID(), at(JANUARY_31, LocalTime.NOON), "100", "10", 10);
+        CyclePosition row = position(cycle, UUID.randomUUID(), eventAt, "100", null, 15); // 종가 전 등록 행
+        CyclePosition sameInstant = position(cycle, UUID.randomUUID(), eventAt, "100", "12", 15);
+        CyclePosition noon = position(cycle, UUID.randomUUID(), at(FEBRUARY_1, LocalTime.NOON), "100", "14", 15);
+        CycleCapitalEvent added = new CycleCapitalEvent(UUID.randomUUID(), cycle.id(), row.id(), CycleCapitalEvent.Kind.INJECT,
+                BigDecimal.ZERO, new BigDecimal("5"), BigDecimal.ZERO, eventAt);
+
+        List<InvestmentPoint> result = calculator.calculate(List.of(cycle),
+                List.of(base, row, sameInstant, noon), List.of(added), JANUARY_31, FEBRUARY_1);
+
+        // 흐름 = 5주 × 12(같은 시각 종가) = 60, 수익률 = (310 − 60) / 200 − 1 = 25%. 다음 종가 14를 쓰면 20%가 된다
+        assertThat(pointOn(result, FEBRUARY_1).periodReturn()).isEqualByComparingTo("0.25");
+    }
+
+    // 앞 사이클이 다음 사이클 시작일보다 늦게 끝나면(연속 교체가 아니다) 다음 사이클 첫 스냅샷 전의 날들은 평가하지 않는다
+    @Test
+    void 겹친_교체는_다음_사이클_첫_스냅샷_전의_날들을_건너뛴다() {
+        UUID strategyId = UUID.randomUUID();
+        LocalDate march9 = LocalDate.of(2026, 3, 9);
+        LocalDate march10 = LocalDate.of(2026, 3, 10);
+        LocalDate march11 = LocalDate.of(2026, 3, 11);
+        LocalDate march12 = LocalDate.of(2026, 3, 12);
+        StrategyCycle previous = closedCycle(strategyId, "1000", "1100", JANUARY_1, march12);
+        StrategyCycle next = activeCycle(strategyId, "5000", march10);
+
+        List<InvestmentPoint> result = calculate(
+                List.of(previous, next),
+                List.of(position(previous, march9, "1050"),
+                        position(previous, march11, "1080"),
+                        position(next, march12, "5000")),
+                march9, march12);
+
+        // 3/10·3/11은 다음 사이클이 대표하지만 그 값이 없다. 앞 사이클 3/11 값(1080)이 있어도 연속 교체가 아니라 이어 쓰지 않는 지금 동작을 고정한다
+        assertThat(result).extracting(InvestmentPoint::baseDate)
+                .doesNotContain(march10, march11)
+                .contains(march12);
+    }
+
     // 이벤트 없는 기존 케이스용 오버로드
     private List<InvestmentPoint> calculate(List<StrategyCycle> cycles, List<CyclePosition> positions,
                                             LocalDate from, LocalDate to) {
