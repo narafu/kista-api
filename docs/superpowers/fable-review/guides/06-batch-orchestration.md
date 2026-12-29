@@ -166,7 +166,7 @@ D1·D3은 실행을 막지 않는다. 결정 전에는 22:00 스냅샷 없이 `o
 |---|---|---|
 | S-25 거래일 경계 04:30 고정(장 마감 이동·DST별 분기 기각) | `scheduler-time-table.md:63-69` | **이미 뒤집혀 있다.** 조기 마감 커밋이 세션 기반 경계를 넣었고 04:30 고정은 개장 쪽에만 남았다. 세션 기반으로 통일한다. 당시 기각 이유("바꿀 곳이 많다")는 2-4의 한 함수로 해소된다 |
 | C-02 세션 계산 복제 유지 | backlog L583-585 | 뒤집는다(05에서 이미 판정). calendar 모듈로 |
-| S-11 "매매 helper 세분화" 유지 | memory `project_2026_07_11_full_review.md` | **유지.** 계획기·실행기·캡퍼·리포터는 배치·수동·미리보기·DCA 수집 4갈래가 공유한다(`findings/03` C절). 단 `TradingExecutionFacade`(순수 위임)는 지침서 01 단계 D에서 지운다. 단계 모델 적용 뒤 호출처가 1곳이 된 헬퍼는 인라인한다(T7) |
+| S-11 "매매 helper 세분화" 유지 | memory `project_2026_07_11_full_review.md` | **유지.** 캡퍼(`BuyOrderPriceCapper`)는 계획기와 실행기가 함께 쓰고, 계획기·실행기·리포터는 `TradingService`만 부른다(2026-12-29 호출처 확인 — 처음 적은 "4갈래가 공유"는 틀렸다). 단 `TradingExecutionFacade`(순수 위임)는 지침서 01 단계 D에서 지운다. 인라인 여부는 `decisions.md` "매매 helper 세분화 유지"를 따른다 |
 | C-01·S-26 `TradingService:79,158`의 `LocalDate.now(KST)` 유지(체크포인트 키) | backlog L586-588 | 소멸. 단계가 `tradeDate`를 인자로 받는다 |
 | C-37 재개 알림이 `e.getMessage()` 기반 | backlog L605 | 판정표의 `Missed.alert` 문구로 대체. 문구는 지금 것을 유지 |
 | S-42 재발행 스케줄러 shared 추출 보류 | memory `project_review_refactor_2026_10_31.md` | 지침서 05가 EPR 한 벌로 정리하면서 소멸 |
@@ -412,3 +412,11 @@ select count(*) from public.event_publication where completion_date is null;
 3. 사용자 부족 경고 문구의 "개장 배치(22:00) 전에"(`TradingUserNotificationAdapter`) → **"개장 전에 예수금·보유 수량 확인 바랍니다."로 바꿨다.**
 4. 수동 개장 실행이 DONE을 남기면 그날 밤 자동 개장(예약 발화·기동 재개)을 건너뛴다. 일부 전략이 실패해도 체크포인트는 DONE이고, 수동 실행 뒤 등록한 전략은 그날 AT_OPEN 주문이 없는데 `todayOpenBatchMissed`도 false다. 마감 배치도 같은 규칙(DONE이면 자동 건너뜀)이고 개장 전 수동 실행은 드문 관리자 작업이라, 리뷰 의견은 그대로 두는 쪽이다 — 배포 전 사용자가 정한다. → **그대로 둔다(DONE이면 자동 개장을 건너뜀).**
 5. 새 관리자 알림 `[개장 예약 누락] 락 획득 실패 — 거래일 X`(위 동작 변화 참고). → **받아들인다.**
+
+## 16. T4·T5·T7 실행 기록 (2026-12-29 정리)
+
+설계와 구현의 차이는 [06-t4-t7-design.md](06-t4-t7-design.md)가 갖는다. 여기는 무엇을 어느 브랜치가 했는지만 적는다. 배포 시각과 상태는 `docs/deploy-queue` 브랜치의 `DEPLOY_QUEUE.md`가 원본이다.
+
+- **T4** (브랜치 `refactor/06-t4-batch-scheduler`, `64c46a250`, 일정 #20): 스케줄러 3개를 `TradingBatchScheduler` 하나로 합쳤다. 예약·기동 재개·수동 실행이 판정표 `TradingBatchStep`의 답만 실행하고, 판정표에 M3(리포트를 기다리는 날 수동 마감 거절)을 더했다. 운영 재기동 실험은 하지 않고 `TradingBatchRestartIT`로 대신했다(11절). 1~3절 설계와 다른 점은 이 브랜치가 설계 문서 8절에 더하는 "T4 구현 결과"에 있다.
+- **T5** (브랜치 `refactor/06-t5-session-time-model`, `0af096e41`, 일정 #23): `DstInfo`·`KstTradeDates`·`MarketSession`을 지웠다. 등록 응답 `todayOpenBatchMissed`는 시작일 밤 세션의 실제 개장 시각으로 판정한다(세션을 못 읽으면 false). 휴장일 거래일 경계 04:30은 `MarketSessionTimes`로, 개장 창 끝은 `TradingBatchStep`으로 옮겼고 값은 같다. 메타 `marketSessions`를 지웠다(kista-ui는 먼저 지웠다). D3은 대상이 없어 폐기했다. 설계는 설계 문서 4절이고 따로 "구현 결과" 절은 없다 — 이 줄과 커밋 본문이 기록이다.
+- **T7** (브랜치 `refactor/06-t7-cleanup`, `563e69fa0`, 일정 #24. 후속 #24-2 `f3580ca9a`는 `PLANNED` 상수 삭제와 판정표 문서, #24-3 `dd6864a41`은 helper 결정 근거): 접수 락도 끝나면 바로 풀고 TTL을 30분(임시값)으로 줄였다. 하트비트는 하루 1회(07:35 KST), `PLANNED`는 쓰지 않는다. 호출처 1곳 헬퍼 인라인은 하지 않았다(4절 S-11). 5·6절 설계와 다른 점은 이 브랜치가 설계 문서 6절에 더하는 "T7 구현 결과"에 있다. 락 TTL을 운영 로그의 접수·리포트 소요 시간으로 확정하는 일이 #24 배포 전에 남아 있다.

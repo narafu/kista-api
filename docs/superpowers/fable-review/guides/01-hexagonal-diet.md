@@ -193,6 +193,7 @@ ArchUnit 규칙은 다음으로 바꾼다. 지키려는 성질을 패키지가 �
 
 - **넓힌다. 시점은 단계 C의 5번이 아니라 단계 C의 첫 커밋이다.** 지금 대상 밖에 있는 단일 구현 인터페이스는 2개뿐이다(`shared.platform.security.TokenBlacklistPort`, `broker.adapter.out.toss.TossTokenStore` — 최상위 인터페이스 151개를 센 결과, 중첩 인터페이스는 세지 않았다). 포트를 지우는 동안 새 인터페이스가 다른 패키지에 생기는 것을 막으려면 지우기 전에 넓혀야 한다. 로드맵 9-3대로 지금 걸리는 것을 제거 대기 목록에 넣고 켠다. `PENDING_REMOVAL_CEILING`은 그때 한 번만 올리고(82 + 새로 걸린 수) 그 뒤로는 내리기만 한다.
 - **대상**: `mainClasses`의 최상위 인터페이스 전부(`com.kista.api`·`com.kista.tradingcore`·`com.kista.shared`). 패키지 이름으로 고르지 않는다. 중첩 인터페이스는 지금처럼 대상 밖이다(단계 C를 시작할 때 한 번 세어 단일 구현이 5개를 넘으면 다시 정한다).
+- **중첩 인터페이스 재집계(2026-12-29, `3476dabe5` 기준)**: `src/main`의 `*.java`에서 들여쓴 `interface` 선언을 grep해 17개를 세고, 각각 `implements`·`extends`와 익명 클래스(`new X()`)를 grep했다. 이름 붙은 구현이 하나뿐인 것은 0개다 — 람다·메서드 참조로만 쓰는 것 10개, Spring Data 프로젝션 4개, `sealed` 1개(`TradingBatchStep.Decision`), 구현 2개짜리 2개(`AccountBalance.Fill`, `StatsResultCache.UserScopedKey`). 5개를 넘지 않아 중첩 인터페이스는 계속 대상 밖이다.
 - **영구 예외는 이름 목록이 아니라 술어로 둔다.** 이름 목록은 새 항목을 넣을 때마다 "이것도 예외인가"를 다시 판단하게 만든다. 아래에 해당하면 구현 수를 세지 않는다.
   1. 프레임워크가 구현을 만든다: `org.springframework.data.repository.Repository`의 하위(`*JpaRepository`), 애노테이션 타입.
   2. `sealed` 인터페이스(값 타입의 합 — `DcaDecision` 등).
