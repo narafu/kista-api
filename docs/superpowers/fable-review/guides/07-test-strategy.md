@@ -201,7 +201,7 @@ grep -rc "@Test" --include='*.java' src/test trading-core/src/test | awk -F: '{s
 
 테스트만 지웠다. 위임 대상 줄을 main에서 잠시 지우고(no-op) 후보 테스트를 뺀 상태로 `test`와 `integration`을 돌려, 다른 테스트가 잡을 때만 지웠다. 변이는 모두 되돌렸다.
 
-**지움(12건)**
+**지움(11건)**
 
 | 지운 테스트 | 위임 줄을 지우면 대신 실패하는 테스트 |
 |---|---|
