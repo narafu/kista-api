@@ -446,6 +446,25 @@ class BuyOrderPriceCapperTest {
         verify(orderPort, times(1)).cancelPlanned(any());
     }
 
+    @Test
+    void 투자금_추가로_리버스가_풀린_뒤_남은_쿼터매수는_예산을_묻지_않고_가격만_낮춘다() {
+        // 실제 커널 — 예수금 $4,000에서 저장된 쿼터매수가 남은 채 $20,000 추가, 현재가 $80 → cap $84.00
+        InfinitePosition released = new InfinitePosition(
+                new AccountBalance(10, new BigDecimal("100.00"), new BigDecimal("24000")), StrategyTicker.SOXL, new BigDecimal("80.00"), 20);
+        Order quotaBuy = anOrder().accountId(null).strategyCycleId(STRATEGY_CYCLE_ID).tradeDate(TODAY)
+                .orderLeg(ReverseInfiniteStrategy.LOC_BUY_LEG).quantity(BigDecimal.TEN).price(new BigDecimal("99.99")).build();
+        when(orderPort.findPlannedByCycleAndDate(STRATEGY_CYCLE_ID, TODAY)).thenReturn(List.of(quotaBuy));
+        when(orderPort.findPlannedOrPlacedByCycleAndDate(STRATEGY_CYCLE_ID, TODAY)).thenReturn(List.of(quotaBuy));
+
+        boolean needsBudget = realInfiniteCapper().capIfNeeded(StrategyType.INFINITE, false, TODAY, ACCOUNT, STRATEGY_CYCLE_ID,
+                new BigDecimal("80.00"), released, StrategyTicker.SOXL, null);
+
+        assertThat(needsBudget).isFalse();
+        verify(orderPort).cancelPlanned(quotaBuy.id());
+        verify(orderPlanner).savePlannedOrders(ordersCaptor.capture(), eq(ACCOUNT), eq(STRATEGY_CYCLE_ID));
+        assertThat(ordersCaptor.getValue()).containsExactly(quotaBuy.toPlanned().withPrice(new BigDecimal("84.00")));
+    }
+
     private Order correction(int index, String price) {
         return anOrder().accountId(null).strategyCycleId(STRATEGY_CYCLE_ID).tradeDate(TODAY)
                 .orderLeg("INFINITE_CORRECTION_0" + index).quantity(BigDecimal.ONE).price(new BigDecimal(price)).build();

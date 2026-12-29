@@ -90,23 +90,33 @@ class InfiniteCycleOrderStrategyTest {
         assertThat(strategy.conflictsWithExisting(List.of(AVG, REF, LOC_SELL), List.of(limitSell))).isFalse();
     }
 
-    // 리버스 BUY가 캡을 넘으면 상태가 리버스든(예수금만) 투자금 추가로 풀린 일반모드든 쿼터 예산으로 재산정한다
+    // 예수금 4,000에서 99.99달러 10주로 저장된 리버스 쿼터매수 — 캡 84.00
     @Test
-    @DisplayName("리버스 쿼터매수 재캡은 상태의 예수금 ÷ 4 ÷ 캡")
-    void capBuyOrders_reverseBuy_usesDepositOfEitherState() {
-        var buy = closeBuy(ReverseInfiniteStrategy.LOC_BUY_LEG);
-        var cap = new BigDecimal("10.00");
-        var deposit = new BigDecimal("1000.00");
-        PlanState normal = new InfinitePosition(new AccountBalance(10, new BigDecimal("20"), deposit), StrategyTicker.SOXL, null, 20);
+    @DisplayName("리버스 상태의 쿼터매수 재캡은 원장 예수금 ÷ 4 ÷ 캡으로 수량을 다시 정한다")
+    void capBuyOrders_reverseBuyInReverseState_recomputesQuantityFromQuota() {
+        assertReverseBuyCapped(new PlanState.ReverseInfinite(new BigDecimal("4000.00")), 11);
+    }
 
-        for (PlanState state : List.of(new PlanState.ReverseInfinite(deposit), normal)) {
-            assertThat(strategy.needsCapCheck(state)).isTrue();
-            assertThat(strategy.capBuyOrders(List.of(buy), cap, state, StrategyTicker.SOXL, TODAY)).singleElement()
-                    .satisfies(o -> {
-                        assertThat(o.price()).isEqualByComparingTo("10.00");
-                        assertThat(o.quantity()).isEqualTo(25);
-                    });
-        }
+    // 투자금 20,000 추가로 리버스가 풀린 일반모드 — 새 예수금으로 다시 정하면 71주가 된다
+    @Test
+    @DisplayName("투자금 추가로 일반모드가 된 뒤 남은 리버스 쿼터매수는 수량을 두고 가격만 캡으로 낮춘다")
+    void capBuyOrders_reverseBuyInNormalState_keepsQuantity() {
+        assertReverseBuyCapped(new InfinitePosition(new AccountBalance(10, new BigDecimal("100"), new BigDecimal("24000.00")),
+                StrategyTicker.SOXL, null, 20), 10);
+    }
+
+    private void assertReverseBuyCapped(PlanState state, int expectedQuantity) {
+        var buy = closeBuy(ReverseInfiniteStrategy.LOC_BUY_LEG).withPrice(new BigDecimal("99.99")).withQuantity(10);
+        var cap = new BigDecimal("84.00");
+
+        assertThat(strategy.needsCapCheck(state)).isTrue();
+        assertThat(strategy.capBuyOrders(List.of(buy), cap, state, StrategyTicker.SOXL, TODAY))
+                .containsExactly(buy.withPrice(cap).withQuantity(expectedQuantity));
+    }
+
+    @Test
+    @DisplayName("상태가 없으면 캡 재산정 대상이 아니다")
+    void needsCapCheck_noState_false() {
         assertThat(strategy.needsCapCheck(PlanState.NONE)).isFalse();
     }
 }

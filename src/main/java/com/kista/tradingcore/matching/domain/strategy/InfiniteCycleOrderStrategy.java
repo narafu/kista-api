@@ -114,19 +114,20 @@ public class InfiniteCycleOrderStrategy implements CycleOrderStrategy<InfiniteIn
     @Override
     public List<PlannedOrder> capBuyOrders(List<PlannedOrder> buyOrders, BigDecimal cap, PlanState state,
                                             StrategyTicker ticker, LocalDate tradeDate) {
-        BigDecimal deposit = switch (state) {
-            case InfinitePosition position -> position.deposit();
-            case PlanState.ReverseInfinite reverse -> reverse.deposit();
-            case null, default -> null;
+        return switch (state) {
+            // 리버스 쿼터매수 — 가격만 캡, 수량은 쿼터 예산 ÷ 캡 가격으로 재산정(일반모드 캡과 같은 예산 보존 방식)
+            case PlanState.ReverseInfinite reverse -> buyOrders.stream()
+                    .map(o -> isReverseQuotaBuy(o) ? capReverseQuotaBuy(o, cap, reverse.deposit()) : o).toList();
+            // 접수 전 투자금 추가·0주 인출로 리버스가 풀리면 일반모드 상태로 리버스 BUY가 들어온다 — 새 예수금은 이 주문의 예산이 아니므로 가격만 낮춘다
+            case InfinitePosition position when buyOrders.stream().anyMatch(InfiniteCycleOrderStrategy::isReverseQuotaBuy) ->
+                    PriceCapPolicy.capPrices(buyOrders, cap);
+            case InfinitePosition position -> infiniteStrategy.buildCappedBuyOrders(position, tradeDate, buyOrders, cap);
+            case null, default -> buyOrders;
         };
-        if (deposit == null) return buyOrders;
-        // 리버스 쿼터매수 — 가격만 캡, 수량은 쿼터 예산 ÷ 캡 가격으로 재산정(일반모드 캡과 같은 예산 보존 방식)
-        // 상태가 아니라 leg로 먼저 분기한다 — 접수 전 투자금 추가로 리버스가 풀리면 일반모드 상태로 리버스 BUY가 들어온다
-        if (buyOrders.stream().anyMatch(o -> ReverseInfiniteStrategy.LOC_BUY_LEG.equals(o.orderLeg()))) {
-            return buyOrders.stream().map(o -> capReverseQuotaBuy(o, cap, deposit)).toList();
-        }
-        return state instanceof InfinitePosition position
-                ? infiniteStrategy.buildCappedBuyOrders(position, tradeDate, buyOrders, cap) : buyOrders;
+    }
+
+    private static boolean isReverseQuotaBuy(PlannedOrder order) {
+        return ReverseInfiniteStrategy.LOC_BUY_LEG.equals(order.orderLeg());
     }
 
     private static PlannedOrder capReverseQuotaBuy(PlannedOrder order, BigDecimal cap, BigDecimal deposit) {
