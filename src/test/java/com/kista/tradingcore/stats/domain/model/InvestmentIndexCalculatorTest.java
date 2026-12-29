@@ -48,6 +48,22 @@ class InvestmentIndexCalculatorTest {
         assertThat(result.getLast().investmentIndex()).isEqualTo(new BigDecimal("110.0000000000"));
     }
 
+    // 같은 날·같은 사이클에 시각까지 같은 스냅샷이 둘이면 입력에서 뒤의 것으로 평가한다(DailyCycleBook.laterPosition)
+    @Test
+    void 시각이_같은_스냅샷이_둘이면_입력에서_뒤의_것으로_평가한다() {
+        StrategyCycle cycle = activeCycle(UUID.randomUUID(), "100", JANUARY_1);
+        Instant sameTime = at(FEBRUARY_1, LocalTime.NOON);
+
+        List<InvestmentPoint> result = calculate(
+                List.of(cycle),
+                List.of(position(cycle, JANUARY_31, "100"),
+                        position(cycle, sameTime, "105"),
+                        position(cycle, sameTime, "120")),
+                JANUARY_1, FEBRUARY_1);
+
+        assertThat(pointOn(result, FEBRUARY_1).investmentIndex()).isEqualTo(new BigDecimal("120.0000000000"));
+    }
+
     // 장중 100 -> 110 수익 뒤 일말에 새 사이클로 교체한다 — 추가 투입(150)·전액 재투자(110)·일부 회수(90) 모두 외부흐름이라 수익은 10%로 같다
     @ParameterizedTest
     @ValueSource(strings = {"150", "110", "90"})

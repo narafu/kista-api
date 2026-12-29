@@ -66,10 +66,11 @@ class StatsCurveIndexDivergenceTest {
         statsService = new StatsServicesFixture(accountPort, strategyPort, strategyCyclePort, cyclePositionPort, CLOCK);
     }
 
-    // 두 계산의 날짜별 결과 — 곡선은 스냅샷이 있는 날만 점이 나온다
-    record Both(Map<LocalDate, String> curve, Map<LocalDate, String> index) {
+    // 두 계산의 날짜별 결과 — 곡선은 스냅샷이 있는 날만 점이 나온다. principal은 곡선 점의 원금
+    record Both(Map<LocalDate, String> curve, Map<LocalDate, String> index, Map<LocalDate, String> principal) {
         String curveOn(String date) { return curve.get(LocalDate.parse(date)); }
         String indexOn(String date) { return index.get(LocalDate.parse(date)); }
+        String principalOn(String date) { return principal.get(LocalDate.parse(date)); }
     }
 
     private Both run(List<StrategyCycle> cycles, List<CyclePosition> positions, UUID... strategyIds) {
@@ -88,15 +89,17 @@ class StatsCurveIndexDivergenceTest {
         when(cyclePositionPort.findByCycleIdsAndRange(any(), any(), any())).thenReturn(positions);
 
         Map<LocalDate, String> curve = new TreeMap<>();
+        Map<LocalDate, String> principal = new TreeMap<>();
         for (EquityPoint p : statsService.getEquityCurve(USER_ID, Currency.USD, null, null, TO).points()) {
             curve.put(p.date(), p.totalAsset().stripTrailingZeros().toPlainString());
+            principal.put(p.date(), p.principal().stripTrailingZeros().toPlainString());
         }
         Map<LocalDate, String> index = new TreeMap<>();
         for (InvestmentPoint p : calculator.calculate(cycles, positions, List.of(), LocalDate.of(2026, 3, 1), TO)) {
             index.put(p.baseDate(), p.investmentIndex().stripTrailingZeros().toPlainString()
                     + "(" + p.periodReturn().stripTrailingZeros().toPlainString() + ")");
         }
-        return new Both(curve, index);
+        return new Both(curve, index, principal);
     }
 
     // 날짜 d의 지수 일수익률 문자열 — 점이 없으면 null
@@ -241,6 +244,10 @@ class StatsCurveIndexDivergenceTest {
         assertThat(r.curveOn("2026-03-07")).isEqualTo("1030");
         assertThat(r.curveOn("2026-03-08")).isEqualTo("5000"); // B 시작일
         assertThat(r.curveOn("2026-03-09")).isEqualTo("5100");
+        // 원금: 3/5~3/7은 A의 1000만 — 아직 시작하지 않은 B는 체인 보정(chainUpTo)에 들어가지 않는다
+        assertThat(r.principalOn("2026-03-05")).isEqualTo("1000");
+        assertThat(r.principalOn("2026-03-06")).isEqualTo("1000");
+        assertThat(r.principalOn("2026-03-07")).isEqualTo("1000");
         // 지수: 3/5~3/7은 A(1010/1000, 1020/1010, 1030/1020), 3/8은 교체 흐름을 빼 A 1040/1030
         assertThat(ret(r, "2026-03-05")).isEqualTo("0.01");
         assertThat(ret(r, "2026-03-06")).isEqualTo("0.0099009901");

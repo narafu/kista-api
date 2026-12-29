@@ -192,6 +192,29 @@ class StatsServicesTest {
         assertThat(summary.activePrincipal()).isEqualByComparingTo("1000.00");
     }
 
+    // 최신 스냅샷이 시각까지 같으면 id가 큰 행을 쓴다 — 포트가 id 역순으로 돌려줘도 요약이 정렬해 고정한다
+    @Test
+    void 진행_중_사이클의_시각이_같은_스냅샷은_id_순으로_마지막_행을_쓴다() {
+        stubUserWithStrategy();
+        StrategyCycle active = activeCycle("1000.00", "2026-06-01");
+        when(strategyCyclePort.findByStrategyIds(any())).thenReturn(List.of(active));
+        Instant sameTime = Instant.parse("2026-06-02T07:00:00Z");
+        UUID earlierId = UUID.fromString("01900000-0000-7000-8000-000000000001");
+        UUID laterId = UUID.fromString("01900000-0000-7000-8000-000000000002");
+        when(cyclePositionPort.findByCycleIdsAndRange(any(), any(), any())).thenReturn(List.of(
+                aCyclePosition().id(laterId).strategyCycleId(active.id()).deposit(new BigDecimal("500.00"))
+                        .closingPrice(new BigDecimal("58.00")).avgPrice(new BigDecimal("50.00")).holdings(BigDecimal.valueOf(10))
+                        .createdAt(sameTime).build(),
+                aCyclePosition().id(earlierId).strategyCycleId(active.id()).deposit(new BigDecimal("500.00"))
+                        .closingPrice(new BigDecimal("53.00")).avgPrice(new BigDecimal("50.00")).holdings(BigDecimal.valueOf(10))
+                        .createdAt(sameTime).build()));
+
+        StatsSummary summary = statsService.getSummary(USER_ID, Currency.USD);
+
+        // id가 큰 행 500 + 10 × 58.00 = 1080 − 원금 1000 (id가 작은 행이면 30)
+        assertThat(summary.totalUnrealizedPnl()).isEqualByComparingTo("80.00");
+    }
+
     @Test
     void VR_사이클도_개장_평가를_원금으로_쓰고_진행_중_목록은_포지션을_조회하지_않는다() {
         UUID vrStrategyId = UUID.randomUUID();
