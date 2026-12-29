@@ -55,7 +55,7 @@
 - Ticker 추가 시 증권사 거래소 코드 레지스트리도 갱신. PRIVACY·VR 등록 ticker는 `StrategyCreationSettings.ticker()` 고정값(PRIVACY=SOXL, VR=TQQQ)
 
 ### 보안·필터
-`@Component` Filter + `addFilterBefore()`는 `FilterRegistrationBean.setEnabled(false)`. `/api/internal/**`(FIDA 경로)는 `X-Internal-Token`. CORS에 PATCH. 라우트는 첫 매치 우선 → `modules/shared/platform.md`
+`@Component` Filter + `addFilterBefore()`는 `FilterRegistrationBean.setEnabled(false)`. `/api/internal/**`(FIDA 경로)는 `X-Internal-Token`. CORS에 PATCH. 라우트는 첫 매치 우선 → `modules/shared/platform-security.md`
 
 ### 주석·로그
 - 신규 코드는 주석을 함께 쓴다: 필드 `// 역할 한 줄`, 로직 블록 직전 단계 설명 한 줄, 코드값 `"840" // 국가코드: 미국`. Javadoc·블록 주석 금지
