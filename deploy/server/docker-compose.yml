@@ -38,6 +38,10 @@ services:
       - data_net     # kista-infra postgres/redis 접근용
     stop_grace_period: 35s   # Spring graceful shutdown 30s + 여유 5s
     mem_limit: 2048m         # 힙1280m + 메타384m + 코드캐시96m + 네이티브 여유 — 앱 2종+인프라+UI limit 합계를 호스트 12GB(11.6GiB) 이하로 유지
+    # 앱은 권한이 필요 없다(non-root appuser, 8080 바인딩) — 모든 capability를 버리고 setuid 승격을 막는다(kista-infra 전수조사 P8)
+    cap_drop: [ALL]
+    security_opt:
+      - no-new-privileges:true
     restart: unless-stopped
     healthcheck: *healthcheck
     logging: *logging
@@ -72,6 +76,10 @@ services:
                               # kista-infra(postgres 3072+redis 256+caddy 256)+kista-ui 1536 포함 10240m — 호스트 11.6GiB 이하
                               # 예외: kista-web blue/green 교체 중 수 분간은 kista-web 2개(+2048m)로 합계가 호스트를 넘는다 — limit은 예약 아닌 상한, 실측 RSS 기준 여유(2026-10-02 결정)
                               # kista-ui blue/green 교체 중에도 같은 예외 — kista-ui 2개(+1536m). 전역 reconcile 락으로 두 앱의 교체는 겹치지 않는다
+    # 앱은 권한이 필요 없다(non-root appuser, 8080 바인딩) — 모든 capability를 버리고 setuid 승격을 막는다(kista-infra 전수조사 P8)
+    cap_drop: [ALL]
+    security_opt:
+      - no-new-privileges:true
     restart: unless-stopped
     healthcheck: *healthcheck
     logging: *logging

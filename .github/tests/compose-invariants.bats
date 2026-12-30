@@ -55,3 +55,11 @@ block() { awk -v s="  $1:" '$0 == s {on=1; next} on && /^  [a-z]/ {exit} on' "$D
   block kista-worker | grep -q 'KISTA_ROLE: worker'
   [ "$(grep -vE '^[[:space:]]*#' "$D/docker-compose.yml" | grep -cE 'SCHEDULER_ENABLED|APP_JAR|SERVER_PORT')" -eq 0 ]
 }
+
+@test "권한: 2 role 모두 cap_drop ALL + no-new-privileges, cap_add·privileged 없음" {
+  for r in kista-worker kista-web; do
+    [ "$(block "$r" | grep -vE '^[[:space:]]*#' | grep -c 'cap_drop: \[ALL\]')" -eq 1 ]
+    [ "$(block "$r" | grep -vE '^[[:space:]]*#' | grep -c -- '- no-new-privileges:true')" -eq 1 ]
+  done
+  [ "$(grep -vE '^[[:space:]]*#' "$D/docker-compose.yml" | grep -cE 'cap_add|privileged')" -eq 0 ]
+}
