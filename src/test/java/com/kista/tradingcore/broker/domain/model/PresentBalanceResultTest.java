@@ -39,8 +39,9 @@ class PresentBalanceResultTest {
         assertThat(result.totalEvalProfit()).isEqualByComparingTo("14000");
         // 매입금액KRW = 100×1400 = 140,000 → 수익률 = 14000/140000×100 = 10.00%
         assertThat(result.totalReturnRate()).isEqualByComparingTo("10.00");
-        // krwAsUsd = 140000/1400 = 100.00 → totalDeposit = 1000 + 100 = 1100.00
-        assertThat(result.depositActual()).isEqualByComparingTo("1100.00");
+        // 예수금은 통화별로 그대로 — USD에 KRW 환산분을 섞지 않는다
+        assertThat(result.depositUsd()).isEqualByComparingTo("1000.00");
+        assertThat(result.depositKrw()).isEqualByComparingTo("140000");
         assertThat(result.exchangeRateKrwPerUsd()).isEqualByComparingTo("1400");
     }
 
@@ -60,8 +61,9 @@ class PresentBalanceResultTest {
         assertThat(result.totalAsset()).isEqualByComparingTo("50000");
         assertThat(result.totalEvalProfit()).isEqualByComparingTo("0");
         assertThat(result.totalReturnRate()).isEqualByComparingTo("0");
-        // 환율 0 → krwAsUsd = 0 → totalDeposit = deposit
-        assertThat(result.depositActual()).isEqualByComparingTo("1000.00");
+        // 환율과 무관하게 통화별 예수금 그대로
+        assertThat(result.depositUsd()).isEqualByComparingTo("1000.00");
+        assertThat(result.depositKrw()).isEqualByComparingTo("50000");
     }
 
     // 평단 0 경계값 — 0 나눗셈 방지, 종목 수익률 0
@@ -95,7 +97,7 @@ class PresentBalanceResultTest {
         assertThat(result.totalAsset()).isEqualByComparingTo("770000");
         assertThat(result.totalEvalProfit()).isEqualByComparingTo("0");
         assertThat(result.totalReturnRate()).isEqualByComparingTo("0");
-        // totalDeposit = 500 + 70000/1400(=50.00) = 550.00
-        assertThat(result.depositActual()).isEqualByComparingTo("550.00");
+        assertThat(result.depositUsd()).isEqualByComparingTo("500.00");
+        assertThat(result.depositKrw()).isEqualByComparingTo("70000");
     }
 }

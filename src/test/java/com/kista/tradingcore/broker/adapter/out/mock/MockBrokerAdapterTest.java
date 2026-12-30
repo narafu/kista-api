@@ -439,5 +439,8 @@ class MockBrokerAdapterTest {
         PresentBalanceResult result = adapter().getPresentBalance(ACCOUNT);
 
         assertThat(result).isNotNull();
+        // 모의계좌는 원화 예수금이 없다 — USD 원장 예수금만
+        assertThat(result.depositUsd()).isEqualByComparingTo("500.00");
+        assertThat(result.depositKrw()).isEqualByComparingTo("0");
     }
 }

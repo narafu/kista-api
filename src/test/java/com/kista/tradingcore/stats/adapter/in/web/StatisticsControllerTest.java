@@ -44,7 +44,7 @@ class StatisticsControllerTest {
     void portfolio_returns_200_with_result() throws Exception {
         PresentBalanceResult result = new PresentBalanceResult(
                 List.of(), new BigDecimal("1000.00"), new BigDecimal("50.00"), new BigDecimal("5.0"),
-                BigDecimal.ZERO, BigDecimal.ZERO
+                new BigDecimal("7926.03"), new BigDecimal("120000"), new BigDecimal("1450")
         );
         when(accountStatistics.getPresentBalance(eq(ACCOUNT_ID), any()))
                 .thenReturn(result);
@@ -52,7 +52,11 @@ class StatisticsControllerTest {
         mockMvc.perform(get("/api/accounts/" + ACCOUNT_ID + "/portfolio")
                         .with(authentication(userToken(DEV_USER_UUID))))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.summary.totalAsset").value(1000.00));
+                .andExpect(jsonPath("$.summary.totalAsset").value(1000.00))
+                // 예수금은 통화별로 따로 내리고, 쓰지 않는 USD 총자산 칸은 없다
+                .andExpect(jsonPath("$.summary.deposit").value(7926.03))
+                .andExpect(jsonPath("$.summary.depositKrw").value(120000))
+                .andExpect(jsonPath("$.summary.totalAssetActual").doesNotExist());
     }
 
     @Test

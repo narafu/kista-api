@@ -4821,7 +4821,11 @@
       "PortfolioSummaryDto" : {
         "properties" : {
           "deposit" : {
-            "description" : "USD 예수금",
+            "description" : "USD 예수금 (원화 환산분 미포함, 토스는 USD 매수가능금액)",
+            "type" : "number"
+          },
+          "depositKrw" : {
+            "description" : "KRW 예수금 (원화 그대로, 토스는 KRW 매수가능금액)",
             "type" : "number"
           },
           "evalProfitUsdSum" : {
@@ -4840,10 +4844,6 @@
             "description" : "총자산 (KRW)",
             "type" : "number"
           },
-          "totalAssetActual" : {
-            "description" : "USD 총자산 (포지션 평가금 + 예수금)",
-            "type" : "number"
-          },
           "totalEvalProfit" : {
             "description" : "총평가손익 (KRW)",
             "type" : "number"
@@ -4853,7 +4853,7 @@
             "type" : "number"
           }
         },
-        "required" : [ "deposit", "evalProfitUsdSum", "exchangeRateKrwPerUsd", "posEvalUsd", "totalAsset", "totalAssetActual", "totalEvalProfit", "totalReturnRate" ],
+        "required" : [ "deposit", "depositKrw", "evalProfitUsdSum", "exchangeRateKrwPerUsd", "posEvalUsd", "totalAsset", "totalEvalProfit", "totalReturnRate" ],
         "type" : "object"
       },
       "PortfolioSummaryResponse" : {
