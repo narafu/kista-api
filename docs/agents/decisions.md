@@ -61,8 +61,8 @@ CLOSED 모듈의 NamedInterface는 타입 단위 `api`(바깥이 쓰는 타입�
 ### `UserFcmCleanupListener`는 user 모듈에 둔다
 이유: notify는 순수 outbound여야 한다. 재검토 조건: 없음. (2026-10-31)
 
-### feargreed 어댑터 중복(root ↔ trading-core) 유지
-이유: trading-core는 root를 호출할 수 없다. DCA FEAR_GREED 조건은 최신 점수 1건을 fail-open으로 즉시 읽어야 한다. 재검토 조건: 05 통합(단계 M·X)으로 프로세스 경계가 없어질 때. (2026-10-31)
+### feargreed 어댑터 한 벌로 합침(2026-10-31 "중복 유지"를 뒤집음)
+한 프로세스가 된 뒤 재검토 조건이 충족돼, trading의 `FearGreedIndexPort`를 market `FearGreedLatestService`가 구현한다(`FearGreedHistoryPort`와 같은 포트 역전). CNN 호출·0~100 검증이 한 벌이 되고, 실시간 조회가 두 번 실패하면 직전 미국 장 마감 뒤 저장된 스냅샷을 쓴다. 백테스트(`FearGreedSessions`)와 같은 대체 규칙이다. AT_CLOSE 규칙은 장중 값 대신 직전 장 마감 뒤 스냅샷만 쓴다. 백테스트와 같은 값으로 판정하려는 것이고, 장중 급변은 반영하지 않는다(사용자 결정). 재검토 조건: CNN 실시간 값과 스냅샷이 자주 어긋날 때, 장중 급변을 판정에 넣고 싶을 때. (2026-12-21, 공포탐욕 수집 점검 D1·A2·B4)
 
 ### 예외 핸들러 오류 보고, `FcmAdapter.addAllTokens` 통합 보류
 이유: 2026-10-31 보류로 확정했다. 예외 advice 자체는 S5 P1에서 platform `ProblemDetailExceptionHandler` 하나로 합쳤고, 오류 보고는 프로세스별 `ExceptionReporter`다. 재검토 조건: 05 통합 뒤 프로세스가 하나가 될 때. (2026-10-31)

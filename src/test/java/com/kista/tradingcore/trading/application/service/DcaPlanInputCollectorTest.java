@@ -59,6 +59,7 @@ import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
@@ -470,20 +471,32 @@ class DcaPlanInputCollectorTest {
     }
 
     @Test
-    void fear_greed_condition_uses_latest_value() {
+    void at_close_fear_greed_uses_snapshot_after_last_close_not_live_value() {
         fearGreedDca("25");
-        when(fearGreedPort.latest()).thenReturn(Optional.of(new BigDecimal("20.00")));
+        when(fearGreedPort.afterLastClose()).thenReturn(Optional.of(new BigDecimal("20.00")));
 
         List<PlannedOrder> plan = plan(EnumSet.of(OrderTiming.AT_CLOSE), List.of(), null, ledger);
 
         assertThat(plan).isNotEmpty();
+        verify(fearGreedPort).afterLastClose();
+        verify(fearGreedPort, never()).latest();
+    }
+
+    @Test
+    void at_open_fear_greed_uses_latest_value() {
+        dcaWith(OrderDirection.BUY, OrderType.MOO, new DcaCondition(DcaIndicator.FEAR_GREED, DcaOperator.LTE, null, new BigDecimal("25")));
+        when(fearGreedPort.latest()).thenReturn(Optional.of(new BigDecimal("20.00")));
+
+        collector.collect(ctx, TRADE_DATE, EnumSet.of(OrderTiming.AT_OPEN), List.of(), null, ledger);
+
         verify(fearGreedPort).latest();
+        verify(fearGreedPort, never()).afterLastClose();
     }
 
     @Test
     void fear_greed_unavailable_records_data_unavailable() {
         fearGreedDca("25");
-        when(fearGreedPort.latest()).thenReturn(Optional.empty());
+        when(fearGreedPort.afterLastClose()).thenReturn(Optional.empty());
 
         assertThat(plan(EnumSet.of(OrderTiming.AT_CLOSE), List.of(), null, ledger)).isEmpty();
         assertSkipped(DcaSkipReason.DATA_UNAVAILABLE).extracting(DcaRuleDecision.Skipped::detail).isEqualTo("공포탐욕지수 조회 실패");
@@ -501,19 +514,19 @@ class DcaPlanInputCollectorTest {
     @Test
     void fear_greed_memoized_within_ttl_and_failure_not_cached() {
         fearGreedDca("25");
-        when(fearGreedPort.latest()).thenReturn(Optional.empty(), Optional.of(new BigDecimal("20.00")));
+        when(fearGreedPort.afterLastClose()).thenReturn(Optional.empty(), Optional.of(new BigDecimal("20.00")));
 
         plan(EnumSet.of(OrderTiming.AT_CLOSE), List.of(), null, ledger); // 실패 — 캐시 안 됨
         plan(EnumSet.of(OrderTiming.AT_CLOSE), List.of(), null, ledger); // 재조회 성공 — 캐시
         plan(EnumSet.of(OrderTiming.AT_CLOSE), List.of(), null, ledger); // 캐시 적중
 
-        verify(fearGreedPort, times(2)).latest();
+        verify(fearGreedPort, times(2)).afterLastClose();
     }
 
     @Test
     void fear_greed_refetched_after_ttl_expires() {
         fearGreedDca("25");
-        when(fearGreedPort.latest()).thenReturn(Optional.of(new BigDecimal("20.00")));
+        when(fearGreedPort.afterLastClose()).thenReturn(Optional.of(new BigDecimal("20.00")));
         Instant start = Instant.parse("2026-10-13T19:30:00Z");
         AtomicReference<Instant> now = new AtomicReference<>(start);
         collector.clock = now::get;
@@ -524,7 +537,7 @@ class DcaPlanInputCollectorTest {
         now.set(start.plus(Duration.ofMinutes(10)));
         plan(EnumSet.of(OrderTiming.AT_CLOSE), List.of(), null, ledger); // TTL 경과 — 재조회
 
-        verify(fearGreedPort, times(2)).latest();
+        verify(fearGreedPort, times(2)).afterLastClose();
     }
 
     private static Order plannedBuy(BatchContext c, OrderStatus status, int qty, String price) {

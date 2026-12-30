@@ -43,7 +43,6 @@ import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
-import java.util.concurrent.atomic.AtomicReference;
 
 // 주식 DCA plan() 입력 수집 — 규칙마다 판정 이력·기존 주문 복구·timing·실행일 확인 후 250봉 종가(신선도 검증·세션 캐시)·
 // 원장 기준 매수·매도 상한·CNN 지수를 모은다(증권사 잔고 미조회). 부작용 없음(이력 기록 안 함) — 프리뷰도 이 경로를 타며, 복구 기록은 배치(TradingCandidatePlanner)가 한다
@@ -65,8 +64,8 @@ class DcaPlanInputCollector {
     private final TradingBatchRunPort batchRunPort;         // 마감 리포트 여부 — 리포트 후엔 취소분 체결이 원장에 반영됨
     // (ticker, US 세션) → 검증된 종가 — 세션 이전 확정 봉은 불변이라 배치·전략 간 공유, 실패는 캐시하지 않음
     private final Map<CandleKey, List<BigDecimal>> closeCache = new ConcurrentHashMap<>();
-    // 최신 CNN 지수 단기 메모 — 같은 배치의 전략들이 공유, TTL 경과·실패 시 재조회
-    private final AtomicReference<FearGreedMemo> fearGreedMemo = new AtomicReference<>();
+    // timing별 CNN 지수 단기 메모 — 같은 배치의 전략들이 공유, TTL 경과·실패 시 재조회
+    private final Map<OrderTiming, FearGreedMemo> fearGreedMemo = new ConcurrentHashMap<>();
     InstantSource clock = InstantSource.system(); // TTL 판정용 시계 — 테스트에서 고정 시계로 교체
     // 직전 US 개장일 세션 메모 — 일봉 신선도 검증에서 같은 세션의 전략들이 캘린더 스캔을 공유
     private final Map<LocalDate, LocalDate> previousOpenCache = new ConcurrentHashMap<>();
@@ -167,15 +166,17 @@ class DcaPlanInputCollector {
         return null;
     }
 
-    // FEAR_GREED 조건이 있을 때만 배치 시점 최신 CNN 지수 — TTL 메모, 실패면 null(DATA_UNAVAILABLE)·캐시 안 함
+    // FEAR_GREED 조건이 있을 때만 CNN 지수 — AT_OPEN은 배치 시점 최신값, AT_CLOSE는 직전 장 마감 뒤 스냅샷(백테스트와 같은 값, 사용자 결정 2026-12-21).
+    // timing별 TTL 메모, 실패면 null(DATA_UNAVAILABLE)·캐시 안 함
     // ponytail: 병렬 그룹이 동시에 만료를 보면 CNN을 중복 호출할 수 있다 — 호출 수가 문제되면 락으로 감쌀 것
     private BigDecimal loadFearGreed(DcaRule rule) {
         if (!rule.hasIndicator(DcaIndicator.FEAR_GREED)) return null;
-        FearGreedMemo memo = fearGreedMemo.get();
+        OrderTiming timing = rule.timing();
+        FearGreedMemo memo = fearGreedMemo.get(timing);
         Instant now = clock.instant();
         if (memo != null && memo.fetchedAt().plus(FEAR_GREED_TTL).isAfter(now)) return memo.value();
-        BigDecimal value = fearGreedIndexPort.latest().orElse(null);
-        if (value != null) fearGreedMemo.set(new FearGreedMemo(value, now));
+        BigDecimal value = (timing == OrderTiming.AT_CLOSE ? fearGreedIndexPort.afterLastClose() : fearGreedIndexPort.latest()).orElse(null);
+        if (value != null) fearGreedMemo.put(timing, new FearGreedMemo(value, now));
         return value;
     }
 

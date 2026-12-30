@@ -4,7 +4,7 @@ import org.springframework.http.HttpHeaders;
 import org.springframework.http.client.ClientHttpRequestInterceptor;
 import org.springframework.web.client.RestClient;
 
-// CNN 공포탐욕지수 API용 RestClient 팩토리 — root market·trading-core DCA가 같은 브라우저 헤더를 공유한다
+// CNN 공포탐욕지수 API용 RestClient 팩토리 — market 수집·DCA 최신값이 같은 클라이언트를 쓴다
 public final class CnnRestClients {
 
     private CnnRestClients() {}
