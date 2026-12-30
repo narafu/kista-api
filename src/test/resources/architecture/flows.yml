@@ -1111,7 +1111,7 @@ flows:
         to: [db]
         title: 알림 종류 on/off
         desc: >-
-          알림 종류별 스위치(TradingAlertToggle)로 수신 여부를 저장한다.
+          알림 종류별 스위치(NotificationTypeToggle)로 수신 여부를 저장한다.
           종류는 매매 결산, 진행 상황(사이클 종료·시작, DCA 미주문), 문제 알림(오류·부족·자동 일시정지), API 키 만료, 장 시작/마감, 가계부 등록 6가지이며 저장하지 않은 종류는 켜진 것으로 본다.
         code: [SettingsController#updateNotificationPref, UserSettingsService#updateNotificationPref]
         state: "user_notification_prefs → 종류별 enabled"
