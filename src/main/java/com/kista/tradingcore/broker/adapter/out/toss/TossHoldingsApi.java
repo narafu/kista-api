@@ -45,7 +45,7 @@ class TossHoldingsApi implements PortfolioPort, MarginPort, SellableQuantityPort
     // ── TossMarginPort ─────────────────────────────────────────────────────────
 
     // 토스 cashBuyingPower(USD)는 달러 현금만이다 — 메리츠와 달리 원화를 환산해 넣지 않아 매수 전에 달러로 환전해 둬야 한다
-    // (2026-12-30 실측: 토스 계좌 상세 예수금 USD 0.01 + KRW 50,000). 원장이 충분해도 원화만 있으면 미리보기·개장 전 알림이
+    // (2026-12-30 실측: 원화만 있는 계좌에서 USD는 0에 가깝고 KRW는 따로 나왔다). 원장이 충분해도 원화만 있으면 미리보기·개장 전 알림이
     // ACCOUNT_CASH_SHORTFALL이고, 매수는 토스가 422 insufficient-buying-power로 거절한다(공식 FAQ: Open API 주문은 자동환전 미지원, 실주문은 미실측)
     @Override
     public BigDecimal getUsdBuyableAmount(BrokerAccountRef account) {
