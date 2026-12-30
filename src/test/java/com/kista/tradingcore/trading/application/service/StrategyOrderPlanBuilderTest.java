@@ -139,7 +139,7 @@ class StrategyOrderPlanBuilderTest {
                 .thenReturn(new TradingBalanceLoader.BalanceLoad(balance, null));
         var dcaInputs = new DcaInput(List.of());
         when(orderPort.findPlannedOrPlacedByCycleAndDate(cycle.id(), today)).thenReturn(List.of());
-        when(dcaInputCollector.collect(any(), eq(today), any(), eq(List.of()), isNull(), eq(balance)))
+        when(dcaInputCollector.collectForPreview(any(), eq(today), any(), eq(List.of()), eq(balance)))
                 .thenReturn(new DcaCollected(dcaInputs, Map.of()));
         CycleOrderStrategy.OrderPlan plan = new CycleOrderStrategy.OrderPlan(PlanState.NONE, List.of());
         when(orderComputer.compute(balance, account.id(),

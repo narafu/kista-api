@@ -105,7 +105,7 @@ class TradingCandidatePlannerDcaTest {
 
     private TradingCandidatePlanner.CyclePlanCandidate candidate() {
         return new TradingCandidatePlanner.CyclePlanCandidate(
-                new TradingCandidatePlanner.CycleState(ctx, null, null, null, null), List.of(planned), false, Map.of("DCA_" + KEY, REFERENCE));
+                new TradingCandidatePlanner.CycleState(ctx, LEDGER, null, null, null), List.of(planned), false, Map.of("DCA_" + KEY, REFERENCE));
     }
 
     static final CycleOrderStrategies STRATEGIES = new CycleOrderStrategies(List.of(new DcaCycleOrderStrategy()));
@@ -208,6 +208,45 @@ class TradingCandidatePlannerDcaTest {
 
         assertThat(result.savedContexts()).doesNotContain(ctx);
         verify(orderPlanner, never()).savePlannedOrders(any(), any(), any());
+        // 회차가 이력 없이 사라지지 않게 규칙 단위 skip으로 남긴다 — 일반 잔고 부족 알림과 중복 발행하지 않는다
+        verify(recorder).recordSkipped(ctx, DAY, KEY, OrderDirection.BUY, DcaSkipReason.INSUFFICIENT_BALANCE,
+                "매수 합계 필요 274.44(기준가의 105%) > 가용 100.00", REFERENCE);
+        verify(publisher, never()).publishEvent(any(InsufficientBalanceEvent.class));
+    }
+
+    private TradingCandidatePlanner.CyclePlanCandidate sellCandidate(int quantity) {
+        PlannedOrder sell = PlannedOrder.of(DAY, StrategyTicker.UPRO, OrderType.MOC, OrderDirection.SELL, quantity,
+                REFERENCE, OrderTiming.AT_CLOSE, "DCA_" + KEY2);
+        return new TradingCandidatePlanner.CyclePlanCandidate(
+                new TradingCandidatePlanner.CycleState(ctx, LEDGER, null, null, null), List.of(sell), false, Map.of("DCA_" + KEY2, REFERENCE));
+    }
+
+    private void stubLedgerHoldings(int holdings) {
+        when(positionPort.findLatestOne(ctx.currentCycle().id())).thenReturn(Optional.of(CyclePosition.tradeSnapshot(
+                ctx.currentCycle().id(), new AccountBalance(holdings, new BigDecimal("80.00"), BigDecimal.ZERO), null)));
+        when(orderPort.findPlannedOrPlacedByCycleAndDate(ctx.currentCycle().id(), DAY)).thenReturn(List.of());
+    }
+
+    @Test
+    void sell_is_dropped_when_shares_were_withdrawn_after_planning() throws Exception {
+        stubLedgerHoldings(4); // 계획 때 10주 → 인출로 4주, 매도 계획 5주
+
+        TradingCandidatePlanner.SaveAllocationResult result = planner.saveAllocatedOrders(List.of(sellCandidate(5)), DAY);
+
+        assertThat(result.savedContexts()).doesNotContain(ctx);
+        verify(orderPlanner, never()).savePlannedOrders(any(), any(), any());
+        verify(recorder).recordSkipped(ctx, DAY, KEY2, OrderDirection.SELL, DcaSkipReason.INSUFFICIENT_HOLDINGS,
+                "계획 뒤 보유 수량이 줄어듦", REFERENCE);
+    }
+
+    @Test
+    void sell_within_reduced_holdings_is_saved() throws Exception {
+        stubLedgerHoldings(5);
+
+        TradingCandidatePlanner.SaveAllocationResult result = planner.saveAllocatedOrders(List.of(sellCandidate(5)), DAY);
+
+        assertThat(result.savedContexts()).contains(ctx);
+        verify(recorder, never()).recordSkipped(any(), any(), any(), any(), any(), any(), any());
     }
 
     @Test

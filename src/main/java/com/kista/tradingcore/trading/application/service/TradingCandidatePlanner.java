@@ -12,6 +12,8 @@ import com.kista.tradingcore.matching.domain.model.*;
 import com.kista.tradingcore.matching.domain.strategy.CycleOrderStrategies;
 import com.kista.tradingcore.matching.domain.strategy.CycleOrderStrategy;
 import com.kista.tradingcore.privacy.domain.model.PrivacyTradeBase;
+import com.kista.shared.kernel.Currency;
+import com.kista.shared.kernel.DcaSkipReason;
 import com.kista.shared.kernel.OrderDirection;
 import com.kista.shared.kernel.OrderTiming;
 import com.kista.tradingcore.trading.application.event.InsufficientBalanceEvent;
@@ -217,7 +219,7 @@ class TradingCandidatePlanner {
         Map<UUID, List<Slot>> slotsByAccount = new LinkedHashMap<>();
         candidates.stream()
                 .filter(candidate -> !candidate.creatableOrders().isEmpty())
-                .map(candidate -> new Slot(candidate.state().ctx(), candidate.creatableOrders()))
+                .map(candidate -> new Slot(candidate.state().ctx(), candidate.state().balance(), candidate.creatableOrders()))
                 .forEach(slot -> slotsByAccount
                         .computeIfAbsent(slot.ctx().account().id(), _ -> new ArrayList<>())
                         .add(slot));
@@ -241,6 +243,14 @@ class TradingCandidatePlanner {
 
         for (AccountAllocation accountAllocation : parallelRunner.runAll(tasks)) {
             savedContexts.addAll(accountAllocation.savedContexts());
+            // 알림은 텔레그램 HTTP를 동기로 타므로 계좌 락 밖에서 낸다
+            for (DroppedOrders dropped : accountAllocation.dropped()) {
+                if (recordsRounds(dropped.ctx())) {
+                    recordDcaDropped(dropped, tradeDate, dcaReferencePrices.getOrDefault(dropped.ctx(), Map.of()));
+                } else {
+                    batchGuard.notifyUser(dropped.ctx(), "주문 계획 뒤 보유 수량이 줄어 이번 매도 주문을 내지 않았습니다.");
+                }
+            }
             for (BatchContext ctx : accountAllocation.rejectedContexts()) {
                 batchGuard.runSafely("예수금 부족 알림", ctx, () -> {
                         eventPublisher.publishEvent(InsufficientBalanceEvent.ledgerRejected(
@@ -266,11 +276,30 @@ class TradingCandidatePlanner {
         });
     }
 
-    // 원장 판정 대상 슬롯 — 사이클(ctx)과 신규 생성 가능한 주문
-    private record Slot(BatchContext ctx, List<PlannedOrder> orders) {}
+    // 저장 직전 원장 판정에서 빠진 DCA 주문을 규칙마다 회차 skip으로 기록·알림한다 — 이력이 없으면 화면에 회차가 아예 없던 것처럼 보인다. 기록 실패가 이미 저장한 주문의 접수를 막지 않게 따로 격리한다
+    private void recordDcaDropped(DroppedOrders dropped, LocalDate tradeDate, Map<String, BigDecimal> referencePrices)
+            throws InterruptedException {
+        for (PlannedOrder order : dropped.orders()) {
+            batchGuard.runSafely("DCA 회차 이력 기록", dropped.ctx(), () -> {
+                dcaExecutionRecorder.recordSkipped(dropped.ctx(), tradeDate, DcaRule.ruleKeyOf(order.orderLeg()), order.direction(),
+                        dropped.reason(), dropped.detail(), referencePrices.get(order.orderLeg()));
+                return dropped.ctx();
+            });
+        }
+    }
 
-    // 계좌 1개의 저장 성공 사이클과 원장 상한으로 BUY가 거절된 사이클
-    private record AccountAllocation(List<BatchContext> savedContexts, List<BatchContext> rejectedContexts) {}
+    private static List<PlannedOrder> ordersOf(List<PlannedOrder> orders, OrderDirection direction) {
+        return orders.stream().filter(order -> order.direction() == direction).toList();
+    }
+
+    // 원장 판정 대상 슬롯 — 사이클(ctx), 계획에 쓴 잔고, 신규 생성 가능한 주문
+    private record Slot(BatchContext ctx, AccountBalance balance, List<PlannedOrder> orders) {}
+
+    // 저장 직전 판정에서 빠진 주문 — DCA의 BUY·SELL, 그 외 전략은 SELL만(BUY 거절은 rejectedContexts)
+    private record DroppedOrders(BatchContext ctx, List<PlannedOrder> orders, DcaSkipReason reason, String detail) {}
+
+    // 계좌 1개의 저장 성공 사이클, 원장 상한으로 BUY가 거절된 사이클(DCA 제외), 저장 직전 빠진 주문
+    private record AccountAllocation(List<BatchContext> savedContexts, List<BatchContext> rejectedContexts, List<DroppedOrders> dropped) {}
 
     // 계좌 예산 락 안에서 실행 — 사이클마다 저장 직전 원장 잔여를 계산하고(이미 저장된 슬롯은 한 번만 차감), 통과분을 저장한다
     private Optional<AccountAllocation> allocateAndSave(List<Slot> accountSlots,
@@ -279,6 +308,7 @@ class TradingCandidatePlanner {
             throws InterruptedException {
         List<BatchContext> saved = new ArrayList<>();
         List<BatchContext> rejected = new ArrayList<>();
+        List<DroppedOrders> dropped = new ArrayList<>();
         for (Slot slot : accountSlots) {
             BatchContext ctx = slot.ctx();
             // 후보 수집(락 밖) 이후 같은 사이클에 다른 경로가 저장한 슬롯은 제외 — 중복 주문 방지.
@@ -291,13 +321,28 @@ class TradingCandidatePlanner {
                 continue;
             }
             Optional<BatchContext> savedCtx = batchGuard.runSafely("원장 판정·계획 주문 저장", ctx, () -> {
+                // 계획(락 밖) 뒤 주식 인출로 보유가 줄어 못 파는 매도면 SELL을 모두 뺀다
+                boolean sellsDropped = ledgerBudget.sellsExceedReducedHoldings(
+                        ctx.currentCycle(), tradeDate, slot.balance().holdings(), fresh.get());
+                List<PlannedOrder> candidates = sellsDropped ? ordersOf(fresh.get(), OrderDirection.BUY) : fresh.get();
                 // 저장 직전 원장 잔여 — 위 재확인으로 걸러진 신규 주문만 판정하므로 이미 저장된 슬롯은 remaining에서 한 번만 빠진다
-                StrategyLedgerBudget.LedgerFit fit = ledgerBudget.fit(ctx.strategy().type(), fresh.get(),
-                        ledgerBudget.remaining(ctx.currentCycle(), tradeDate));
+                BigDecimal remaining = ledgerBudget.remaining(ctx.currentCycle(), tradeDate);
+                StrategyLedgerBudget.LedgerFit fit = ledgerBudget.fit(ctx.strategy().type(), candidates, remaining);
                 if (!fit.orders().isEmpty()) {
                     orderPlanner.savePlannedOrders(fit.orders(), ctx.account(), ctx.currentCycle().id());
                 }
-                if (fit.rejected()) rejected.add(ctx); // 저장 성공 뒤에만 알림 대상으로 — 저장 실패는 runSafely가 별도 알림
+                // 저장 성공 뒤에만 알림 대상으로 — 저장 실패는 runSafely가 별도 알림
+                if (sellsDropped) {
+                    dropped.add(new DroppedOrders(ctx, ordersOf(fresh.get(), OrderDirection.SELL),
+                            DcaSkipReason.INSUFFICIENT_HOLDINGS, "계획 뒤 보유 수량이 줄어듦"));
+                }
+                if (fit.rejected() && recordsRounds(ctx)) {
+                    dropped.add(new DroppedOrders(ctx, ordersOf(candidates, OrderDirection.BUY), DcaSkipReason.INSUFFICIENT_BALANCE,
+                            "매수 합계 필요 " + Currency.USD.round(fit.requiredBuyUsd()).toPlainString()
+                                    + "(기준가의 105%) > 가용 " + Currency.USD.round(remaining.max(BigDecimal.ZERO)).toPlainString()));
+                } else if (fit.rejected()) {
+                    rejected.add(ctx);
+                }
                 return fit.orders().isEmpty() ? null : ctx; // SELL 없이 BUY만 거절된 사이클은 저장 대상 아님
             });
             savedCtx.ifPresent(saved::add);
@@ -305,6 +350,6 @@ class TradingCandidatePlanner {
                 recordDcaOrdered(ctx, tradeDate, dcaReferencePrices.getOrDefault(ctx, Map.of())); // 저장 성공 후에만 — 실패해도 접수는 진행, 다음 배치 복구
             }
         }
-        return Optional.of(new AccountAllocation(saved, rejected));
+        return Optional.of(new AccountAllocation(saved, rejected, dropped));
     }
 }

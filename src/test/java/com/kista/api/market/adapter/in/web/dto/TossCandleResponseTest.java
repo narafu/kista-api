@@ -89,10 +89,10 @@ class TossCandleResponseTest {
     }
 
     private static String detail(DcaCondition cond, List<BigDecimal> closes) {
-        var skipped = DcaConditions.check(rule(cond), Currency.USD, closes, null, null, closes.getLast());
+        var skipped = DcaConditions.check(rule(cond), Currency.USD, closes, null, null);
         if (skipped.isPresent()) return skipped.get().detail();
         // 종가 <= SMA로 통과했으면 반대 방향 조건으로 다시 판정해 detail을 얻는다
         DcaCondition flipped = new DcaCondition(cond.indicator(), DcaOperator.GTE, cond.smaPeriod(), cond.threshold());
-        return DcaConditions.check(rule(flipped), Currency.USD, closes, null, null, closes.getLast()).orElseThrow().detail();
+        return DcaConditions.check(rule(flipped), Currency.USD, closes, null, null).orElseThrow().detail();
     }
 }

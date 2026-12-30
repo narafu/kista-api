@@ -46,7 +46,7 @@ class DcaCycleOrderStrategyTest {
         return strategy.decideRule(new DcaCycleOrderStrategy.DcaRuleInputs(r, Currency.USD, closes, ledger,
                 sellable == null ? null : BigDecimal.valueOf(sellable), fearGreed,
                 currentPrice == null ? null : new BigDecimal(currentPrice),
-                r.direction() == OrderDirection.BUY ? new BigDecimal("999999999999") : null));
+                r.direction() == OrderDirection.BUY ? new BigDecimal("999999999999") : null), BigDecimal.ZERO);
     }
 
     // 주식 BUY 가용 USD를 직접 지정 — 전일 종가 100 단일 봉, 캡가 = PriceCapPolicy.capFor(100)
@@ -54,7 +54,7 @@ class DcaCycleOrderStrategyTest {
         DcaRule r = new DcaRule(KEY, OrderDirection.BUY, DcaFrequency.DAILY, null, null, OrderType.MOC,
                 new DcaSizing(DcaSizingType.AMOUNT, new BigDecimal(amount), null), policy, List.of());
         return strategy.decideRule(new DcaCycleOrderStrategy.DcaRuleInputs(r, Currency.USD, List.of(new BigDecimal("100")), null,
-                null, null, null, cash == null ? null : new BigDecimal(cash)));
+                null, null, null, new BigDecimal(cash)), BigDecimal.ZERO);
     }
 
     private static final BigDecimal CAP_100 = PriceCapPolicy.capFor(new BigDecimal("100"));
@@ -72,7 +72,7 @@ class DcaCycleOrderStrategyTest {
     void 주식_BUY_REJECT은_가용_부족이면_INSUFFICIENT_BALANCE() {
         DcaRuleDecision d = decideBuyWithCash(DcaShortfallPolicy.REJECT, "500", CAP_100.toPlainString());
         assertThat(((DcaRuleDecision.Skipped) d).reason()).isEqualTo(DcaSkipReason.INSUFFICIENT_BALANCE);
-        assertThat(((DcaRuleDecision.Skipped) d).detail()).startsWith("필요 ").contains("> 가용");
+        assertThat(((DcaRuleDecision.Skipped) d).detail()).isEqualTo("필요 525.00(기준가의 105%) > 가용 105.00");
     }
 
     @Test
@@ -85,12 +85,6 @@ class DcaCycleOrderStrategyTest {
     void 주식_BUY_가용_충분하면_그대로_주문() {
         DcaRuleDecision d = decideBuyWithCash(DcaShortfallPolicy.REJECT, "500", "100000");
         assertThat(((DcaRuleDecision.Planned) d).quantity()).isEqualByComparingTo("5");
-    }
-
-    @Test
-    void 주식_BUY_가용_null이면_DATA_UNAVAILABLE() {
-        DcaRuleDecision d = decideBuyWithCash(DcaShortfallPolicy.PARTIAL, "500", null);
-        assertThat(((DcaRuleDecision.Skipped) d).reason()).isEqualTo(DcaSkipReason.DATA_UNAVAILABLE);
     }
 
     @Test
@@ -223,13 +217,6 @@ class DcaCycleOrderStrategyTest {
     }
 
     @Test
-    void avg_price_without_ledger_is_data_unavailable() {
-        DcaRuleDecision d = decide(rule(OrderDirection.BUY, "300", OrderType.MOC, avg(DcaOperator.LTE, "-5")), List.of(new BigDecimal("90.00")),
-                null, null, null, null);
-        assertThat(((DcaRuleDecision.Skipped) d).reason()).isEqualTo(DcaSkipReason.DATA_UNAVAILABLE);
-    }
-
-    @Test
     void condition_not_met_wins_over_no_holdings_and_below_one_share() {
         // SELL 판매가능 0 + 금액 < 종가지만 RSI 조건 거짓이 먼저
         DcaRuleDecision d = decide(rule(OrderDirection.SELL, "50", OrderType.MOC, rsi(DcaOperator.LTE, "35")), rising(30, "87.12"),
@@ -316,18 +303,6 @@ class DcaCycleOrderStrategyTest {
     void sell_with_no_sellable_skips_no_holdings() {
         assertThat(((DcaRuleDecision.Skipped) decide(rule(OrderDirection.SELL, "1000", OrderType.MOC), "100", 0)).reason())
                 .isEqualTo(DcaSkipReason.NO_HOLDINGS);
-    }
-
-    @Test
-    void sell_without_sellable_data_is_data_unavailable() {
-        assertThat(((DcaRuleDecision.Skipped) decide(rule(OrderDirection.SELL, "1000", OrderType.MOC), "100", null)).reason())
-                .isEqualTo(DcaSkipReason.DATA_UNAVAILABLE);
-    }
-
-    @Test
-    void sell_below_one_share_with_unknown_sellable_is_data_unavailable() {
-        assertThat(((DcaRuleDecision.Skipped) decide(rule(OrderDirection.SELL, "50", OrderType.MOC), "87.12", null)).reason())
-                .isEqualTo(DcaSkipReason.DATA_UNAVAILABLE);
     }
 
     @Test

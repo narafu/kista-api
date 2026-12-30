@@ -67,7 +67,7 @@ public class BacktestEngine {
     // candles는 command.from()~to() 분할 수정 일봉(체결·평가용), 지표는 inputs의 배당 수정 일봉을 비율 보정해 쓴다
     public Output runDca(List<DailyCandle> candles, DcaBacktestCommand command, DcaMarketInputs inputs) {
         if (candles.isEmpty()) return new Output(List.of(), 0, 0, List.of(), List.of());
-        DcaBacktestKind kind = new DcaBacktestKind(command, inputs, candles.getFirst().close());
+        DcaBacktestKind kind = new DcaBacktestKind(command, inputs, candles);
         Output output = runDays(candles, kind);
         BacktestPoint last = output.points().getLast();
         return new Output(output.points(), output.tradeCount(), output.cycleCount(), output.cycleStartDates(),

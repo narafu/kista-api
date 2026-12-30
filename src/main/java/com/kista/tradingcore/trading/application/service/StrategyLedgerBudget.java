@@ -52,6 +52,13 @@ class StrategyLedgerBudget {
         return ledger.subtract(committed).subtract(pendingCancelledFill(unreportedCancelled));
     }
 
+    // 여러 거래일에 걸친 가용 예수금 — 인출·시드 수정은 오늘 마감 전 주문과 미리 저장된 다음 거래일 주문을 모두 본다
+    BigDecimal remaining(StrategyCycle cycle, CyclePosition latest, List<LocalDate> dates) {
+        return remaining(cycle, Optional.of(latest),
+                dates.stream().flatMap(date -> orderPort.findPlannedOrPlacedByCycleAndDate(cycle.id(), date).stream()).toList(),
+                dates.stream().flatMap(date -> unreportedCancelledBuys(cycle, date).stream()).toList());
+    }
+
     // 마감 리포트 전 거래일의 취소 BUY(증권사 접수분, 레그 확인된 것) — 리포트 후엔 체결분이 이미 장부에 반영돼 빈 목록
     List<Order> unreportedCancelledBuys(StrategyCycle cycle, LocalDate tradeDate) {
         if (batchRunPort.isReported(tradeDate, cycle.strategyId())) return List.of();
@@ -60,8 +67,8 @@ class StrategyLedgerBudget {
                 .toList();
     }
 
-    // 주식 인출 가능 수량 — 장부 보유 − 체결 전 SELL 약정 수량 − 리포트 전 취소 SELL의 보류 체결 수량(모름이면 주문 수량 전체를 상한으로)
-    // 체결 전 SELL이 장부 보유분을 이미 쓰기로 했으므로, 인출로 보유를 줄이면 체결 후 보유가 음수가 된다(DcaPlanInputCollector.reservedSell과 같은 약정 정의)
+    // 주식 인출·DCA 매도 가능 수량 — 장부 보유 − 체결 전 SELL 약정 수량 − 리포트 전 취소 SELL의 보류 체결 수량(모름이면 주문 수량 전체를 상한으로)
+    // 체결 전 SELL이 장부 보유분을 이미 쓰기로 했으므로, 인출로 보유를 줄이면 체결 후 보유가 음수가 된다
     static BigDecimal withdrawableShares(BigDecimal holdings, List<Order> sameDayOrders, List<Order> unreportedCancelledSells) {
         BigDecimal reserved = sameDayOrders.stream()
                 .filter(o -> o.direction() == OrderDirection.SELL)
@@ -71,6 +78,17 @@ class StrategyLedgerBudget {
                 .map(o -> o.filledQuantity() == null ? o.quantity() : o.filledQuantity())
                 .reduce(BigDecimal.ZERO, BigDecimal::add);
         return holdings.subtract(reserved).subtract(pendingFilled);
+    }
+
+    // 계획 뒤 보유가 줄어(주식 인출) SELL 합계가 남은 가용 수량을 넘는지 — 보유가 그대로면 항상 false
+    boolean sellsExceedReducedHoldings(StrategyCycle cycle, LocalDate tradeDate, BigDecimal plannedHoldings, List<PlannedOrder> orders) {
+        int sellTotal = orders.stream().filter(o -> o.direction() == OrderDirection.SELL).mapToInt(PlannedOrder::quantity).sum();
+        if (sellTotal == 0) return false;
+        BigDecimal holdings = cyclePositionPort.findLatestOne(cycle.id()).map(CyclePosition::holdings).orElse(plannedHoldings);
+        if (holdings.compareTo(plannedHoldings) >= 0) return false;
+        BigDecimal available = withdrawableShares(holdings, orderPort.findPlannedOrPlacedByCycleAndDate(cycle.id(), tradeDate),
+                unreportedCancelledSells(cycle, tradeDate));
+        return BigDecimal.valueOf(sellTotal).compareTo(available) > 0;
     }
 
     // 마감 리포트 전 거래일의 취소 SELL(증권사 접수분) — 체결분이 아직 장부 보유에서 빠지지 않았다. 리포트 후엔 빈 목록

@@ -60,6 +60,7 @@ public class StrategyService {
     private final TradingBatchRunPort batchRunPort;                // 보관 전 당일 마감 리포트 반영 여부
     private final InfiniteMinSeedGuard minSeedGuard;               // 시드 수정 시 INFINITE 최소 시드 검사
     private final StrategyUpdateWriter updateWriter;               // update DB 쓰기 (전일종가 HTTP를 트랜잭션 밖에 두기 위해 분리)
+    private final AccountBudgetLock budgetLock;                    // 시드 수정과 배치의 원장 판정~주문 저장 직렬화
     private final Clock clock;                                     // 당일(KST) 기준
 
     @Transactional(propagation = Propagation.NOT_SUPPORTED)
@@ -244,7 +245,11 @@ public class StrategyService {
 
     @Transactional(propagation = Propagation.NOT_SUPPORTED) // INFINITE 최소 시드 검사의 전일종가 HTTP는 트랜잭션 밖 — 소유권·잠금·쓰기는 StrategyUpdateWriter 트랜잭션
     public StrategyDetail update(UUID strategyId, UUID requesterId, UpdateStrategyCommand cmd) {
-        return updateWriter.update(strategyId, requesterId, cmd, updateMinSeed(strategyId, requesterId, cmd));
+        BigDecimal minSeed = updateMinSeed(strategyId, requesterId, cmd);
+        if (cmd.newSeed() == null) return updateWriter.update(strategyId, requesterId, cmd, minSeed);
+        // 시드 수정은 배치의 원장 판정~주문 저장과 겹치지 않게 인출과 같은 계좌 락을 잡는다
+        UUID accountId = strategyPort.findByIdOrThrow(strategyId).accountId();
+        return budgetLock.callForRequest(accountId, () -> updateWriter.update(strategyId, requesterId, cmd, minSeed));
     }
 
     // 등록 검증 — 저장·이벤트 없이 등록과 같은 해석·검증 경로만 태운다

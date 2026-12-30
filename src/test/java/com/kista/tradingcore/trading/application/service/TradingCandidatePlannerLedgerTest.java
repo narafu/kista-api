@@ -1,9 +1,11 @@
 package com.kista.tradingcore.trading.application.service;
 
+import com.kista.tradingcore.trading.application.event.TradingErrorEvent;
 import com.kista.shared.kernel.OrderDirection;
 import com.kista.shared.kernel.OrderTiming;
 import com.kista.shared.kernel.OrderType;
 import com.kista.shared.kernel.StrategyTicker;
+import com.kista.tradingcore.matching.domain.model.AccountBalance;
 import com.kista.tradingcore.matching.domain.model.PlannedOrder;
 import com.kista.tradingcore.matching.domain.strategy.CycleOrderStrategies;
 import com.kista.tradingcore.matching.domain.strategy.InfiniteCycleOrderStrategy;
@@ -29,6 +31,7 @@ import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 
+import static org.mockito.Mockito.times;
 import static com.kista.tradingcore.support.TradingFixtures.aStrategy;
 import static com.kista.tradingcore.support.TradingFixtures.aStrategyCycle;
 import static com.kista.tradingcore.support.TradingFixtures.aCyclePosition;
@@ -88,9 +91,53 @@ class TradingCandidatePlannerLedgerTest {
         when(orderPort.findPlannedOrPlacedByCycleAndDate(cycle.id(), DAY)).thenReturn(List.of(savedA));
 
         planner.saveAllocatedOrders(List.of(new TradingCandidatePlanner.CyclePlanCandidate(
-                new TradingCandidatePlanner.CycleState(ctx, null, null, null, null), List.of(slotA, slotB), true)), DAY);
+                new TradingCandidatePlanner.CycleState(ctx, new AccountBalance(0, null, new BigDecimal("100")), null, null, null), List.of(slotA, slotB), true)), DAY);
 
         verify(orderPlanner).savePlannedOrders(List.of(slotB), account, cycle.id());
         verify(publisher, never()).publishEvent(any(InsufficientBalanceEvent.class));
+    }
+
+    // INFINITE: 계획 때 보유 10주, 이미 예약된 SELL 6주, 신규 SELL 5주(합계 11 > 10) + BUY 1건을 저장 단계에 넘긴다
+    private void saveSellAndBuy(BigDecimal latestHoldings, List<PlannedOrder> expectedSaved, int expectedAlerts) throws Exception {
+        OrderPort orderPort = mock(OrderPort.class);
+        CyclePositionPort positionPort = mock(CyclePositionPort.class);
+        TradingOrderPlanner orderPlanner = mock(TradingOrderPlanner.class);
+        ApplicationEventPublisher publisher = mock(ApplicationEventPublisher.class);
+        CycleOrderStrategies strategies = new CycleOrderStrategies(List.of(new InfiniteCycleOrderStrategy(null, null)));
+        TradingCandidatePlanner planner = new TradingCandidatePlanner(orderPort, null, orderPlanner, null, strategies,
+                new StrategyLedgerBudget(positionPort, orderPort, mock(TradingBatchRunPort.class), strategies), null, publisher,
+                new TradingBatchGuard(publisher), new AccountBudgetLock(), null, null, new TradingParallelRunner(0));
+        TradingAccount account = TradingFixtures.tradingAccount(UUID.randomUUID(), UUID.randomUUID());
+        Strategy strategy = aStrategy().accountId(account.id()).build();
+        StrategyCycle cycle = aStrategyCycle().strategyId(strategy.id()).strategyVersionId(UUID.randomUUID())
+                .startAmount(new BigDecimal("100")).startDate(DAY.minusDays(1)).build();
+        BatchContext ctx = new BatchContext(strategy, cycle, account, TradingFixtures.tradingUserProfile(account.userId()));
+        Order reserved = anOrder().accountId(account.id()).strategyCycleId(cycle.id()).tradeDate(DAY)
+                .direction(OrderDirection.SELL).orderLeg("RESERVED").quantity(BigDecimal.valueOf(6)).price(new BigDecimal("30")).build();
+        when(positionPort.findLatestOne(cycle.id())).thenReturn(Optional.of(aCyclePosition().id(null).strategyCycleId(cycle.id())
+                .deposit(new BigDecimal("100")).holdings(latestHoldings).build()));
+        when(orderPort.findPlannedOrPlacedByCycleAndDate(cycle.id(), DAY)).thenReturn(List.of(reserved));
+
+        planner.saveAllocatedOrders(List.of(new TradingCandidatePlanner.CyclePlanCandidate(
+                new TradingCandidatePlanner.CycleState(ctx, new AccountBalance(10, new BigDecimal("20"), new BigDecimal("100")), null, null, null),
+                List.of(SELL, BUY), true)), DAY);
+
+        verify(orderPlanner).savePlannedOrders(expectedSaved, account, cycle.id());
+        verify(publisher, times(expectedAlerts)).publishEvent(any(TradingErrorEvent.class));
+    }
+
+    private static final PlannedOrder SELL = PlannedOrder.of(DAY, StrategyTicker.SOXL, OrderType.LIMIT, OrderDirection.SELL, 5,
+            new BigDecimal("40"), OrderTiming.AT_CLOSE, "SELL_LEG");
+    private static final PlannedOrder BUY = PlannedOrder.of(DAY, StrategyTicker.SOXL, OrderType.LOC, OrderDirection.BUY, 1,
+            new BigDecimal("30"), OrderTiming.AT_CLOSE, "BUY_LEG");
+
+    @Test
+    void sellIsKeptWhenHoldingsUnchangedEvenIfReservedSumExceeds() throws Exception {
+        saveSellAndBuy(BigDecimal.TEN, List.of(SELL, BUY), 0); // 보유가 그대로면 기존 동작 불변
+    }
+
+    @Test
+    void onlySellIsDroppedWithUserAlertWhenHoldingsReduced() throws Exception {
+        saveSellAndBuy(new BigDecimal("9"), List.of(BUY), 1); // 9 − 예약 6 = 3 < 5
     }
 }
