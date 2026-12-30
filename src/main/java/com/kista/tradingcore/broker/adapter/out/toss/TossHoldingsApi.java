@@ -44,6 +44,9 @@ class TossHoldingsApi implements PortfolioPort, MarginPort, SellableQuantityPort
 
     // ── TossMarginPort ─────────────────────────────────────────────────────────
 
+    // 토스 cashBuyingPower(USD)는 달러 현금만이다 — 메리츠와 달리 원화를 환산해 넣지 않아 매수 전에 달러로 환전해 둬야 한다
+    // (2026-12-30 실측: 토스 계좌 상세 예수금 USD 0.01 + KRW 50,000). 원화만 있으면 미리보기·개장 전 알림이
+    // ACCOUNT_CASH_SHORTFALL이고, 매수는 토스가 422 insufficient-buying-power로 거절할 것으로 본다(주문 거절은 미실측)
     @Override
     public BigDecimal getUsdBuyableAmount(BrokerAccountRef account) {
         return fetchBuyingPower(account, "USD");
@@ -94,7 +97,7 @@ class TossHoldingsApi implements PortfolioPort, MarginPort, SellableQuantityPort
         return PresentBalanceResult.aggregateToss(holdings, deposit, krwDeposit, rate);
     }
 
-    // currency 파라미터로 매수가능금액 단건 조회
+    // currency 파라미터로 매수가능금액 단건 조회 — USD·KRW는 각 통화 현금만 따로 준다(서로 환산·합산하지 않음, 2026-12-30 실측)
     private BigDecimal fetchBuyingPower(BrokerAccountRef account, String currencyCode) {
         var params = new LinkedMultiValueMap<String, String>();
         params.add("currency", currencyCode);

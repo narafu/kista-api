@@ -53,6 +53,10 @@
 
 - **토스 계좌의 현재가는 계좌 토큰 `/api/v1/prices`다**(`TossPriceApi.currentPrices`, 계좌 헤더 `X-Tossinvest-Account` 전송, 캐시 없음). Q-13: 2026-11-21 운영에서 계좌 토큰으로 읽기 전용 확인 — 토큰 200, `GET /api/v1/prices?symbols=SOXL,TQQQ` 200(계좌 헤더 유무 모두). 응답 `{"result":[{"symbol","timestamp","lastPrice","currency"}]}`. 응답에 없는 종목은 결과 Map에서 빠진다(키 부재 = 그 종목 실패).
 
+### 매수 가능 금액 — 달러 현금만
+- `GET /api/v1/buying-power?currency=USD`의 `cashBuyingPower`는 달러 현금만이다. 메리츠(원화 자동 환전, `vendors/meritz.md` 주문가능금액)와 달리 원화를 환산해 넣지 않는다. `currency=KRW`는 원화 현금을 따로 준다. 2026-12-30 실계좌 실측: KISTA 계좌 상세(이 두 호출)에서 USD 0.01, KRW 50,000.
+- 그래서 토스 계좌는 매수할 만큼 달러로 미리 환전해 둬야 한다. `TossHoldingsApi.getUsdBuyableAmount`가 이 USD 값이라, 원화만 있으면 원장 예수금이 충분해도 미리보기·개장 전 알림에 `ACCOUNT_CASH_SHORTFALL`이 뜨고, 매수는 토스가 아래 `insufficient-buying-power`로 거절할 것으로 본다(주문 거절은 미실측).
+
 ### 잔고 부족 거절 분류
 - 주문 POST가 HTTP 422 + `error.code = insufficient-buying-power`이면 `TossApiException.isInsufficientFunds()`=true(확정 거절의 하위 분류, `TossHttpClient`가 판정). 출처: 공식 문서 `openapi.tossinvest.com/openapi-docs/overview.md`.
 - 422 `insufficient-sellable-quantity`(SELL, 판매 가능 수량 부족)도 같은 `isInsufficientFunds()`로 분류한다. `idempotency-key-conflict` 등 다른 422 코드는 분류하지 않는다. 방향별 문구는 알림 어댑터가 정한다.
