@@ -55,7 +55,8 @@
 
 ### 매수 가능 금액 — 달러 현금만
 - `GET /api/v1/buying-power?currency=USD`의 `cashBuyingPower`는 달러 현금만이다. 메리츠(원화 자동 환전, `vendors/meritz.md` 주문가능금액)와 달리 원화를 환산해 넣지 않는다. `currency=KRW`는 원화 현금을 따로 준다. 2026-12-30 실계좌 실측: KISTA 계좌 상세(이 두 호출)에서 USD 0.01, KRW 50,000.
-- 그래서 토스 계좌는 매수할 만큼 달러로 미리 환전해 둬야 한다. `TossHoldingsApi.getUsdBuyableAmount`가 이 USD 값이라, 원화만 있으면 원장 예수금이 충분해도 미리보기·개장 전 알림에 `ACCOUNT_CASH_SHORTFALL`이 뜨고, 매수는 토스가 아래 `insufficient-buying-power`로 거절할 것으로 본다(주문 거절은 미실측).
+- 그래서 토스 계좌는 매수할 만큼 달러로 미리 환전해 둬야 한다. `TossHoldingsApi.getUsdBuyableAmount`가 이 USD 값이라, 원화만 있으면 원장 예수금이 충분해도 미리보기·개장 전 알림에 `ACCOUNT_CASH_SHORTFALL`이 뜨고, 매수는 토스가 아래 `insufficient-buying-power`로 거절한다(공식 FAQ `openapi.tossinvest.com/openapi-docs/faq.md`: Open API 주문은 자동환전을 지원하지 않는다. 실주문으로는 미실측). 원장까지 모자라면 `LEDGER_SHORTFALL`만 뜬다.
+- 가용 예수금과 계좌 원장의 미배정 현금(`UnassignedCashCalculator`)도 이 USD 값에서 원장 합을 빼 계산하므로, 원화만 있으면 0 근처나 음수가 된다.
 
 ### 잔고 부족 거절 분류
 - 주문 POST가 HTTP 422 + `error.code = insufficient-buying-power`이면 `TossApiException.isInsufficientFunds()`=true(확정 거절의 하위 분류, `TossHttpClient`가 판정). 출처: 공식 문서 `openapi.tossinvest.com/openapi-docs/overview.md`.
