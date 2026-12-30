@@ -314,6 +314,6 @@ U1 실행 결과(2026-11-15, S12 — PENDING 차단 제외):
 
 U7 실행 결과(2026-12-23, 브랜치 `duet/refactor/13-u7-runtime-settings`, 배포 전):
 
-- 설정은 `ops`의 `RuntimeSettings` 한 벌로 모았다. PUT 요청 record만 남겼다(칸별 거절을 모아 주는 동작 때문, `decisions.md`).
+- 설정은 `ops`의 `RuntimeSettings` 한 벌로 모았다. PUT 요청 record만 남겼다(칸별 거절을 모아 주는 동작 때문, `decisions.md`). 단일 구현 포트 `RuntimeSettingsPort`는 2026-12-24 `refactor/01-c-runtime-settings-store`에서 지우고 구현을 `RuntimeSettingsStore`로 바꿨다(01 단계 C).
 - 테이블은 root V17이 `admin_runtime_settings`의 새 키 `runtime-settings`로 합친다. 옛 두 행 정리는 다음 배포다(`docker-infra.md` "런타임 설정 합치기(V17) 런북").
 - `ApprovalCallback`은 대상 없음: 텔레그램 승인 버튼을 2026-12-19에 없앴다. 승인·거절도 이미 `approveUser`·`rejectUser` 2개다.

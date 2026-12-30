@@ -12,7 +12,6 @@ import java.util.List;
 import com.kista.api.ops.domain.model.RuntimeSettings;
 import com.kista.shared.kernel.StrategyTicker;
 import com.kista.shared.kernel.StrategyType;
-import com.kista.api.ops.application.port.output.RuntimeSettingsPort;
 import lombok.AccessLevel;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
@@ -20,7 +19,7 @@ import org.springframework.stereotype.Component;
 @Slf4j
 @Component
 @RequiredArgsConstructor(access = AccessLevel.PACKAGE)
-class RuntimeSettingsPersistenceAdapter implements RuntimeSettingsPort {
+public class RuntimeSettingsStore {
 
     // 단일 런타임 설정 행 키 — V17이 옛 두 행(이 테이블의 'runtime', trading.trading_runtime_settings의 'trading-policy')을 합쳐 만든다.
     // 옛 키를 다시 쓰지 않는 이유: 순차 교체 중인 직전 이미지가 'runtime' 행을 옛 모양으로 읽고 쓴다
@@ -29,7 +28,7 @@ class RuntimeSettingsPersistenceAdapter implements RuntimeSettingsPort {
     private final RuntimeSettingsJpaRepository repository; // 설정 JPA 저장소
     private final ObjectMapper objectMapper; // JSON 직렬화 경계
 
-    @Override
+    // 현재 설정 조회
     public RuntimeSettings load() {
         // 행이 아직 없으면 운영 동작을 보존하는 안전 기본값을 반환한다.
         return repository.findById(SETTING_KEY)
@@ -38,7 +37,7 @@ class RuntimeSettingsPersistenceAdapter implements RuntimeSettingsPort {
                 .orElseGet(RuntimeSettings::defaults);
     }
 
-    @Override
+    // 승인 상태 결정과 설정 변경을 직렬화하는 잠금 조회
     public RuntimeSettings loadForUpdate() {
         // 누락 행을 원자적으로 복구한 뒤 가입 결정과 관리자 변경이 같은 잠금을 공유한다.
         repository.insertIfMissing(SETTING_KEY, serialize(RuntimeSettings.defaults()));
@@ -48,7 +47,7 @@ class RuntimeSettingsPersistenceAdapter implements RuntimeSettingsPort {
                 .orElseThrow(() -> new IllegalStateException("런타임 설정 행이 초기화 후에도 없습니다."));
     }
 
-    @Override
+    // 전체 설정 저장
     public RuntimeSettings save(RuntimeSettings settings) {
         // 검증된 도메인 설정만 JSON 행으로 직렬화한다.
         repository.save(new RuntimeSettingsEntity(SETTING_KEY, serialize(settings)));

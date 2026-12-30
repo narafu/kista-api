@@ -25,11 +25,11 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 @ExtendWith(MockitoExtension.class)
-class RuntimeSettingsPersistenceAdapterTest {
+class RuntimeSettingsStoreTest {
 
     @Mock RuntimeSettingsJpaRepository repository; // 영속 저장소 대역
 
-    private RuntimeSettingsPersistenceAdapter adapter; // 테스트 대상
+    private RuntimeSettingsStore adapter; // 테스트 대상
     private ObjectMapper objectMapper; // 저장 JSON 생성기
 
     @BeforeEach
@@ -41,12 +41,12 @@ class RuntimeSettingsPersistenceAdapterTest {
         objectMapper = JsonMapper.builder() // Jackson 3부터 JDK8 타입(Optional 등) 기본 지원 — Jdk8Module 불필요, ObjectMapper는 불변이라 builder로 설정
                 .disable(DeserializationFeature.FAIL_ON_UNKNOWN_PROPERTIES)
                 .build();
-        adapter = new RuntimeSettingsPersistenceAdapter(repository, objectMapper);
+        adapter = new RuntimeSettingsStore(repository, objectMapper);
     }
 
     @Test
     void loadReturnsSafeDefaultsWhenRowIsMissing() {
-        when(repository.findById(RuntimeSettingsPersistenceAdapter.SETTING_KEY)).thenReturn(Optional.empty());
+        when(repository.findById(RuntimeSettingsStore.SETTING_KEY)).thenReturn(Optional.empty());
 
         assertThat(adapter.load()).isEqualTo(RuntimeSettings.defaults());
     }
@@ -60,7 +60,7 @@ class RuntimeSettingsPersistenceAdapterTest {
 
         assertThat(saved).isEqualTo(settings);
         verify(repository).save(org.mockito.ArgumentMatchers.argThat(entity ->
-                entity.getSettingKey().equals(RuntimeSettingsPersistenceAdapter.SETTING_KEY)
+                entity.getSettingKey().equals(RuntimeSettingsStore.SETTING_KEY)
                         && entity.getSettingValue().contains("approvalRequired")));
     }
 
@@ -68,8 +68,8 @@ class RuntimeSettingsPersistenceAdapterTest {
     void loadDeserializesStoredJsonIntoTypedSettings() throws Exception {
         RuntimeSettings expected = RuntimeSettings.defaults();
         RuntimeSettingsEntity entity = new RuntimeSettingsEntity(
-                RuntimeSettingsPersistenceAdapter.SETTING_KEY, objectMapper.writeValueAsString(expected));
-        when(repository.findById(RuntimeSettingsPersistenceAdapter.SETTING_KEY)).thenReturn(Optional.of(entity));
+                RuntimeSettingsStore.SETTING_KEY, objectMapper.writeValueAsString(expected));
+        when(repository.findById(RuntimeSettingsStore.SETTING_KEY)).thenReturn(Optional.of(entity));
 
         assertThat(adapter.load()).isEqualTo(expected);
     }
@@ -78,16 +78,16 @@ class RuntimeSettingsPersistenceAdapterTest {
     void loadForUpdateCreatesMissingSingletonBeforeLockingIt() throws Exception {
         RuntimeSettings defaults = RuntimeSettings.defaults();
         RuntimeSettingsEntity entity = new RuntimeSettingsEntity(
-                RuntimeSettingsPersistenceAdapter.SETTING_KEY, objectMapper.writeValueAsString(defaults));
-        when(repository.findBySettingKeyForUpdate(RuntimeSettingsPersistenceAdapter.SETTING_KEY))
+                RuntimeSettingsStore.SETTING_KEY, objectMapper.writeValueAsString(defaults));
+        when(repository.findBySettingKeyForUpdate(RuntimeSettingsStore.SETTING_KEY))
                 .thenReturn(Optional.of(entity));
 
         assertThat(adapter.loadForUpdate()).isEqualTo(defaults);
 
         verify(repository).insertIfMissing(
-                org.mockito.ArgumentMatchers.eq(RuntimeSettingsPersistenceAdapter.SETTING_KEY),
+                org.mockito.ArgumentMatchers.eq(RuntimeSettingsStore.SETTING_KEY),
                 org.mockito.ArgumentMatchers.contains("approvalRequired"));
-        verify(repository).findBySettingKeyForUpdate(RuntimeSettingsPersistenceAdapter.SETTING_KEY);
+        verify(repository).findBySettingKeyForUpdate(RuntimeSettingsStore.SETTING_KEY);
     }
 
     @Test
@@ -103,8 +103,8 @@ class RuntimeSettingsPersistenceAdapterTest {
                 + ",\"assetFormOptions\":{\"strategySuggestions\":[\"VR\"]}}";
 
         RuntimeSettingsEntity entity = new RuntimeSettingsEntity(
-                RuntimeSettingsPersistenceAdapter.SETTING_KEY, legacyJson);
-        when(repository.findById(RuntimeSettingsPersistenceAdapter.SETTING_KEY)).thenReturn(Optional.of(entity));
+                RuntimeSettingsStore.SETTING_KEY, legacyJson);
+        when(repository.findById(RuntimeSettingsStore.SETTING_KEY)).thenReturn(Optional.of(entity));
 
         RuntimeSettings loaded = adapter.load();
 
@@ -115,8 +115,8 @@ class RuntimeSettingsPersistenceAdapterTest {
     private RuntimeSettings loadEdited(Consumer<ObjectNode> edit) {
         ObjectNode root = (ObjectNode) objectMapper.valueToTree(RuntimeSettings.defaults());
         edit.accept(root);
-        when(repository.findById(RuntimeSettingsPersistenceAdapter.SETTING_KEY)).thenReturn(Optional.of(
-                new RuntimeSettingsEntity(RuntimeSettingsPersistenceAdapter.SETTING_KEY, objectMapper.writeValueAsString(root))));
+        when(repository.findById(RuntimeSettingsStore.SETTING_KEY)).thenReturn(Optional.of(
+                new RuntimeSettingsEntity(RuntimeSettingsStore.SETTING_KEY, objectMapper.writeValueAsString(root))));
         return adapter.load();
     }
 
