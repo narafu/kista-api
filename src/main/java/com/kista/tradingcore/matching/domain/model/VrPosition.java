@@ -11,8 +11,7 @@ public record VrPosition(
         BigDecimal value,        // 현재 V값 (실력 기준선)
         BigDecimal bandWidth,    // 밴드 폭 (% 단위, 예: 15.00 = 15%)
         BigDecimal poolLimit,    // 이 사이클에서 사용 가능한 pool 상한 (USD)
-        BigDecimal poolUsed,     // 이미 사용한 pool 누적 금액 (USD) — V=0,pool>0 bootstrap 잔여예산 계산에도 사용
-        int recurringAmount      // 주기당 입출금액 (양수=적립, 0=거치, 음수=인출)
+        BigDecimal poolUsed      // 이미 사용한 pool 누적 금액 (USD) — V=0,pool>0 bootstrap 잔여예산 계산에도 사용
 ) implements PlanState {
 
     public VrPosition {

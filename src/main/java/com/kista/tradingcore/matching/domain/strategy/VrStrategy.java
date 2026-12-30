@@ -22,52 +22,26 @@ public class VrStrategy {
     // 매수·매도 사다리 최대 단 수
     private static final int MAX_RUNGS = 20;
 
-    // 주문 목록 생성 — 아직 첫 포지션을 못 만든 상태(needsBootstrap, holdings=0)면 예산 기반 bootstrap(또는 빈 리스트),
-    // holdings>0인데 사다리 첫 단조차 예산 초과인 드리프트 상태면 매수만 bootstrap으로 대체(매도는 정상 유지),
-    // 그 외(사다리로 정상 매수 가능)면 일반 밴드 사다리
+    // 주문 목록 생성 — V=0: 보유 0이면 bootstrap 매수, 보유가 있으면 주문 없음 / V>0: 매수 사다리(첫 단도 못 사면 bootstrap 매수) + 매도 사다리
     // ticker: 주문에 기록할 거래 종목 (VrPosition은 ticker를 직접 보유하지 않음)
-    // referencePrice: bootstrap·캡 판정 공용 기준가 — currentPrice 없으면 전일종가로 대체 가능
-    // 일반 매수·매도 사다리는 생성 시점 가격 캡을 적용하지 않는다 — 접수 전 VrCycleOrderStrategy.capBuyOrders()가 담당
+    // referencePrice: bootstrap 매수의 캡 기준가 — 현재가가 없으면 호출측이 전일종가로 대체한다
+    // 사다리는 생성 시점 가격 캡을 적용하지 않는다 — 접수 전 VrCycleOrderStrategy.capBuyOrders()가 담당
     public List<PlannedOrder> buildOrders(VrPosition position, StrategyTicker ticker,
                                    BigDecimal referencePrice, LocalDate tradeDate) {
-        if (position.holdings() == 0 && needsBootstrap(position)) {
-            return buildBootstrapBuyOrders(position, ticker, referencePrice, tradeDate);
-        }
-
-        // holdings>0인데 value=0인 상태 — bootstrap 매수 체결로 holdings가 생겼지만 V는 롤오버 전까지
-        // 스냅샷 그대로 0으로 고정되는 갭 구간. lowerBand/upperBand가 모두 0이 되어 사다리 전 단이
-        // $0 가격으로 계산되므로(매수·매도 전부 무의미) 이 구간은 신규 사다리 생성을 skip한다.
-        // 다음 롤오버에서 nextValue()가 evaluation(holdings×종가) 기준으로 V를 정상 재확립한다.
+        // V=0이면 밴드가 0이라 사다리 전 단이 $0이 된다 — 첫 포지션만 bootstrap으로 만들고,
+        // 체결로 보유가 생긴 뒤에는 다음 롤오버에서 nextValue()가 평가금 기준으로 V를 세울 때까지 주문하지 않는다
         if (position.value().signum() == 0) {
-            return List.of();
+            return position.holdings() == 0 ? buildBootstrapBuyOrders(position, ticker, referencePrice, tradeDate) : List.of();
         }
 
-        List<PlannedOrder> orders = new ArrayList<>();
-        // buildBuyLadder의 break 조건을 여기서 재유도하지 않고, 실제로 사다리를 만들어본 뒤 결과가
-        // 비었으면(holdings>0인데 첫 유효 단조차 예산 초과) bootstrap으로 대체한다 — 사다리 판정 기준은
-        // buildBuyLadder 한 곳만 SSOT로 유지. nextValue()가 holdings와 무관하게 V를 계속 키우는 드리프트
-        // 상태에서 정상 사다리로는 영원히 매수가 불가능하므로 예산 내 캡 가격 bootstrap으로 전환한다.
-        // 매도 사다리는 이 드리프트와 무관하게 그대로 유지한다.
-        List<PlannedOrder> ladderBuys = buildBuyOrders(position, ticker, tradeDate);
-        if (position.holdings() > 0 && ladderBuys.isEmpty()) {
-            orders.addAll(buildBootstrapBuyOrders(position, ticker, referencePrice, tradeDate));
-        } else {
-            orders.addAll(ladderBuys);
-        }
+        // nextValue()는 보유와 무관하게 V를 키우므로 첫 단조차 예산을 넘는 상태가 이어질 수 있다 — 이때 매수만 예산 안 bootstrap으로 대체한다
+        // 예산 판정은 buildBuyLadder 한 곳에만 두고 여기서는 결과가 비었는지만 본다
+        List<PlannedOrder> buys = buildBuyOrders(position, ticker, tradeDate);
+        if (buys.isEmpty()) buys = buildBootstrapBuyOrders(position, ticker, referencePrice, tradeDate);
+
+        List<PlannedOrder> orders = new ArrayList<>(buys);
         orders.addAll(buildSellOrders(position, ticker, tradeDate));
         return orders;
-    }
-
-    // holdings=0 전용 bootstrap 진입 판정 — holdings>0 드리프트 케이스는 buildOrders()에서
-    // buyPrice(1) vs remainingBudget 비교로 별도 처리(위 참고).
-    // holdings=0인데 V=0이면 사다리 공식 자체가 무의미(lowerBand=0)해 bootstrap 필요.
-    // holdings=0이고 V>0이어도, 사다리 첫 유효 단(m=2, 가격=lowerBand 그대로)조차 예산을 초과하면
-    // 정상 사다리로는 영원히 1주도 못 사므로 마찬가지로 bootstrap 필요 — nextValue() 공식이 매 롤오버마다
-    // holdings와 무관하게 V를 키우기 때문에(pool/G+recurringAmount 항), holdings=0이 지속되면 V가 예산
-    // 대비 너무 커져버릴 수 있다. 이 판정은 그 상태를 감지해 예산 한도 내 매수로 첫 포지션을 만들어준다.
-    private boolean needsBootstrap(VrPosition position) {
-        if (position.value().signum() == 0) return true;
-        return position.lowerBand().compareTo(remainingBudget(position)) > 0;
     }
 
     // governance 상한 — poolLimit(사이클 개장 시점 예수금×비율) 기준이 원칙이지만,
@@ -86,8 +60,8 @@ public class VrStrategy {
         return governanceLimit(position).min(position.pool());
     }
 
-    // 첫 포지션 bootstrap — 잔여 예산(remainingBudget)을 오늘의 캡 가격으로 LOC 매수
-    // 호출측(needsBootstrap)이 이미 진입 조건을 보장하므로 여기서는 referencePrice 유효성·잔여예산만 확인한다
+    // bootstrap 매수 — 잔여 예산(remainingBudget)을 오늘의 캡 가격으로 LOC 매수
+    // 호출측(buildOrders)이 이미 진입 조건을 보장하므로 여기서는 referencePrice 유효성·잔여예산만 확인한다
     // poolUsed는 실제 체결 금액 기준(orderPort.sumFilledBuyAmountByCycleId)이라 하루 주문이 부분/전액 체결되든
     // 미체결이든 다음날 자동으로 정확한 잔여예산이 재계산된다 — 별도 "며칠째"인지 추적 불필요
     private List<PlannedOrder> buildBootstrapBuyOrders(VrPosition position, StrategyTicker ticker,
@@ -111,8 +85,8 @@ public class VrStrategy {
     // 접수 직전 가격 캡 보정 — VrCycleOrderStrategy.capBuyOrders()가 최신 현재가 기준 cap으로 사다리를 다시 만든다
     // position은 plan() 시점과 동일 스냅샷(pool·poolUsed·holdings 등) 재사용, cap만 최신 가격 기준으로 교체
     // 주의: 사다리(LIMIT+AT_OPEN) 전용 재산정이다 — bootstrap(LOC+AT_CLOSE, PriceCapPolicy.capFor) 주문에는
-    // 호출하면 안 된다. bootstrap은 value=0인 경우이므로 lowerBand=0 → buyPrice(m)=0이 되어 사다리 공식이
-    // 무의미해지고, bootstrap 자체의 캡 가격이 통째로 손실된다. 호출측(BuyOrderPriceCapper)이
+    // 호출하면 안 된다. bootstrap은 V=0(사다리 전 단이 $0)이거나 첫 단도 예산을 넘는 상태라 사다리로 다시 만들면
+    // bootstrap 자체의 캡 가격이 통째로 손실된다. 호출측(BuyOrderPriceCapper)이
     // orderType(LOC vs LIMIT)으로 bootstrap 배치를 가려내 이 함수 호출 자체를 막는다.
     public List<PlannedOrder> buildCappedBuyOrders(VrPosition position, StrategyTicker ticker, LocalDate tradeDate, BigDecimal cap) {
         return buildBuyLadder(position, ticker, tradeDate, cap);

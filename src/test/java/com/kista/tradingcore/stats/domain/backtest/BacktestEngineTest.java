@@ -95,7 +95,7 @@ class BacktestEngineTest {
     @Test
     @DisplayName("bootstrap 경로: V=0이면 첫날 LOC 매수가 나와 둘째 날 체결되고, 이후 V=0 구간엔 매도 사다리가 없다")
     void V가_0이면_첫날_bootstrap_LOC_매수가_생성된다() {
-        // seed=1000 → poolLimit=750.00(거치식 initialPoolLimitRate=0.75), V=0 → needsBootstrap
+        // seed=1000 → poolLimit=750.00(거치식 initialPoolLimitRate=0.75), V=0 → bootstrap
         // 1일차 bootstrap: 캡가 = 다음 세션 기준 전일종가(1일차 종가 100) × 1.05 = 105.00, 수량 = 750/105 내림 = 7주
         // 2일차: LOC은 종가 기준 판정 — 종가 100 ≤ 105 → 7주×100 = 700.00 체결 → 현금 300
         // 2일차 총자산(1000)은 체결가·평가가가 둘 다 종가 100이라 매수수량과 무관하게 seed와 같다 — 수량은 3·4일차가 증명한다

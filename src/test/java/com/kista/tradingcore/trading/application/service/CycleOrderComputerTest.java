@@ -104,7 +104,7 @@ class CycleOrderComputerTest {
     }
 
     @Test
-    @DisplayName("VR 전략 — VrInput 4필드 모두 조립 후 buildOrders까지 전달")
+    @DisplayName("VR 전략 — VrInput 필드 모두 조립 후 buildOrders까지 전달")
     void compute_vrStrategy_assemblesVrInputCorrectly() {
         // VR 사이클 상세 (value·poolLimitRate)
         StrategyCycleVrDetail cycleVr = new StrategyCycleVrDetail(
@@ -123,7 +123,7 @@ class CycleOrderComputerTest {
         computer.compute(BALANCE, null,
                 new PlanRequest(VR_STRATEGY, VR_CYCLE, LocalDate.now(), null, CURRENT_PRICE, null, null));
 
-        // VrInput 조립 확인: value·bandWidth·poolLimit·poolUsed·currentPrice가 VrPosition에 전달됨
+        // VrInput 조립 확인: value·bandWidth·poolLimit·poolUsed가 VrPosition에 전달됨
         verify(strategyCycleVrPort).findByCycleId(VR_CYCLE.id());
         verify(strategyVrDetailPort).findByStrategyVersionId(STRATEGY_VERSION_ID);
         verify(orderPort).sumFilledBuyAmountByCycleId(VR_CYCLE.id());
