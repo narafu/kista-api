@@ -509,7 +509,7 @@ class ManualTradeCorrectionServiceTest {
     }
 
     // ===== 마감 리포트 창 가드 — FIXED(12:00 KST)는 postClose 이후 =====
-    private static final String WINDOW_MSG = "오늘 마감 리포트가 끝나기 전에는 수동 체결 보정을 할 수 없습니다.";
+    private static final String WINDOW_MSG = "마감 리포트가 끝나기 전에는 수동 체결 보정을 할 수 없습니다.";
 
     @Test
     void reportWindow_afterPostCloseUnreportedWithStrategyOrder_rejected() {

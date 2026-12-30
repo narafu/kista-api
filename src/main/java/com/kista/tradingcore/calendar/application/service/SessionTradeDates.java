@@ -90,6 +90,15 @@ public final class SessionTradeDates {
         return Optional.empty();
     }
 
+    // usSession 직전 미국 개장일 — 배치 전일종가와 DCA 일봉 신선도 검증이 같은 날을 기대하게 한다. 탐색 상한 안에 없으면(캘린더 미적재 등) empty
+    public static Optional<LocalDate> previousUsSession(LocalDate usSession, MarketCalendarPort calendar) {
+        for (int i = 1; i <= MAX_OPEN_SEARCH_DAYS; i++) {
+            LocalDate candidate = usSession.minusDays(i);
+            if (calendar.isUsSessionOpen(candidate)) return Optional.of(candidate);
+        }
+        return Optional.empty();
+    }
+
     // 취소·인출·보관 점검 대상 날짜 — 캘린더 없이 오늘·내일(KST)을 모두 본다. 다음 거래일은 오늘 또는 내일이라 어느 쪽이든 포함하고,
     // 경계 전에는 내일 날짜 주문이 없어 조회만 늘 뿐이다. 정지·삭제·탈퇴가 캘린더 미적재로 막히지 않게 fail-closed인 nextTradeDate를 거치지 않는다
     public static List<LocalDate> tradeDateCandidates(ZonedDateTime now) {

@@ -364,6 +364,7 @@ class TradingOpenSchedulerTest {
         when(calendar.findSession(TRADE_DATE.minusDays(1))).thenReturn(Optional.empty()); // KST 월요일 = 미국 일요일
         when(strategyPort.findAllActive(ACTIVE_USER_IDS)).thenReturn(List.of());
         when(contextFactory.buildAll(any())).thenReturn(List.of());
+        lenient().when(batchRunPort.findPhase(any(), any())).thenReturn(Optional.of(TradingBatchPhase.DONE)); // 완료된 날도 다시 돈다
 
         scheduler.runNow();
 
@@ -379,7 +380,7 @@ class TradingOpenSchedulerTest {
         scheduler.runNow();
 
         verify(useCase, never()).placeOpen(any(), any());
-        verify(errors).reportError(any());
+        verify(errors).reportError(argThat(e -> e.getMessage().contains("[개장 접수 불가] 접수 창 밖")));
         verifyNoInteractions(taskScheduler, schedulerLockService); // 거절이 락을 TTL까지 쥐면 뒤이은 자동 개장이 막힌다
     }
 
@@ -439,6 +440,19 @@ class TradingOpenSchedulerTest {
 
         verify(errors).reportError(any());
         verifyNoInteractions(useCase, schedulerLockService);
+    }
+
+    // 자동 개장이 성공하면 락이 TTL까지 남는다 — 202만 받은 관리자가 실행되지 않은 것을 알 수 있어야 한다
+    @Test
+    void runNow_락을_얻지_못하면_관리자에게_알린다() throws InterruptedException {
+        doReturn(false).when(schedulerLockService).tryRunJob(any(), any(), any());
+        clock.now = OPEN_AT.plus(Duration.ofMinutes(5)); // 개장 창 안
+        when(calendar.findSession(TRADE_DATE.minusDays(1))).thenReturn(Optional.empty()); // KST 월요일 = 미국 일요일
+
+        scheduler.runNow();
+
+        verifyNoInteractions(useCase);
+        verify(errors).reportError(argThat(e -> e.getMessage().contains("[개장 접수 불가] 이미 실행 중")));
     }
 
     @Test

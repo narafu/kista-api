@@ -12,6 +12,7 @@ import com.kista.tradingcore.broker.adapter.out.marketdata.MarketDataClient;
 import com.kista.tradingcore.broker.domain.model.DailyCandleQuery;
 import com.kista.tradingcore.broker.domain.model.BrokerCandle;
 import com.kista.tradingcore.calendar.application.port.output.MarketCalendarPort;
+import com.kista.tradingcore.calendar.application.service.SessionTradeDates;
 import com.kista.tradingcore.matching.domain.model.AccountBalance;
 import com.kista.tradingcore.matching.domain.model.DcaIndicators;
 import com.kista.tradingcore.matching.domain.model.DcaRule;
@@ -49,7 +50,6 @@ import java.util.concurrent.ConcurrentHashMap;
 @RequiredArgsConstructor
 class DcaPlanInputCollector {
 
-    private static final int PREVIOUS_SESSION_SCAN_DAYS = 10; // 직전 개장일 역탐색 상한 (연휴 여유)
     private static final Duration FEAR_GREED_TTL = Duration.ofMinutes(10); // 배치 1회를 덮는 길이 — 10분 안의 재계획은 같은 값
 
     private final MarketCalendarPort marketCalendarPort;
@@ -154,7 +154,7 @@ class DcaPlanInputCollector {
         return BrokerCallGuard.tryGet("DCA 일봉 조회: ticker=" + ticker + ", usSession=" + usSession, () -> {
             List<BrokerCandle> candles = marketData.dailyCandles(ticker.name(),
                     DailyCandleQuery.lastBefore(usSession, DcaIndicators.CLOSE_WINDOW, DailyCandleQuery.Adjustment.ALL));
-            LocalDate expected = previousOpenSession(usSession);
+            LocalDate expected = SessionTradeDates.previousUsSession(usSession, marketCalendarPort).orElse(null);
             if (candles.isEmpty() || expected == null || !candles.getLast().date().equals(expected)) {
                 log.warn("[DCA] 일봉 피드 지연·부족: ticker={}, usSession={}, 기대={}, 마지막={}",
                         ticker, usSession, expected, candles.isEmpty() ? null : candles.getLast().date());
@@ -162,15 +162,6 @@ class DcaPlanInputCollector {
             }
             return candles.stream().map(BrokerCandle::close).toList();
         }).orElse(null);
-    }
-
-    // usSession 직전 US 개장일 — 휴장 데이터 미존재 등으로 못 찾으면 null
-    private LocalDate previousOpenSession(LocalDate usSession) {
-        for (int i = 1; i <= PREVIOUS_SESSION_SCAN_DAYS; i++) {
-            LocalDate d = usSession.minusDays(i);
-            if (marketCalendarPort.isUsSessionOpen(d)) return d;
-        }
-        return null;
     }
 
     // FEAR_GREED 조건이 있을 때만 CNN 지수 — AT_OPEN은 배치 시점 최신값, AT_CLOSE는 직전 장 마감 뒤 스냅샷(백테스트와 같은 값, 사용자 결정 2026-12-21).

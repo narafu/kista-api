@@ -1,5 +1,7 @@
 package com.kista.tradingcore.trading.adapter.out.persistence;
 
+import com.kista.tradingcore.trading.domain.model.UnreportedDay;
+import com.kista.tradingcore.trading.domain.model.Order;
 import com.kista.shared.support.DataJpaTestBase;
 import com.kista.tradingcore.trading.domain.model.TradingBatchJob;
 import com.kista.tradingcore.trading.domain.model.TradingBatchPhase;
@@ -66,5 +68,36 @@ class TradingBatchRunPersistenceAdapterDbTest extends DataJpaTestBase {
         assertThat(adapter.isReported(DAY, strategyId)).isTrue();
         assertThat(adapter.isReported(DAY.plusDays(1), strategyId)).isFalse();
         assertThat(adapter.isReported(DAY, UUID.randomUUID())).isFalse();
+    }
+
+    // 접수 주문이 있는 지난 거래일 중 마커 없는 날만 — 주문 상태(FILLED)·배치 단계(DONE)와 무관하고, 끝난 사이클·미접수·수동 보정 행은 뺀다
+    @Test
+    void findUnreportedBefore_onlySubmittedOrdersWithoutMarkerInOpenCycle() {
+        UUID accountId = UUID.randomUUID(), strategyId = UUID.randomUUID(), versionId = UUID.randomUUID();
+        UUID open = UUID.randomUUID(), ended = UUID.randomUUID();
+        jdbcTemplate.update("INSERT INTO trading.accounts (id, user_id, nickname, broker, account_no, broker_account_code, app_key, secret_key, created_at, updated_at) VALUES (?, ?, 'n', 'MOCK', '1', '1', 'a', 's', now(), now())", accountId, UUID.randomUUID());
+        jdbcTemplate.update("INSERT INTO trading.strategy (id, account_id, type, ticker, status, created_at, updated_at) VALUES (?, ?, 'INFINITE', 'SOXL', 'ACTIVE', now(), now())", strategyId, accountId);
+        jdbcTemplate.update("INSERT INTO trading.strategy_version (id, strategy_id, version_no, created_at) VALUES (?, ?, 1, now())", versionId, strategyId);
+        jdbcTemplate.update("INSERT INTO trading.strategy_cycle (id, strategy_id, strategy_version_id, start_amount, open_amount, start_date, end_date, created_at) VALUES (?, ?, ?, 1, 0, ?, ?, now()), (?, ?, ?, 1, 0, ?, NULL, now())",
+                ended, strategyId, versionId, DAY.minusDays(9), DAY.minusDays(8), open, strategyId, versionId, DAY.minusDays(8));
+        adapter.markReported(DAY.minusDays(5), strategyId); // 마커 도입일
+        insertOrder(accountId, open, DAY.minusDays(6), "E0", "LOC_BUY", "FILLED");  // 마커 도입 전
+        insertOrder(accountId, open, DAY.minusDays(5), "E1", "LOC_BUY", "FILLED");  // 리포트 완료
+        insertOrder(accountId, ended, DAY.minusDays(4), "E2", "LOC_BUY", "PLACED"); // 끝난 사이클
+        insertOrder(accountId, open, DAY.minusDays(3), null, "LOC_BUY", "FAILED");  // 미접수
+        insertOrder(accountId, open, DAY.minusDays(3), "E3", Order.UNKNOWN_LEG, "FILLED"); // 수동 보정
+        insertOrder(accountId, open, DAY.minusDays(2), "E4", "LOC_BUY", "FILLED");
+        insertOrder(accountId, open, DAY.minusDays(1), "E5", "LOC_BUY", "PLACED");
+        insertOrder(accountId, open, DAY, "E6", "LOC_BUY", "PLACED");               // 기준일 당일
+
+        assertThat(adapter.findUnreportedBefore(DAY)).filteredOn(d -> d.strategyId().equals(strategyId))
+                .extracting(UnreportedDay::tradeDate).containsExactly(DAY.minusDays(2), DAY.minusDays(1));
+        assertThat(adapter.hasUnreportedBefore(DAY, strategyId)).isTrue();
+        assertThat(adapter.hasUnreportedBefore(DAY.minusDays(2), strategyId)).isFalse();
+    }
+
+    private void insertOrder(UUID accountId, UUID cycleId, LocalDate tradeDate, String externalOrderId, String leg, String status) {
+        jdbcTemplate.update("INSERT INTO trading.orders (id, account_id, strategy_cycle_id, trade_date, ticker, order_type, timing, direction, quantity, price, status, external_order_id, order_leg, created_at, updated_at) "
+                + "VALUES (?, ?, ?, ?, 'SOXL', 'LOC', 'AT_CLOSE', 'BUY', 1, 10, ?, ?, ?, now(), now())", UUID.randomUUID(), accountId, cycleId, tradeDate, status, externalOrderId, leg);
     }
 }

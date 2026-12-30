@@ -52,7 +52,7 @@ class AccountLedgerTotalsServiceTest {
         return new SeedHolder(s, aCyclePosition()
                 .deposit(new BigDecimal(deposit))
                 .holdings(new BigDecimal(holdings))
-                .build());
+                .build(), null);
     }
 
     private Account toss() {
@@ -155,7 +155,7 @@ class AccountLedgerTotalsServiceTest {
                 .deposit(new BigDecimal(deposit))
                 .holdings(new BigDecimal(holdings))
                 .avgPrice(avgPrice == null ? null : new BigDecimal(avgPrice))
-                .build());
+                .build(), null);
     }
 
     @Test

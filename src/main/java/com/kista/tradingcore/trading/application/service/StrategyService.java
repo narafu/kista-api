@@ -34,6 +34,7 @@ import java.util.Optional;
 import java.util.UUID;
 import java.util.stream.Collectors;
 import com.kista.shared.kernel.StrategyType;
+import com.kista.shared.platform.time.TimeZones;
 import com.kista.tradingcore.trading.domain.model.StrategyStatus;
 import com.kista.shared.kernel.StrategyTicker;
 
@@ -122,7 +123,7 @@ public class StrategyService {
         if (holdsShares) {
             throw new IllegalStateException("보유 수량을 모두 매도한 뒤 종료할 수 있습니다.");
         }
-        requireTodayOrdersReported(strategyId, account);
+        requireOrdersReported(strategyId, account);
         // PAUSED로 먼저 기록해 이후 배치가 새 주문을 만들지 않게 한 뒤 미체결 주문을 정리한다 — 취소 실패 시 PAUSED로 남는다
         stateWriter.pause(strategyId);
         CancelResult cancelled = orderCancelService.cancelOpenOrders(strategyId, account);
@@ -130,15 +131,18 @@ public class StrategyService {
             throw new IllegalStateException("증권사 주문 취소에 실패한 주문이 있어 종료할 수 없습니다. 잠시 후 다시 시도하시기 바랍니다.");
         }
         // 첫 점검과 PAUSED 기록 사이에 접수된 주문 재점검 — 마감 반영 전이면 PAUSED로 남기고 거부
-        requireTodayOrdersReported(strategyId, account);
+        requireOrdersReported(strategyId, account);
         stateWriter.archive(strategyId);
         log.info("[strategyId={}] 전략 보관: cancelledOrders={}", strategyId, cancelled.cancelledCount());
     }
 
     // 접수 주문이 마감 리포트에 반영되기 전에 보관하면 체결이 원장에 남지 않는다 — OrderCancelService와 같이 오늘·다음 거래일(개장 배치 tradeDate) 둘 다 본다
     // 수동 보정 행(UNKNOWN_LEG)은 전략 주문이 아니라 제외
-    private void requireTodayOrdersReported(UUID strategyId, Account account) {
+    private void requireOrdersReported(UUID strategyId, Account account) {
         ZonedDateTime now = ZonedDateTime.now(clock);
+        if (batchRunPort.hasUnreportedBefore(now.withZoneSameInstant(TimeZones.KST).toLocalDate(), strategyId)) {
+            throw new IllegalStateException("지난 거래일에 접수된 주문이 마감 반영된 뒤 종료할 수 있습니다.");
+        }
         for (LocalDate date : SessionTradeDates.tradeDateCandidates(now)) {
             boolean hasPlaced = orderPort.findByStrategyId(strategyId, date, date).stream()
                     .anyMatch(Order::isBrokerSubmitted);

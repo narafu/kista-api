@@ -129,12 +129,12 @@ class TossOrderApiTest {
     }
 
     @Test
-    @DisplayName("LIMIT_VWAP 주문 → 전송 없이 IllegalArgumentException")
+    @DisplayName("LIMIT_VWAP 주문 → 전송 없이 확정 거절")
     void place_limitVwap_rejectedWithoutSending() {
         OrderInstruction instruction = new OrderInstruction(StrategyTicker.SOXL, OrderDirection.BUY, OrderType.LIMIT_VWAP, 1, new BigDecimal("25.00"));
 
         assertThatThrownBy(() -> tossOrderApi.place(instruction, ACCOUNT))
-                .isInstanceOf(IllegalArgumentException.class)
+                .isInstanceOfSatisfying(TossApiException.class, e -> assertThat(BrokerApiException.isRejection(e)).isTrue())
                 .hasMessageEndingWith("니다.");
         verifyNoInteractions(tossHttpClient);
     }
@@ -269,6 +269,20 @@ class TossOrderApiTest {
             LocalDate.of(2026, 6, 17), LocalDate.of(2026, 6, 17), StrategyTicker.SOXL, ACCOUNT);
 
         assertThat(result).isEmpty();
+    }
+
+    @Test
+    @DisplayName("orders 없음·빈 응답은 체결 0건으로 넘기지 않고 실패한다")
+    void getExecutions_malformedResponse_throws() {
+        when(tossHttpClient.get(anyString(), any(), any(), any(ParameterizedTypeReference.class)))
+            .thenReturn(wrapOrders(new TossOrderApi.OrdersResponse(null, null, false)))
+            .thenReturn(null);
+        LocalDate date = LocalDate.of(2026, 6, 17);
+
+        for (int i = 0; i < 2; i++) {
+            assertThatThrownBy(() -> tossOrderApi.getExecutions(date, date, StrategyTicker.SOXL, ACCOUNT))
+                .isInstanceOf(TossApiException.class);
+        }
     }
 
     @Test

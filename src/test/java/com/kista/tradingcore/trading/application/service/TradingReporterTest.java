@@ -1,5 +1,8 @@
 package com.kista.tradingcore.trading.application.service;
 
+import static org.mockito.Mockito.never;
+import com.kista.shared.platform.time.TimeZones;
+import java.time.Clock;
 import com.kista.tradingcore.trading.domain.model.OrderStatus;
 import com.kista.tradingcore.trading.application.event.TradingReportReadyEvent;
 import com.kista.tradingcore.broker.domain.model.BrokerAccountRef;
@@ -88,7 +91,7 @@ class TradingReporterTest {
     void setUp() {
         lenient().when(brokerOrderPort.cancel(any(), any())).thenReturn(CancelOutcome.CANCELLED); // 기본: 취소 접수
         reporter = new TradingReporter(executionPort, brokerOrderPort, orderPort,
-                cyclePositionPersistor, eventPublisher);
+                cyclePositionPersistor, eventPublisher, Clock.fixed(TODAY.atTime(6, 20).atZone(TimeZones.KST).toInstant(), TimeZones.KST));
     }
 
     // PLACED 주문 픽스처 — id·externalOrderId 지정 (Toss 계좌/사이클 기준)
@@ -401,6 +404,36 @@ class TradingReporterTest {
         verify(orderPort).markFilled(orderId, BigDecimal.valueOf(5), new BigDecimal("20.00"), OrderStatus.FILLED);
     }
 
+    // 체결 내역 반영이 늦은 경우 — 미체결로 확정하지 않고 실패시켜 재시도가 이어받는다
+    @Test
+    void 이미_체결됐다는_주문이_체결_내역에_없으면_아무것도_기록하지_않고_실패한다() {
+        Order order = tossPlacedOrder(UUID.randomUUID(), "E1", 5);
+        doReturn(CancelOutcome.ALREADY_FILLED).when(brokerOrderPort).cancel(new CancelInstruction(order.ticker(), order.externalOrderId()), TOSS_ACCOUNT_REF);
+        when(executionPort.getExecutions(TODAY, TODAY, StrategyTicker.SOXL, TOSS_ACCOUNT_REF)).thenReturn(List.of());
+
+        assertThatThrownBy(() -> reporter.recordAndNotify(TODAY, TOSS_CTX, BALANCE, CLOSE, List.of(order), null))
+                .isInstanceOf(IllegalStateException.class).hasMessageContaining("E1");
+
+        verify(orderPort, never()).markCancelled(any());
+        verifyNoInteractions(cyclePositionPersistor);
+    }
+
+    // 금액 0으로 원장에 반영하면 평단·예수금이 어긋난다 — 사용자가 앱에서 낸 남의 주문은 보지 않는다
+    @Test
+    void 자기_주문의_체결_금액이_없으면_기록하지_않고_실패하고_남의_주문은_무시한다() {
+        Order order = tossPlacedOrder(UUID.randomUUID(), "E1", 5);
+        when(executionPort.getExecutions(TODAY, TODAY, StrategyTicker.SOXL, TOSS_ACCOUNT_REF))
+                .thenReturn(List.of(buyExecution("E1", 5, "0")))
+                .thenReturn(List.of(buyExecution("E1", 5, "20.00"), buyExecution("외부", 1, "0")));
+
+        assertThatThrownBy(() -> reporter.recordAndNotify(TODAY, TOSS_CTX, BALANCE, CLOSE, List.of(order), null))
+                .isInstanceOf(IllegalStateException.class);
+        verifyNoInteractions(cyclePositionPersistor);
+
+        reporter.recordAndNotify(TODAY, TOSS_CTX, BALANCE, CLOSE, List.of(order), null);
+        verify(orderPort).markFilled(order.id(), BigDecimal.valueOf(5), new BigDecimal("20.00"), OrderStatus.FILLED);
+    }
+
     @Test
     void 토스_계좌도_잔여_PLACED_주문을_취소한다() {
         UUID orderId = UUID.randomUUID();
@@ -438,5 +471,23 @@ class TradingReporterTest {
         verify(eventPublisher).publishEvent(argThat((Object ev) -> ev instanceof TradingErrorEvent tee
                 && tee.message().contains("리포트 제외") && tee.message().contains(leftover.id().toString())));
     }
-}
 
+    // 지난 거래일 재리포트 — 만료된 주문을 취소하지 않는다(일자별 채번이라 같은 번호의 오늘 주문을 취소할 수 있다)
+    @Test
+    void recordAndNotify_pastTradeDate_doesNotCancelOrders() {
+        reporter.recordAndNotify(TODAY.minusDays(1), CTX, BALANCE, CLOSE, List.of(placedOrder(UUID.randomUUID(), "E-PAST", 3)), null);
+
+        verify(brokerOrderPort, never()).cancel(any(), any());
+    }
+
+    // 같은 KST 날짜라도 미국 날짜가 바뀐 뒤(다음 거래일 개장 22:30 이후 포함)의 재시도는 취소하지 않는다 — 같은 번호의 새 주문을 취소할 수 있다
+    @Test
+    void recordAndNotify_afterUsDateRollover_doesNotCancelOrders() {
+        TradingReporter evening = new TradingReporter(executionPort, brokerOrderPort, orderPort, cyclePositionPersistor, eventPublisher,
+                Clock.fixed(TODAY.atTime(22, 35).atZone(TimeZones.KST).toInstant(), TimeZones.KST));
+
+        evening.recordAndNotify(TODAY, CTX, BALANCE, CLOSE, List.of(placedOrder(UUID.randomUUID(), "E-LATE", 3)), null);
+
+        verify(brokerOrderPort, never()).cancel(any(), any());
+    }
+}

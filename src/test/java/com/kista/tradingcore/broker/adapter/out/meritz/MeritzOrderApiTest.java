@@ -105,7 +105,8 @@ class MeritzOrderApiTest {
     @Test
     void place_priced_type_with_null_price_throws_without_sending() {
         OrderInstruction noPrice = new OrderInstruction(StrategyTicker.SOXL, OrderDirection.SELL, OrderType.LOC, 30, null);
-        assertThatThrownBy(() -> api.place(noPrice, ACCOUNT)).isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> api.place(noPrice, ACCOUNT))
+                .isInstanceOfSatisfying(MeritzApiException.class, e -> assertThat(BrokerApiException.isRejection(e)).isTrue()); // 송신 전 — 결과 불명으로 남기지 않는다
         server.verify(); // 요청 기대 없음 → 송신됐으면 실패
     }
 
@@ -122,7 +123,8 @@ class MeritzOrderApiTest {
     @Test
     void place_null_quantity_throws_without_sending() {
         OrderInstruction noQty = new OrderInstruction(StrategyTicker.SOXL, OrderDirection.BUY, OrderType.LOC, null, new BigDecimal("82.11"));
-        assertThatThrownBy(() -> api.place(noQty, ACCOUNT)).isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> api.place(noQty, ACCOUNT))
+                .isInstanceOfSatisfying(MeritzApiException.class, e -> assertThat(BrokerApiException.isRejection(e)).isTrue()); // 송신 전 — 결과 불명으로 남기지 않는다
         server.verify();
     }
 

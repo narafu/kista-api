@@ -64,8 +64,7 @@ final class CapitalLedgerTimeline {
 
     // 장부가 = 예수금 + 보유수량 × 평단(없으면 0)
     static BigDecimal bookValue(CyclePosition p) {
-        BigDecimal avg = p.avgPrice() != null ? p.avgPrice() : BigDecimal.ZERO;
-        return p.deposit().add(p.holdings().multiply(avg));
+        return p.toBalance().bookValue();
     }
 
     // 개장 시가 기준 장부 실현손익 — 개장 프리미엄 D(= 개장 평가 − 개장 장부가, 승계 보유분의 시가−평단 차)를 매도 비율만큼 줄이며 스냅샷을 재생한다.

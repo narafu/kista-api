@@ -34,7 +34,7 @@ public class TradingExecutionFacade {
         tradingService.placeClose(contexts, tradeDate);
     }
 
-    // 마감 스케쥴러 — CLOSE_REPORT: 접수 주문을 DB에서 재조립해 체결 리포트, 반환은 확정 종가가 없어 보류한 종목
+    // 마감 스케쥴러 — CLOSE_REPORT: 접수 주문을 DB에서 재조립해 체결 리포트, 반환은 리포트를 끝내지 못한 종목
     public Set<StrategyTicker> reportClose(List<BatchContext> contexts, LocalDate tradeDate,
                                            boolean notifyClose, boolean alertDeferred) throws InterruptedException {
         return tradingService.reportClose(contexts, tradeDate, notifyClose, alertDeferred);

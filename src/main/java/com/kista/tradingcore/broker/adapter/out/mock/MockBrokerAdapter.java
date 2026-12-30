@@ -95,11 +95,7 @@ public class MockBrokerAdapter implements PortfolioPort, MarginPort, SellableQua
     @Override
     public List<Execution> getExecutions(LocalDate from, LocalDate to, StrategyTicker ticker, BrokerAccountRef account) {
         // 실제 호출부(TradingReporter)는 항상 from==to(당일)로만 호출 — to를 거래일로 사용
-        // cycleId로 스코프 — account+ticker만으로 조회하면 사이클 롤오버 당일 종료된 이전 사이클의
-        // 잔류 PLACED 주문(취소 실패 등)이 새 사이클의 체결에 잘못 합산될 수 있어 활성 사이클 격리 조회를 재사용한다
-        StrategyRefLite strategy = resolveStrategy(account, ticker);
-        UUID cycleId = mockSimulationDataPort.findActiveCycleId(strategy.id());
-        List<PlacedOrderView> placed = mockSimulationDataPort.findPlacedOrders(cycleId, to);
+        List<PlacedOrderView> placed = mockSimulationDataPort.findSubmittedOrders(account.id(), ticker, to);
         if (placed.isEmpty()) return List.of();
 
         // 일봉은 호출당 1회 조회 — 확정 봉이 없으면 현재가로 대신하지 않고 예외(주문 상태를 바꾸지 않는다)
