@@ -58,9 +58,10 @@ public record AdminSettingsRequest(
             StrategyCreationSettings converted = value.toDomain(type, path, rejections);
             if (converted != null) strategySettings.put(type, converted);
         }
+        BenchmarkSettings benchmarkSettings = benchmarks != null
+                ? convert(rejections, "benchmarks.etf", benchmarks::toDomain) : null;
         if (!rejections.isEmpty()) throw new SettingsRejectedException(rejections);
 
-        BenchmarkSettings benchmarkSettings = benchmarks != null ? benchmarks.toDomain() : null;
         return new RuntimeSettings(new RuntimeSettings.Auth(auth.approvalRequired()),
                 brokerSettings, strategySettings, benchmarkSettings);
     }
@@ -110,7 +111,11 @@ public record AdminSettingsRequest(
             var divisionCount = type == StrategyType.INFINITE
                     ? convert(rejections, fieldsPath + ".divisionCount", () -> fields.divisionCountValue()) : null;
             var recurringMode = type == StrategyType.VR
-                    ? convert(rejections, fieldsPath + ".recurringMode", () -> fields.recurringModeValue()) : null;
+                    ? convert(rejections, fieldsPath + ".recurringMode", () -> {
+                        StrategyFieldSettings<RecurringMode> value = fields.recurringModeValue();
+                        StrategyCreationSettings.requireHoldWhenFixed(value);
+                        return value;
+                    }) : null;
             var bandWidth = type == StrategyType.VR
                     ? convert(rejections, fieldsPath + ".bandWidth", () -> fields.bandWidthValue()) : null;
             var intervalWeeks = type == StrategyType.VR

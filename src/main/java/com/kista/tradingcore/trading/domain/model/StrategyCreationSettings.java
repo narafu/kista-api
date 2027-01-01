@@ -33,12 +33,7 @@ public record StrategyCreationSettings(
             @Nullable StrategyFieldSettings<Integer> intervalWeeks
     ) {
         public Fields {
-            // recurringMode 고정 정책은 signed recurringAmount의 유일한 무입출금 표현인 HOLD만 허용한다.
-            if (recurringMode != null && !recurringMode.customizable()
-                    && (recurringMode.defaultValue() != RecurringMode.HOLD
-                    || !recurringMode.allowedValues().equals(List.of(RecurringMode.HOLD)))) {
-                throw new IllegalArgumentException("변경 불가 recurringMode는 HOLD만 허용하고 기본값으로 가져야 합니다.");
-            }
+            if (recurringMode != null) requireHoldWhenFixed(recurringMode);
         }
     }
 
@@ -50,6 +45,16 @@ public record StrategyCreationSettings(
                                     @Nullable StrategyFieldSettings<BigDecimal> bandWidth,
                                     @Nullable StrategyFieldSettings<Integer> intervalWeeks) {
         this(enabled, new Fields(ticker, divisionCount, recurringMode, bandWidth, intervalWeeks));
+    }
+
+    // recurringMode 고정 정책은 signed recurringAmount의 유일한 무입출금 표현인 HOLD만 허용한다.
+    // 관리자 요청 변환도 같은 검사를 불러 거절을 recurringMode 칸에 붙인다
+    public static void requireHoldWhenFixed(StrategyFieldSettings<RecurringMode> recurringMode) {
+        if (!recurringMode.customizable()
+                && (recurringMode.defaultValue() != RecurringMode.HOLD
+                || !recurringMode.allowedValues().equals(List.of(RecurringMode.HOLD)))) {
+            throw new IllegalArgumentException("변경 불가 recurringMode는 HOLD만 허용하고 기본값으로 가져야 합니다.");
+        }
     }
 
     public @Nullable StrategyFieldSettings<StrategyTicker> ticker() { return fields.ticker(); }

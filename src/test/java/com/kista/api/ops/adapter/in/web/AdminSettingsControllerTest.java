@@ -156,7 +156,10 @@ class AdminSettingsControllerTest {
                                   }
                                 }
                                 """))
-                .andExpect(status().isBadRequest());
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.fieldErrors.length()").value(1))
+                .andExpect(jsonPath("$.fieldErrors[0].field").value("strategies[VR].fields.recurringMode"))
+                .andExpect(jsonPath("$.fieldErrors[0].detail").value("변경 불가 recurringMode는 HOLD만 허용하고 기본값으로 가져야 합니다."));
 
         verify(adminSettingsService, never()).updateSettings(any(), any(), anyBoolean());
     }
@@ -325,6 +328,62 @@ class AdminSettingsControllerTest {
                 .andExpect(jsonPath("$.detail").value("입력값을 확인해 주세요."))
                 .andExpect(jsonPath("$.fieldErrors.length()").value(1))
                 .andExpect(jsonPath("$.fieldErrors[0].field").value("strategies[DCA].fields.ticker"));
+
+        verify(adminSettingsService, never()).updateSettings(any(), any(), anyBoolean());
+    }
+
+    @Test
+    void putSettings_benchmarkRejection_isCollectedWithStrategyRejections() throws Exception {
+        // 고정 납입 모드 규칙, 밴드 폭, 벤치마크 기본값이 함께 틀리면 세 칸을 한 번에 돌려준다
+        mockMvc.perform(put("/api/admin/settings")
+                        .with(authentication(adminToken(ADMIN_ID)))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "auth":{"approvalRequired":true},
+                                  "brokers":{"MERITZ":{"enabled":false},"TOSS":{"enabled":true},"MOCK":{"enabled":true}},
+                                  "strategies":{
+                                    "INFINITE":{"enabled":true,"fields":{"ticker":{"customizable":true,"allowedValues":["MAGX","USD","TQQQ","SOXL"],"defaultValue":"SOXL"},"divisionCount":{"customizable":true,"allowedValues":[20,30,40],"defaultValue":20}}},
+                                    "PRIVACY":{"enabled":true,"fields":{"ticker":{"customizable":false,"allowedValues":["SOXL"],"defaultValue":"SOXL"}}},
+                                    "VR":{"enabled":true,"fields":{"ticker":{"customizable":false,"allowedValues":["TQQQ"],"defaultValue":"TQQQ"},"recurringMode":{"customizable":false,"allowedValues":["DEPOSIT"],"defaultValue":"DEPOSIT"},"bandWidth":{"customizable":true,"allowedValues":[10,15,20],"defaultValue":25},"intervalWeeks":{"customizable":true,"allowedValues":[1,2,4],"defaultValue":2}}},
+                                    "DCA":{"enabled":false,"fields":{"ticker":{"customizable":true,"allowedValues":["UPRO","QLD","BITO","EETH"],"defaultValue":"UPRO"}}}
+                                  },
+                                  "benchmarks": {"etf": {"allowedValues": ["SPY"], "defaultValue": "QQQ"}}
+                                }
+                                """))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.detail").value("입력값을 확인해 주세요."))
+                .andExpect(jsonPath("$.fieldErrors.length()").value(3))
+                .andExpect(jsonPath("$.fieldErrors[0].field").value("strategies[VR].fields.recurringMode"))
+                .andExpect(jsonPath("$.fieldErrors[1].field").value("strategies[VR].fields.bandWidth"))
+                .andExpect(jsonPath("$.fieldErrors[2].field").value("benchmarks.etf"))
+                .andExpect(jsonPath("$.fieldErrors[2].detail").value("기본값은 허용 값 목록에 포함되어야 합니다."));
+
+        verify(adminSettingsService, never()).updateSettings(any(), any(), anyBoolean());
+    }
+
+    @Test
+    void putSettings_emptyBenchmarkValues_pointsAtBenchmarkField() throws Exception {
+        // 벤치마크만 틀려도 평범한 400이 아니라 그 칸의 거절로 온다
+        mockMvc.perform(put("/api/admin/settings")
+                        .with(authentication(adminToken(ADMIN_ID)))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "auth":{"approvalRequired":true},
+                                  "brokers":{"MERITZ":{"enabled":false},"TOSS":{"enabled":true},"MOCK":{"enabled":true}},
+                                  "strategies":{
+                                    "INFINITE":{"enabled":true,"fields":{"ticker":{"customizable":true,"allowedValues":["MAGX","USD","TQQQ","SOXL"],"defaultValue":"SOXL"},"divisionCount":{"customizable":true,"allowedValues":[20,30,40],"defaultValue":20}}},
+                                    "PRIVACY":{"enabled":true,"fields":{"ticker":{"customizable":false,"allowedValues":["SOXL"],"defaultValue":"SOXL"}}},
+                                    "VR":{"enabled":true,"fields":{"ticker":{"customizable":false,"allowedValues":["TQQQ"],"defaultValue":"TQQQ"},"recurringMode":{"customizable":false,"allowedValues":["HOLD"],"defaultValue":"HOLD"},"bandWidth":{"customizable":true,"allowedValues":[10,15,20],"defaultValue":15},"intervalWeeks":{"customizable":true,"allowedValues":[1,2,4],"defaultValue":2}}},
+                                    "DCA":{"enabled":false,"fields":{"ticker":{"customizable":true,"allowedValues":["UPRO","QLD","BITO","EETH"],"defaultValue":"UPRO"}}}
+                                  },
+                                  "benchmarks": {"etf": {"allowedValues": [], "defaultValue": "SPY"}}
+                                }
+                                """))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.fieldErrors.length()").value(1))
+                .andExpect(jsonPath("$.fieldErrors[0].field").value("benchmarks.etf"));
 
         verify(adminSettingsService, never()).updateSettings(any(), any(), anyBoolean());
     }
