@@ -5,9 +5,12 @@ import com.kista.api.benchmark.domain.model.HousingBenchmarkRegion;
 import com.kista.api.benchmark.application.port.output.HousingBenchmarkPricePort;
 import com.kista.shared.platform.persistence.UuidV7;
 import lombok.RequiredArgsConstructor;
+import org.springframework.jdbc.core.BatchPreparedStatementSetter;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Component;
 
+import java.sql.PreparedStatement;
+import java.sql.SQLException;
 import java.sql.Timestamp;
 import java.time.LocalDate;
 import java.util.List;
@@ -54,21 +57,31 @@ public class HousingBenchmarkPricePersistenceAdapter implements HousingBenchmark
                        updated_at = now()
                 """;
 
-        jdbcTemplate.batchUpdate(sql, prices, prices.size(), (ps, price) -> {
-            ps.setObject(1, UuidV7.next()); // PK — 충돌(update) 시엔 무시된다
-            ps.setString(2, price.source());
-            ps.setString(3, price.metricCode());
-            ps.setString(4, price.regionCode());
-            ps.setString(5, price.regionName());
-            ps.setObject(6, price.baseMonth());
-            ps.setBigDecimal(7, price.firstQuintilePrice());
-            ps.setBigDecimal(8, price.secondQuintilePrice());
-            ps.setBigDecimal(9, price.thirdQuintilePrice());
-            ps.setBigDecimal(10, price.fourthQuintilePrice());
-            ps.setBigDecimal(11, price.fifthQuintilePrice());
-            ps.setBigDecimal(12, price.fifthQuintileRatio());
-            ps.setObject(13, price.sourceUpdatedDate());
-            ps.setTimestamp(14, Timestamp.from(price.fetchedAt()));
+        // 전체 목록을 한 번의 batch로 보낸다(Spring 7.1에서 batchSize를 받는 오버로드가 폐기됨)
+        jdbcTemplate.batchUpdate(sql, new BatchPreparedStatementSetter() {
+            @Override
+            public void setValues(PreparedStatement ps, int i) throws SQLException {
+                HousingBenchmarkPrice price = prices.get(i);
+                ps.setObject(1, UuidV7.next()); // PK — 충돌(update) 시엔 무시된다
+                ps.setString(2, price.source());
+                ps.setString(3, price.metricCode());
+                ps.setString(4, price.regionCode());
+                ps.setString(5, price.regionName());
+                ps.setObject(6, price.baseMonth());
+                ps.setBigDecimal(7, price.firstQuintilePrice());
+                ps.setBigDecimal(8, price.secondQuintilePrice());
+                ps.setBigDecimal(9, price.thirdQuintilePrice());
+                ps.setBigDecimal(10, price.fourthQuintilePrice());
+                ps.setBigDecimal(11, price.fifthQuintilePrice());
+                ps.setBigDecimal(12, price.fifthQuintileRatio());
+                ps.setObject(13, price.sourceUpdatedDate());
+                ps.setTimestamp(14, Timestamp.from(price.fetchedAt()));
+            }
+
+            @Override
+            public int getBatchSize() {
+                return prices.size();
+            }
         });
     }
 

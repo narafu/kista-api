@@ -10,7 +10,6 @@ import org.springframework.modulith.events.ResubmissionOptions;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 
-import java.time.Duration;
 import java.util.concurrent.TimeUnit;
 
 // 실패해 FAILED로 남은 event_publication을 주기적으로 재발행한다 — Modulith 기본 재발행은 재기동 시 1회뿐이라 이 잡이 유일한 재기동 전 재시도 경로다.
@@ -22,7 +21,6 @@ import java.util.concurrent.TimeUnit;
 @ConditionalOnWorkerRole // web role이면 비활성 — 운영 worker 단일 인스턴스만
 class UserEventResubmitScheduler {
 
-    private static final Duration MIN_AGE = Duration.ofMinutes(5); // 상태 NULL 레거시 행만 거른다 — Modulith 2.1.1 SQL은 OR 우선순위상 FAILED 행엔 적용되지 않는다
     private static final int BATCH_SIZE = 10_000; // 한 회차에 읽는 FAILED 행 상한 — 사실상 전부
 
     private final FailedEventPublications failedEventPublications; // Modulith 실패 publication 재발행 API
@@ -31,7 +29,6 @@ class UserEventResubmitScheduler {
     @Scheduled(fixedDelay = 10, initialDelay = 10, timeUnit = TimeUnit.MINUTES)
     void resubmitFailedEvents() {
         failedEventPublications.resubmit(ResubmissionOptions.defaults()
-                .withMinAge(MIN_AGE)
                 .withBatchSize(BATCH_SIZE)
                 .withFilter(this::alertOnFirstFailure));
     }

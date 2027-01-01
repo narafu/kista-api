@@ -13,16 +13,17 @@ import org.springframework.boot.security.autoconfigure.SecurityAutoConfiguration
 import org.springframework.boot.security.autoconfigure.UserDetailsServiceAutoConfiguration;
 import org.springframework.boot.security.autoconfigure.web.servlet.ServletWebSecurityAutoConfiguration;
 import org.springframework.boot.test.context.SpringBootTest;
-import org.springframework.boot.resttestclient.TestRestTemplate;
 import org.springframework.boot.test.web.server.LocalServerPort;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.context.annotation.Import;
 import org.springframework.modulith.events.config.EventPublicationAutoConfiguration;
-import org.springframework.http.HttpStatus;
-import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RestController;
 
+import java.net.URI;
+import java.net.http.HttpClient;
+import java.net.http.HttpRequest;
+import java.net.http.HttpResponse;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -72,12 +73,16 @@ class HousingBenchmarkApiDocsTest {
     }
 
     private JsonNode apiDocsSchemas() throws Exception {
-        TestRestTemplate restTemplate = new TestRestTemplate();
-        ResponseEntity<String> response = restTemplate.getForEntity(
-                "http://localhost:" + port + "/api-docs", String.class);
+        // TestRestTemplate은 Boot 4.2에서 폐기, RestClient는 adapter.in.web 패키지 의존 금지(ArchUnit) — JDK HttpClient로 조회한다
+        HttpResponse<String> response;
+        try (HttpClient client = HttpClient.newHttpClient()) {
+            response = client.send(
+                    HttpRequest.newBuilder(URI.create("http://localhost:" + port + "/api-docs")).build(),
+                    HttpResponse.BodyHandlers.ofString());
+        }
 
-        assertThat(response.getStatusCode()).isEqualTo(HttpStatus.OK);
-        return new ObjectMapper().readTree(response.getBody())
+        assertThat(response.statusCode()).isEqualTo(200);
+        return new ObjectMapper().readTree(response.body())
                 .path("components").path("schemas");
     }
 
