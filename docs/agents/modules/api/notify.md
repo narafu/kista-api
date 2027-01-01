@@ -12,7 +12,7 @@ Spring Modulith 모듈(CLOSED) — Telegram/FCM **순수 아웃바운드 알림 
 - 텔레그램은 발송 전용이다(인바운드 없음, `decisions.md`). 신규 가입 관리자 알림은 버튼 없는 일반 메시지이고 승인·거절은 관리자 웹 화면에서 한다. **매매 알림 리스너 8종은 `com.kista.tradingcore.notify` 소유** → `modules/tradingcore/notify.md`.
 
 ### FID 저장 규칙
-한 사용자가 같은 플랫폼 기기를 여러 개 가질 수 있어 등록할 때 다른 기기 것을 지우지 않는다. 같은 값이 이미 있으면 소유자만 바꾼다. 옛 등록 토큰 경로는 걷었고 테이블만 남아 있다(→ `decisions.md` "fcm_device_tokens 테이블").
+한 사용자가 같은 플랫폼 기기를 여러 개 가질 수 있어 등록할 때 다른 기기 것을 지우지 않는다. 같은 값이 이미 있으면 소유자만 바꾼다.
 
 ### 텔레그램 전송 (`TelegramHttpClient`)
 - 텔레그램 HTTP 전송은 `com.kista.shared.platform.telegram.TelegramHttpClient` 하나로 root와 trading-core가 공용한다. 새 텔레그램 API 호출은 이 클래스에 메서드를 추가하고 notify·user에 `RestClient`를 직접 쓰지 않는다. 사용자 botToken 호출이 필요하면 소유 모듈 포트(예: user `TelegramBotInfoPort`)를 `adapter/out/gateway` 어댑터(`TelegramBotInfoAdapter`)가 구현·위임한다.
