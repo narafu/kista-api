@@ -37,6 +37,8 @@ spring:
       # 이 애너테이션이 붙은 리스너만 EPR에 저장한다 — 알림은 행을 남기지 않는다. 클래스를 옮기면 함께 고친다(틀리면 모든 발행이 실패, 가드: EventListenerConventionTest)
       registry-trigger-annotation: com.kista.shared.platform.event.DurableEventListener
       completion-mode: delete   # 완료 행을 읽는 코드 없음 — 완료 시 행 삭제, 미완료 행만 남는다
+      # 리스너 트랜잭션이 끝난 뒤 완료 처리한다. Modulith 2.2 기본값 in-listener는 커밋 단계에서 실패한 행을 PROCESSING으로 남겨 FAILED만 재발행하는 UserEventResubmitScheduler가 놓친다(가드: EventPublicationRegistryTest)
+      completion: in-interceptor
       jdbc:
         schema: public   # 한 애플리케이션의 EPR은 public.event_publication 하나
         schema-initialization:

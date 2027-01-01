@@ -23,6 +23,7 @@ import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.transaction.support.TransactionTemplate;
 
+import java.util.List;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -30,6 +31,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.contains;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
@@ -67,6 +69,24 @@ class EventPublicationRegistryTest {
         verify(auditLogPort, times(2)).log(any(), eq(AuditAction.USER_ROLE_CHANGE), eq(event.userId()), any());
     }
 
+    // 리스너 본문은 끝났는데 커밋이 실패하는 경우 — UserEventResubmitScheduler는 FAILED만 재발행하므로 PROCESSING으로 남으면 재기동까지 멈춘다
+    @Test
+    void durable_리스너가_커밋_단계에서_실패하면_FAILED로_남고_재제출로_완료된다() {
+        UserSeedPromotedEvent event = new UserSeedPromotedEvent(UUID.randomUUID());
+        doAnswer(_ -> {
+            violateDeferredConstraint();
+            return null;
+        }).doNothing().when(auditLogPort).log(any(), eq(AuditAction.USER_ROLE_CHANGE), eq(event.userId()), any());
+
+        transactionTemplate.executeWithoutResult(_ -> eventPublisher.publishEvent(event));
+        assertThat(statuses(event.userId().toString())).containsExactly("FAILED");
+
+        failedEventPublications.resubmit(ResubmissionOptions.defaults().withFilter(pub -> event.equals(pub.getEvent())));
+
+        assertThat(rows(event.userId().toString())).isZero();
+        verify(auditLogPort, times(2)).log(any(), eq(AuditAction.USER_ROLE_CHANGE), eq(event.userId()), any());
+    }
+
     @Test
     void 알림_리스너는_실패해도_행을_남기지_않는다() {
         String marker = "EPR 검증 " + UUID.randomUUID();
@@ -89,6 +109,17 @@ class EventPublicationRegistryTest {
 
         verify(userProfilePort).findByUserId(userId); // 리스너가 수신자를 조회했다 = 실행됐다
         assertThat(rows(userId.toString())).isZero();
+    }
+
+    // 지연 제약은 COMMIT 때 검사된다 — 여기서는 통과하고 리스너 트랜잭션의 커밋이 DB에서 실패한다(임시 테이블은 롤백과 함께 사라진다)
+    private void violateDeferredConstraint() {
+        jdbcTemplate.execute("CREATE TEMP TABLE epr_commit_failure (id INT UNIQUE DEFERRABLE INITIALLY DEFERRED) ON COMMIT DROP");
+        jdbcTemplate.update("INSERT INTO epr_commit_failure VALUES (1), (1)");
+    }
+
+    private List<String> statuses(String marker) {
+        return jdbcTemplate.queryForList(
+                "SELECT status FROM public.event_publication WHERE serialized_event LIKE ?", String.class, "%" + marker + "%");
     }
 
     // event_publication은 전역 테이블이라 이 테스트가 만든 고유값이 든 행만 센다
