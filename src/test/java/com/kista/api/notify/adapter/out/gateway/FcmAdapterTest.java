@@ -46,13 +46,12 @@ class FcmAdapterTest {
     }
 
     @Test
-    void send_noTokens_skips() {
+    void 등록된_FID가_없으면_보내지_않는다() {
         UUID userId = UUID.randomUUID();
-        when(fcmDeviceTokenPort.findTokensByUserId(userId)).thenReturn(List.of());
+        when(fcmDeviceTokenPort.findFidsByUserId(userId)).thenReturn(List.of());
 
         adapter.notifyApproved(user(userId));
 
-        // 토큰 없으면 FirebaseMessaging 미호출
         verifyNoInteractions(firebaseMessaging);
     }
 
@@ -69,7 +68,7 @@ class FcmAdapterTest {
     @Test
     void 승인_알림을_전송한다() throws Exception {
         UUID userId = UUID.randomUUID();
-        when(fcmDeviceTokenPort.findTokensByUserId(userId)).thenReturn(List.of("token-1"));
+        when(fcmDeviceTokenPort.findFidsByUserId(userId)).thenReturn(List.of("fid-1"));
         BatchResponse batchResponse = mock(BatchResponse.class);
         when(batchResponse.getResponses()).thenReturn(List.of());
         when(firebaseMessaging.sendEachForMulticast(any(MulticastMessage.class))).thenReturn(batchResponse);
@@ -80,9 +79,9 @@ class FcmAdapterTest {
     }
 
     @Test
-    void 무효_토큰_오류만_삭제하고_일시_실패와_성공은_토큰을_남긴다() throws Exception {
+    void 무효_FID만_삭제하고_일시_실패와_성공은_남긴다() throws Exception {
         UUID userId = UUID.randomUUID();
-        when(fcmDeviceTokenPort.findTokensByUserId(userId)).thenReturn(List.of("ok", "expired", "transient", "no-code"));
+        when(fcmDeviceTokenPort.findFidsByUserId(userId)).thenReturn(List.of("ok", "expired", "transient", "no-code"));
         // 응답 mock을 먼저 만든다 — thenReturn 인자 안에서 다른 mock을 stub하면 UnfinishedStubbingException
         List<SendResponse> responses = List.of(
                 success(), failure(MessagingErrorCode.UNREGISTERED), failure(MessagingErrorCode.UNAVAILABLE), failure(null));
@@ -93,43 +92,10 @@ class FcmAdapterTest {
         adapter.notifyApproved(user(userId));
 
         // UNREGISTERED만 삭제 — 일시 장애(UNAVAILABLE)·코드 없음은 유지
-        verify(fcmDeviceTokenPort).delete(userId, "expired");
-        verify(fcmDeviceTokenPort, never()).delete(userId, "ok");
-        verify(fcmDeviceTokenPort, never()).delete(userId, "transient");
-        verify(fcmDeviceTokenPort, never()).delete(userId, "no-code");
-    }
-
-    @Test
-    void 토큰과_FID에_함께_보내고_무효인_쪽만_지운다() throws Exception {
-        UUID userId = UUID.randomUUID();
-        when(fcmDeviceTokenPort.findTokensByUserId(userId)).thenReturn(List.of("bad-token", "token"));
-        when(fcmDeviceTokenPort.findFidsByUserId(userId)).thenReturn(List.of("fid", "bad-fid"));
-        // 응답은 토큰 → FID 순서로 온다
-        List<SendResponse> responses = List.of(
-                failure(MessagingErrorCode.UNREGISTERED), success(), success(), failure(MessagingErrorCode.UNREGISTERED));
-        BatchResponse batchResponse = mock(BatchResponse.class);
-        when(batchResponse.getResponses()).thenReturn(responses);
-        when(firebaseMessaging.sendEachForMulticast(any(MulticastMessage.class))).thenReturn(batchResponse);
-
-        adapter.notifyApproved(user(userId));
-
-        verify(fcmDeviceTokenPort).delete(userId, "bad-token");
-        verify(fcmDeviceTokenPort).deleteInstallation(userId, "bad-fid");
-        verify(fcmDeviceTokenPort, never()).delete(userId, "token");
-        verify(fcmDeviceTokenPort, never()).deleteInstallation(userId, "fid");
-    }
-
-    @Test
-    void FID만_있어도_전송한다() throws Exception {
-        UUID userId = UUID.randomUUID();
-        when(fcmDeviceTokenPort.findFidsByUserId(userId)).thenReturn(List.of("fid"));
-        BatchResponse batchResponse = mock(BatchResponse.class);
-        when(batchResponse.getResponses()).thenReturn(List.of());
-        when(firebaseMessaging.sendEachForMulticast(any(MulticastMessage.class))).thenReturn(batchResponse);
-
-        adapter.notifyApproved(user(userId));
-
-        verify(firebaseMessaging).sendEachForMulticast(any(MulticastMessage.class));
+        verify(fcmDeviceTokenPort).deleteInstallation(userId, "expired");
+        verify(fcmDeviceTokenPort, never()).deleteInstallation(userId, "ok");
+        verify(fcmDeviceTokenPort, never()).deleteInstallation(userId, "transient");
+        verify(fcmDeviceTokenPort, never()).deleteInstallation(userId, "no-code");
     }
 
     private static SendResponse success() {

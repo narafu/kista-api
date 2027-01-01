@@ -62,7 +62,6 @@ class SessionEndClosesTradeStreamIT {
         for (UUID id : List.of(userId, otherId)) {
             jdbcTemplate.update("INSERT INTO public.users (id, kakao_id, status, role, notification_channel, created_at, updated_at) VALUES (?, ?, 'ACTIVE', 'USER', 'FCM', now(), now())",
                     id, "kakao_" + id);
-            jdbcTemplate.update("INSERT INTO public.fcm_device_tokens (user_id, token, platform) VALUES (?, ?, 'WEB')", id, "tok_" + id);
             jdbcTemplate.update("INSERT INTO public.fcm_installations (id, user_id, fid, platform) VALUES (?, ?, ?, 'WEB')", UUID.randomUUID(), id, "fid_" + id);
         }
         mine = open(userId);
@@ -76,7 +75,6 @@ class SessionEndClosesTradeStreamIT {
         }
         for (UUID id : List.of(userId, otherId)) {
             jdbcTemplate.update("DELETE FROM public.event_publication WHERE serialized_event LIKE ?", "%" + id + "%");
-            jdbcTemplate.update("DELETE FROM public.fcm_device_tokens WHERE user_id = ?", id);
             jdbcTemplate.update("DELETE FROM public.fcm_installations WHERE user_id = ?", id);
             jdbcTemplate.update("DELETE FROM public.refresh_tokens WHERE user_id = ?", id);
             jdbcTemplate.update("DELETE FROM public.users WHERE id = ?", id);
@@ -92,7 +90,7 @@ class SessionEndClosesTradeStreamIT {
 
         assertThat(logout.statusCode()).isEqualTo(204);
         assertOnlyMineClosed();
-        assertThat(pushRegistrations(userId)).as("다른 기기의 푸시는 남긴다").isEqualTo(2);
+        assertThat(pushRegistrations(userId)).as("다른 기기의 푸시는 남긴다").isEqualTo(1);
         assertThat(reconnectStatus(mine.accessToken)).isEqualTo(401);
         // 놓쳐도 5분 안에 끊기므로 재시도 행을 남기지 않는다
         assertThat(jdbcTemplate.queryForObject("SELECT count(*) FROM public.event_publication WHERE serialized_event LIKE ?", Integer.class, "%" + userId + "%"))
@@ -124,7 +122,7 @@ class SessionEndClosesTradeStreamIT {
         assertThat(reconnectStatus(mine.accessToken)).isEqualTo(401);
         // 탈취한 쪽 기기가 알림을 계속 받지 않게 푸시 등록도 모두 지운다
         assertThat(pushRegistrations(userId)).isZero();
-        assertThat(pushRegistrations(otherId)).isEqualTo(2);
+        assertThat(pushRegistrations(otherId)).isEqualTo(1);
     }
 
     @Test
@@ -147,8 +145,7 @@ class SessionEndClosesTradeStreamIT {
     }
 
     private int pushRegistrations(UUID id) {
-        return jdbcTemplate.queryForObject("SELECT (SELECT count(*) FROM public.fcm_device_tokens WHERE user_id = ?) + (SELECT count(*) FROM public.fcm_installations WHERE user_id = ?)",
-                Integer.class, id, id);
+        return jdbcTemplate.queryForObject("SELECT count(*) FROM public.fcm_installations WHERE user_id = ?", Integer.class, id);
     }
 
     private void assertOnlyMineClosed() throws InterruptedException {

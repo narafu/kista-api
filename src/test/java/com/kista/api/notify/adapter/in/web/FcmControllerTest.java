@@ -14,7 +14,6 @@ import org.springframework.test.web.servlet.ResultActions;
 import java.util.UUID;
 
 import static com.kista.shared.support.WebMvcTestSupport.*;
-import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.authentication;
@@ -35,36 +34,17 @@ class FcmControllerTest {
     static final UUID USER_ID = UUID.fromString("00000000-0000-0000-0000-000000000001");
 
     @Test
-    void registerToken_returns204() throws Exception {
-        mockMvc.perform(post("/api/fcm/tokens")
-                        .with(csrf())
-                        .with(authentication(userToken(USER_ID)))
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"token\":\"fcm-token-abc\",\"platform\":\"WEB\"}"))
-                .andExpect(status().isNoContent());
-        verify(fcmDeviceTokenPort).save(eq(USER_ID), eq("fcm-token-abc"), eq("WEB"));
+    void FID를_등록한다() throws Exception {
+        registerInstallation("{\"fid\":\"fid-1\",\"platform\":\"WEB\"}").andExpect(status().isNoContent());
+        verify(fcmDeviceTokenPort).saveInstallation(USER_ID, "fid-1", "WEB");
     }
 
+    // 배포 전에 열어 둔 옛 화면은 replacedToken을 함께 보낸다 — 거절하지 않고 무시한다
     @Test
-    void unregisterToken_returns204() throws Exception {
-        mockMvc.perform(delete("/api/fcm/tokens/fcm-token-abc")
-                        .with(csrf())
-                        .with(authentication(userToken(USER_ID))))
-                .andExpect(status().isNoContent());
-        verify(fcmDeviceTokenPort).delete(eq(USER_ID), eq("fcm-token-abc"));
-    }
-
-    @Test
-    void FID를_옛_토큰과_함께_등록한다() throws Exception {
+    void 옛_화면이_보내는_replacedToken은_무시한다() throws Exception {
         registerInstallation("{\"fid\":\"fid-1\",\"platform\":\"WEB\",\"replacedToken\":\"old-token\"}")
                 .andExpect(status().isNoContent());
-        verify(fcmDeviceTokenPort).saveInstallation(USER_ID, "fid-1", "WEB", "old-token");
-    }
-
-    @Test
-    void 옛_토큰_없이도_FID를_등록한다() throws Exception {
-        registerInstallation("{\"fid\":\"fid-1\",\"platform\":\"WEB\"}").andExpect(status().isNoContent());
-        verify(fcmDeviceTokenPort).saveInstallation(USER_ID, "fid-1", "WEB", null);
+        verify(fcmDeviceTokenPort).saveInstallation(USER_ID, "fid-1", "WEB");
     }
 
     @Test

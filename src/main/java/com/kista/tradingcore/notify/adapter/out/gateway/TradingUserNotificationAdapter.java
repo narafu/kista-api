@@ -20,7 +20,7 @@ import org.springframework.stereotype.Component;
 import java.math.BigDecimal;
 import java.util.stream.Collectors;
 
-// Telegram은 직접 발송, FCM은 root에 인-프로세스 이벤트로 위임(fcm_device_tokens가 users FK라
+// Telegram은 직접 발송, FCM은 root에 인-프로세스 이벤트로 위임(fcm_installations가 users FK라
 // trading-core가 직접 조회할 수 없음). 메시지 문구는 root의 구 TelegramUserNotificationAdapter(삭제 전
 // 커밋 26a1afa1) 원문을 byte-identical하게 유지 — User→TradingUserProfile 타입/접근자만 치환했다.
 @Component

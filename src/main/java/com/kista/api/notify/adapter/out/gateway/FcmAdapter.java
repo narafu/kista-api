@@ -22,11 +22,11 @@ import java.util.UUID;
 @RequiredArgsConstructor
 public class FcmAdapter implements UserNotificationPort {
 
-    // 토큰 자체가 무효라는 뜻의 오류만 삭제한다 — UNAVAILABLE·INTERNAL·QUOTA_EXCEEDED 같은 일시 장애로 유효 토큰을 잃지 않게
-    private static final Set<MessagingErrorCode> INVALID_TOKEN_CODES = Set.of(
-            MessagingErrorCode.UNREGISTERED,        // 앱 삭제·토큰 만료
-            MessagingErrorCode.INVALID_ARGUMENT,    // 형식이 잘못된 토큰(메시지 본문은 고정 title/body)
-            MessagingErrorCode.SENDER_ID_MISMATCH); // 다른 Firebase 프로젝트의 토큰
+    // FID 자체가 무효라는 뜻의 오류만 삭제한다 — UNAVAILABLE·INTERNAL·QUOTA_EXCEEDED 같은 일시 장애로 유효한 등록을 잃지 않게
+    private static final Set<MessagingErrorCode> INVALID_FID_CODES = Set.of(
+            MessagingErrorCode.UNREGISTERED,        // 앱 삭제·등록 만료
+            MessagingErrorCode.INVALID_ARGUMENT,    // 형식이 잘못된 FID(메시지 본문은 고정 title/body)
+            MessagingErrorCode.SENDER_ID_MISMATCH); // 다른 Firebase 프로젝트의 등록
 
     private final FcmDeviceTokenPort fcmDeviceTokenPort;
     private final Optional<FirebaseMessaging> firebaseMessaging; // null-safe — 미설정 시 empty
@@ -56,32 +56,26 @@ public class FcmAdapter implements UserNotificationPort {
         if (firebaseMessaging.isEmpty()) {
             return;
         }
-        List<String> tokens = fcmDeviceTokenPort.findTokensByUserId(userId);
         List<String> fids = fcmDeviceTokenPort.findFidsByUserId(userId);
-        if (tokens.isEmpty() && fids.isEmpty()) {
+        if (fids.isEmpty()) {
             return;
         }
         MulticastMessage message = MulticastMessage.builder()
                 .setNotification(Notification.builder().setTitle(title).setBody(body).build())
-                .addAllTokens(tokens) // deprecated — 모든 기기가 FID로 옮겨 가면 토큰 경로와 함께 지운다
                 .addAllFids(fids)
                 .build();
         try {
             var result = firebaseMessaging.get().sendEachForMulticast(message);
-            // 응답 순서는 토큰 전부 다음 FID 전부다(MulticastMessage 계약). 무효 대상만 삭제하고 일시 실패는 남겨 다음 발송에서 재시도한다
+            // 응답 순서는 보낸 FID 순서와 같다(MulticastMessage 계약). 무효 대상만 삭제하고 일시 실패는 남겨 다음 발송에서 재시도한다
             for (int i = 0; i < result.getResponses().size(); i++) {
                 var response = result.getResponses().get(i);
                 if (response.isSuccessful()) {
                     continue;
                 }
                 MessagingErrorCode code = response.getException() == null ? null : response.getException().getMessagingErrorCode();
-                if (code != null && INVALID_TOKEN_CODES.contains(code)) { // Set.of는 null 조회 시 NPE
+                if (code != null && INVALID_FID_CODES.contains(code)) { // Set.of는 null 조회 시 NPE
                     log.warn("[userId={}] FCM 무효 대상 삭제({})", userId, code);
-                    if (i < tokens.size()) {
-                        fcmDeviceTokenPort.delete(userId, tokens.get(i));
-                    } else {
-                        fcmDeviceTokenPort.deleteInstallation(userId, fids.get(i - tokens.size()));
-                    }
+                    fcmDeviceTokenPort.deleteInstallation(userId, fids.get(i));
                 } else {
                     log.warn("[userId={}] FCM 전송 실패, 대상 유지({})", userId, code);
                 }

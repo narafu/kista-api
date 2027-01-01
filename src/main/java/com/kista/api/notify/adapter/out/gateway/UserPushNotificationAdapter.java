@@ -18,7 +18,7 @@ import java.util.UUID;
 class UserPushNotificationAdapter implements PushNotificationPort {
 
     private final UserPort userPort;     // 수신자 알림 채널 조회
-    private final FcmAdapter fcmAdapter; // FCM 발송 — 디바이스 토큰 조회·만료 토큰 정리 포함
+    private final FcmAdapter fcmAdapter; // FCM 발송 — 기기(FID) 조회·무효 기기 정리 포함
 
     @Override
     public void pushIfEnabled(UUID userId, String title, String body) {

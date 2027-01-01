@@ -9,8 +9,8 @@ import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
-// 사용자 탈퇴·전체 세션 폐기 — FCM 디바이스 토큰·FID 삭제 (탈퇴 쪽은 기존 UserCascadeDeleter에 누락돼 있던 결함 수정,
-// 발견 시점 함께 수정: 탈퇴 후에도 FCM 토큰이 남아 존재하지 않는 사용자에게 알림을 계속 시도하던 상태였음)
+// 사용자 탈퇴·전체 세션 폐기 — 푸시 기기 등록(FID) 삭제 (탈퇴 쪽은 기존 UserCascadeDeleter에 누락돼 있던 결함 수정,
+// 발견 시점 함께 수정: 탈퇴 후에도 기기 등록이 남아 존재하지 않는 사용자에게 알림을 계속 시도하던 상태였음)
 @Component
 @RequiredArgsConstructor
 class UserFcmCleanupListener {

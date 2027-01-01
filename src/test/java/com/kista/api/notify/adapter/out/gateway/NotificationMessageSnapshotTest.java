@@ -63,13 +63,13 @@ class NotificationMessageSnapshotTest {
     // ── FCM (FcmAdapter) — 제목·본문은 Notification 내부 필드라 리플렉션으로 읽는다 ──
 
     private String[] fcmTitleAndBody(java.util.function.Consumer<FcmAdapter> call) throws Exception {
-        FcmDeviceTokenPort tokens = mock(FcmDeviceTokenPort.class);
-        when(tokens.findTokensByUserId(USER_ID)).thenReturn(List.of("t1"));
+        FcmDeviceTokenPort devices = mock(FcmDeviceTokenPort.class);
+        when(devices.findFidsByUserId(USER_ID)).thenReturn(List.of("fid-1"));
         FirebaseMessaging firebase = mock(FirebaseMessaging.class);
         BatchResponse response = mock(BatchResponse.class);
         when(response.getResponses()).thenReturn(List.of());
         when(firebase.sendEachForMulticast(any(MulticastMessage.class))).thenReturn(response);
-        call.accept(new FcmAdapter(tokens, Optional.of(firebase)));
+        call.accept(new FcmAdapter(devices, Optional.of(firebase)));
         ArgumentCaptor<MulticastMessage> message = ArgumentCaptor.forClass(MulticastMessage.class);
         verify(firebase).sendEachForMulticast(message.capture());
         Notification notification = (Notification) field(message.getValue(), "notification");

@@ -34,12 +34,11 @@ public class RootSecurityPolicy implements SecurityRoutePolicy {
         // DevAuthController(local 프로파일 전용) — 그 밖의 프로파일에는 핸들러가 없어 404
         registry.requestMatchers(HttpMethod.POST, "/api/auth/dev-*", "/api/auth/dev-approve/*").permitAll();
         registry.requestMatchers(MARKET, META).permitAll();
-        // 로그인만 하면 되는 경로 — 승인 대기·반려 화면, 로그아웃의 푸시 토큰 정리, 탈퇴가 쓴다. 나머지는 승인된 계정만 쓴다
+        // 로그인만 하면 되는 경로 — 승인 대기·반려 화면과 탈퇴가 쓴다. 나머지는 승인된 계정만 쓴다
         registry.requestMatchers("/api/auth/me").authenticated();
         registry.requestMatchers(HttpMethod.POST, "/api/auth/approval-requests").authenticated();
         registry.requestMatchers("/api/settings/telegram").authenticated();
         registry.requestMatchers(HttpMethod.PATCH, "/api/settings/notification-channel").authenticated();
-        registry.requestMatchers(HttpMethod.DELETE, "/api/fcm/tokens/*").authenticated();
     }
 
     // 로그인·갱신은 넣지 않는다 — 무효 토큰은 계속 401(TOKEN_* body). 로그아웃은 401이면 RT가 DB에 남으므로 넣는다

@@ -18,7 +18,7 @@ class UserFcmCleanupListenerTest {
     @Mock FcmDeviceTokenPort fcmDeviceTokenPort;
 
     @Test
-    void onUserDeleted_deletesAllFcmTokens() {
+    void onUserDeleted_deletesAllPushRegistrations() {
         UserFcmCleanupListener listener = new UserFcmCleanupListener(fcmDeviceTokenPort);
         UUID userId = UUID.randomUUID();
 

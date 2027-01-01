@@ -33,30 +33,20 @@ class FcmInstallationPersistenceDbTest extends DataJpaTestBase {
 
     @Test
     void 같은_FID를_다시_등록하면_행이_늘지_않고_소유자가_바뀐다() {
-        adapter.saveInstallation(userA, "fid-1", "web", null);
-        adapter.saveInstallation(userA, "fid-1", "WEB", null);
+        adapter.saveInstallation(userA, "fid-1", "web");
+        adapter.saveInstallation(userA, "fid-1", "WEB");
         assertThat(adapter.findFidsByUserId(userA)).containsExactly("fid-1");
 
-        adapter.saveInstallation(userB, "fid-1", "WEB", null);
+        adapter.saveInstallation(userB, "fid-1", "WEB");
 
         assertThat(adapter.findFidsByUserId(userA)).isEmpty();
         assertThat(adapter.findFidsByUserId(userB)).containsExactly("fid-1");
     }
 
     @Test
-    void 옛_토큰은_다른_사용자_소유여도_지우고_다른_기기_토큰은_남긴다() {
-        adapter.save(userA, "this-device", "WEB");
-        adapter.save(userA, "other-device", "WEB");
-
-        adapter.saveInstallation(userB, "fid-1", "WEB", "this-device");
-
-        assertThat(adapter.findTokensByUserId(userA)).containsExactly("other-device");
-    }
-
-    @Test
     void 탈퇴_삭제는_그_사용자의_FID만_지운다() {
-        adapter.saveInstallation(userA, "fid-1", "WEB", null);
-        adapter.saveInstallation(userB, "fid-2", "WEB", null);
+        adapter.saveInstallation(userA, "fid-1", "WEB");
+        adapter.saveInstallation(userB, "fid-2", "WEB");
 
         adapter.deleteAllByUserId(userA);
 

@@ -43,7 +43,6 @@ class AfterCommitWriteEndToEndIT {
     void tearDown() {
         jdbcTemplate.update("DELETE FROM public.event_publication WHERE serialized_event LIKE ?", "%" + userId + "%");
         jdbcTemplate.update("DELETE FROM audit_logs WHERE target_id = ?", userId);
-        jdbcTemplate.update("DELETE FROM fcm_device_tokens WHERE user_id = ?", userId);
         jdbcTemplate.update("DELETE FROM fcm_installations WHERE user_id = ?", userId);
         jdbcTemplate.update("DELETE FROM users WHERE id = ?", userId);
     }
@@ -57,17 +56,14 @@ class AfterCommitWriteEndToEndIT {
                 .isEqualTo(1);
     }
 
-    // UserCascadeDeleter와 같은 경로 — 커밋 후 UserFcmCleanupListener가 FCM 토큰·FID 삭제
+    // UserCascadeDeleter와 같은 경로 — 커밋 후 UserFcmCleanupListener가 FID 삭제
     @Test
-    void 탈퇴_시_FCM_토큰과_FID가_삭제된다() {
+    void 탈퇴_시_FID가_삭제된다() {
         insertUser();
-        jdbcTemplate.update("INSERT INTO fcm_device_tokens (user_id, token, platform) VALUES (?, ?, 'ANDROID')", userId, "tok_" + userId);
         insertInstallation();
 
         transactionTemplate.executeWithoutResult(status -> eventPublisher.publishEvent(new UserDeletedEvent(userId)));
 
-        assertThat(jdbcTemplate.queryForObject("SELECT count(*) FROM fcm_device_tokens WHERE user_id = ?", Integer.class, userId))
-                .isZero();
         assertThat(installationCount()).isZero();
     }
 

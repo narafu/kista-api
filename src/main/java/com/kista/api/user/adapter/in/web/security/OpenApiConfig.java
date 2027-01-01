@@ -39,7 +39,7 @@ public class OpenApiConfig {
                         new Tag().name("통계").description("계좌별 손익·체결·잔고·증거금·현재가 조회 (Toss·Meritz 증권사 자동 분기)"),
                         new Tag().name("메타").description("UI 렌더링용 enum 메타데이터 (라벨, 설명, 유효값 목록)"),
                         new Tag().name("설정").description("텔레그램 봇 알림 설정 관리"),
-                        new Tag().name("FCM").description("FCM 디바이스 토큰 관리"),
+                        new Tag().name("FCM").description("푸시 알림 기기 등록 관리"),
                         new Tag().name("PRIVACY 매매표").description("PRIVACY 전략 기준 매매표 조회"),
                         new Tag().name("Trade Stream").description("실시간 매매 알림 SSE"),
                         new Tag().name("내부 API").description("서버 간 내부 호출 전용 엔드포인트 (X-Internal-Token 인증)"),

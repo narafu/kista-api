@@ -64,14 +64,14 @@ CLOSED 모듈의 NamedInterface는 타입 단위 `api`(바깥이 쓰는 타입�
 ### feargreed 어댑터 한 벌로 합침(2026-10-31 "중복 유지"를 뒤집음)
 한 프로세스가 된 뒤 재검토 조건이 충족돼, trading의 `FearGreedIndexPort`를 market `FearGreedLatestService`가 구현한다(`FearGreedHistoryPort`와 같은 포트 역전). CNN 호출·0~100 검증이 한 벌이 되고, 실시간 조회가 두 번 실패하면 직전 미국 장 마감 뒤 저장된 스냅샷을 쓴다. 백테스트(`FearGreedSessions`)와 같은 대체 규칙이다. AT_CLOSE 규칙은 장중 값 대신 직전 장 마감 뒤 스냅샷만 쓴다. 백테스트와 같은 값으로 판정하려는 것이고, 장중 급변은 반영하지 않는다(사용자 결정). 재검토 조건: CNN 실시간 값과 스냅샷이 자주 어긋날 때, 장중 급변을 판정에 넣고 싶을 때. (2026-12-21, 공포탐욕 수집 점검 D1·A2·B4)
 
-### 예외 핸들러 오류 보고, `FcmAdapter.addAllTokens` 통합 보류
+### 예외 핸들러 오류 보고 통합 보류
 이유: 2026-10-31 보류로 확정했다. 예외 advice 자체는 S5 P1에서 platform `ProblemDetailExceptionHandler` 하나로 합쳤고, 오류 보고는 프로세스별 `ExceptionReporter`다. 재검토 조건: 05 통합 뒤 프로세스가 하나가 될 때. (2026-10-31)
 
-### FCM 토큰 경로는 FID 전환이 끝날 때까지 유지
-이유: Firebase가 등록 토큰을 deprecated로 바꿔 FID(설치 ID)로 옮긴다. 기기마다 ui를 열어야 바뀌므로 `/api/fcm/tokens`·`fcm_device_tokens`·`addAllTokens`를 함께 둔다. FID는 `fcm_installations`에 따로 저장한다(한 테이블에 섞으면 롤백한 옛 이미지가 FID를 무효 토큰으로 보고 지운다).
-- 배포 순서: api를 관찰한 뒤 ui. ui가 FID를 등록한 뒤 api를 되돌리면 옛 이미지는 FID에 보내지 않으므로 ui도 함께 되돌린다.
-- ui는 옛 토큰을 알면 등록할 때마다 `replacedToken`으로 보낸다. 옛 ui가 토큰을 다시 등록해도 다음 등록에서 정리된다.
-재검토 조건: `fcm_device_tokens`에 쓰는 기기가 거의 없을 때. 코드를 먼저 지우고 테이블은 다음 배포에서 지운다. (2026-12-23)
+### fcm_device_tokens 테이블은 코드 제거 다음 배포에서 지운다
+이유: 푸시 등록은 FID(`fcm_installations`)만 쓰고 옛 등록 토큰 경로(`/api/fcm/tokens`, 토큰 발송)는 걷었다. 직전 이미지는 기동 검증(`ddl-auto: validate`)과 발송·탈퇴 정리에서 이 테이블을 쓰므로 같은 배포에서 지우면 role 교체 중과 롤백 때 깨진다.
+- 옛 이미지로 되돌리면 토큰 발송 코드가 돌아오지만 테이블이 비어 있어 FID에만 보낸다.
+- 저장소 이름 `FcmDeviceToken*`은 배포 예정 브랜치와의 충돌을 피해 그대로 뒀다. 테이블을 지울 때 함께 바꾼다.
+재검토 조건: 코드 제거 배포를 되돌릴 일이 없다고 판단할 때. (2027-01-01)
 
 ### Prometheus·Grafana 스택 유지
 이유: 2026-07 검토에서 변경 불필요로 확정했다. 재검토 조건: 없음. (2026-07)
