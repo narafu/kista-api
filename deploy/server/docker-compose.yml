@@ -37,7 +37,7 @@ services:
       - shared_net   # kista-infra Caddy 리버스 프록시 라우팅용
       - data_net     # kista-infra postgres/redis 접근용
     stop_grace_period: 35s   # Spring graceful shutdown 30s + 여유 5s
-    mem_limit: 2048m         # 힙1280m + 메타384m + 코드캐시96m + 네이티브 여유 — 앱 2종+인프라+UI limit 합계를 호스트 12GB(11.6GiB) 이하로 유지
+    mem_limit: 2048m         # 힙1280m + 메타384m + 코드캐시96m + 네이티브 여유 — 앱 2종+인프라+UI+fida limit 합계를 호스트 메모리(약 17.5GiB, 2027-01-01 확인) 이하로 유지
     # 앱은 권한이 필요 없다(non-root appuser, 8080 바인딩) — 모든 capability를 버리고 setuid 승격을 막는다(kista-infra 전수조사 P8)
     cap_drop: [ALL]
     security_opt:
@@ -73,9 +73,10 @@ services:
     stop_grace_period: 200s   # 배치 인터럽트 → SchedulerJobRunner FAILED 이벤트 발행 + 락 해제 시도 시간 확보
                               # (spring.lifecycle.timeout-per-shutdown-phase=30s가 먼저 종료를 강제할 수 있어 200s 전체가 쓰이지 않을 수 있음)
     mem_limit: 3072m          # 백테스트 캔들 적재 피크 대비. limit 합계: 앱 2048+3072=5120m,
-                              # kista-infra(postgres 2048+redis 256+caddy 256)+kista-ui 1536 포함 9216m — 호스트 11.6GiB 이하
-                              # 예외: kista-web blue/green 교체 중 수 분간은 kista-web 2개(+2048m)로 합계가 호스트를 넘는다 — limit은 예약 아닌 상한, 실측 RSS 기준 여유(2026-10-02 결정)
-                              # kista-ui blue/green 교체 중에도 같은 예외 — kista-ui 2개(+1536m). 전역 reconcile 락으로 두 앱의 교체는 겹치지 않는다
+                              # kista-infra(postgres 2048+redis 256+caddy 256)+kista-ui 1536 포함 9216m,
+                              # 같은 호스트의 fida 3072m(fida 1024+fida-playwright-server 2048)까지 12288m — 호스트 약 17.5GiB(2027-01-01 확인) 이하
+                              # blue/green 교체 중 수 분간 kista-web 2개(+2048m, 14336m)나 kista-ui 2개(+1536m, 13824m)가 되어도 호스트 이하다
+                              # limit은 예약 아닌 상한이다(2026-10-02 결정). 전역 reconcile 락으로 두 앱의 교체는 겹치지 않는다
     # 앱은 권한이 필요 없다(non-root appuser, 8080 바인딩) — 모든 capability를 버리고 setuid 승격을 막는다(kista-infra 전수조사 P8)
     cap_drop: [ALL]
     security_opt:
